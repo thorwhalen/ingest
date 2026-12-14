@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-14T16:12:15Z",
+  "built_at": "2026-12-14T16:27:01Z",
   "package": {
     "name": "ingest",
-    "version": "0.0.3",
+    "version": "0.0.4",
     "display_name": "ingest",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "7eb9d966c95e06c06b9e5d1fdcf275bb3ba46c35",
-    "short_commit": "7eb9d96",
+    "commit": "f57e35329faa561126363c18ce84d56a1a7242ec",
+    "short_commit": "f57e353",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/thorwhalen/ingest",
-    "commit_url": "https://github.com/thorwhalen/ingest/commit/7eb9d966c95e06c06b9e5d1fdcf275bb3ba46c35",
+    "commit_url": "https://github.com/thorwhalen/ingest/commit/f57e35329faa561126363c18ce84d56a1a7242ec",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "thorwhalen/ingest",
-    "sha": "7eb9d966c95e06c06b9e5d1fdcf275bb3ba46c35",
+    "sha": "f57e35329faa561126363c18ce84d56a1a7242ec",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "49331335749",
-    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/49331335749",
+    "run_id": "49334564823",
+    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/49334564823",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,11 +60,11 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.3",
+    "latest": "0.0.4",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 7eb9d966c95e06c06b9e5d1fdcf275bb3ba46c35\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout f57e35329faa561126363c18ce84d56a1a7242ec\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,
