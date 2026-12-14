@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=e3a6060d"></script>
+    <script src="../../_static/documentation_options.js?v=47de8214"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.2" />
+  <meta name="docsearch:version" content="0.0.3" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -815,12 +815,29 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="n">path</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_display_path</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A target as the digest shows it: relative to the profile's root, else with ``~`` for home.</span>
+
+<span class="sd">    Digests and asks are often committed with the project's records, and an absolute local</span>
+<span class="sd">    path there says whose machine it was.</span>
+<span class="sd">    """</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">path</span><span class="o">.</span><span class="n">is_absolute</span><span class="p">():</span>
+        <span class="k">return</span> <span class="n">target</span>
+    <span class="n">root</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">path</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span> <span class="ow">or</span> <span class="s2">"."</span>
+    <span class="n">home</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span>
+    <span class="k">return</span> <span class="s2">"~/"</span> <span class="o">+</span> <span class="n">path</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">home</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span> <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_relative_to</span><span class="p">(</span><span class="n">home</span><span class="p">)</span> <span class="k">else</span> <span class="n">target</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_completer</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Fill a proposal with what the profile knows about its target, keeping the stricter value."""</span>
     <span class="n">strict</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"private"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"shared"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"public"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">complete</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">Proposal</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Proposal</span><span class="p">:</span>
-        <span class="n">k</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">knowledge_of</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">target</span><span class="p">)</span>
+        <span class="n">k</span> <span class="o">=</span> <span class="n">profile</span><span class="o">.</span><span class="n">knowledge_of</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()))</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">dataclasses</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">target</span><span class="o">=</span><span class="n">_display_path</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">target</span><span class="p">))</span>
         <span class="k">if</span> <span class="n">k</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">p</span>
         <span class="n">kind</span> <span class="o">=</span> <span class="n">k</span><span class="o">.</span><span class="n">kind</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">target_kind</span> <span class="o">==</span> <span class="s2">"notes"</span> <span class="ow">or</span> <span class="n">k</span><span class="o">.</span><span class="n">kind</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"decision"</span><span class="p">,</span> <span class="s2">"spec"</span><span class="p">)</span> <span class="k">else</span> <span class="n">p</span><span class="o">.</span><span class="n">target_kind</span>
