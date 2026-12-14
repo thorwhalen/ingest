@@ -1,7 +1,7 @@
 ---
 name: ingest
 description: >-
-  Absorb anything that arrives for a project or a person into its records and knowledge: a message, an email, a Slack, Discord or WhatsApp thread, meeting notes or a transcript, a Google Doc or Drive folder, a GitHub issue or discussion, a document dropped somewhere. File it verbatim with its provenance (`ingest file` / `ingest take`); write indexed takeaways from the fullest source; tie each claim back to the decisions, ADRs, plans, knowledge base and skills (contradictions, nuances, enhancements, proposed skills); apply what is private and reversible; put the consequential rest to the owner once, in one digest. Use on "absorb", "ingest", "integrate", "process this", "file this away", "file and integrate", "process it the usual way", "look up this email and absorb it", "put this meeting somewhere", "what have we not processed", "did we ever integrate that call", when a correspond rule queues new messages for a project, and to set up a project's ingest profile or watch its channels on a schedule.
+  Absorb what arrives for a project (a message, an email, a thread, meeting notes, a transcript, a shared doc, an issue) into its records and knowledge. Use on "absorb this", "ingest this", "integrate this", "process this (the usual way)", "file this away", "look up this email and absorb it", "put this meeting somewhere", "what have we not integrated", "did we ever integrate that call", when a correspond rule queues messages for a project, and to set up a project's ingest profile or schedule its channels. Files it verbatim with provenance (`ingest file` / `ingest take`), writes takeaways from the fullest source, ties each claim back to decisions, plans, the knowledge base and skills (contradictions, nuances, enhancements), applies what is private and reversible, and puts the rest to the owner once, in one digest. Not for books, papers or research reports (tomes-ingest), a person's own record (acquaint-digest), or only reading messages (correspond).
 metadata:
   audience: agents
 ---
@@ -59,6 +59,7 @@ A large knowledge base, or a data source only a specialist can query: brief a su
 
 ## 5. Gate, apply, report
 
+0. Run `ingest asks <profile>` first. When a proposal is the same change as an earlier ask (open, answered or expired), however it is worded now, give it that ask's `key`: the gate matches asks by key, and the key otherwise comes from the wording of `proposed`.
 1. `ingest gate findings.json <profile> --record <id>` fills in from the profile what each target is and who reads it, classes each proposal `act`, `digest` or `ask`, records the asks so none is asked twice (an answered or expired one stays settled), and writes the run's digest.
 2. **Apply the `act` items now.** Edit in place, one version per link. Keep the old text where a claim changed, with a dated note. Leave `digest` and `ask` items unapplied.
 3. Run `ingest status <record> integrated <profile> --into <where it went> --outstanding "<what is left>"`. Commit the private repository the profile names, and land it.
