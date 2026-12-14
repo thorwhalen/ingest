@@ -1,0 +1,103 @@
+[build-system]
+requires = [
+    "hatchling>=1.27",  # PEP 639: license = "<SPDX>" with license-files
+]
+build-backend = "hatchling.build"
+
+[project]
+name = "ingest"
+version = "0.0.1"
+description = "Absorb what arrives (messages, threads, meetings, documents) into a project's records and knowledge: file it verbatim with provenance, distil it, tie it back to decisions, and ask the owner only about what matters."
+readme = "README.md"
+requires-python = ">=3.11"
+keywords = ["ingest", "absorb", "knowledge-base", "records-management", "accession", "agents", "claude-code", "gtd"]
+authors = [
+    { name = "Thor Whalen" },
+]
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Communications",
+    "Topic :: Office/Business",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+# `dol` gives the default folder store (imported on first use); `pyyaml` reads and writes
+# record.yaml; `cw` builds the CLI from ingest.tools (imported only by __main__).
+dependencies = [
+    "cw>=0.1.1,<0.2",
+    "dol",
+    "pyyaml>=6",
+]
+
+[project.urls]
+Homepage = "https://github.com/thorwhalen/ingest"
+Repository = "https://github.com/thorwhalen/ingest"
+Issues = "https://github.com/thorwhalen/ingest/issues"
+
+[project.scripts]
+ingest = "ingest.__main__:main"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "ruff>=0.1.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["ingest"]
+
+# An allowlist, never a denylist: `.claude/skills/<name>` will be a symlink into
+# `ingest/data/skills/`, and an sdist is a copy of whatever it includes.
+[tool.hatch.build.targets.sdist]
+only-include = ["ingest", "tests", ".github", "README.md", "LICENSE", "pyproject.toml"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+exclude = ["**/*.ipynb", ".git", ".venv", "build", "dist", "tests"]
+
+[tool.ruff.lint]
+select = ["D100"]
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+testpaths = ["tests", "ingest"]
+addopts = "--doctest-modules"
+doctest_optionflags = ["NORMALIZE_WHITESPACE", "ELLIPSIS"]
+
+[tool.wads.ci]
+project_name = "ingest"
+
+[tool.wads.ci.commands]
+pre_test = []
+test = []
+post_test = []
+lint = []
+format = []
+
+[tool.wads.ci.env]
+required_envvars = []
+test_envvars = []
+extra_envvars = []
+
+[tool.wads.ci.env.defaults]
+
+[tool.wads.ci.quality.ruff]
+enabled = true
+
+[tool.wads.ci.quality.black]
+enabled = false
+
+[tool.wads.ci.quality.mypy]
+enabled = false
+
+[tool.wads.ci.testing]
+enabled = true
+python_versions = ["3.11", "3.12"]

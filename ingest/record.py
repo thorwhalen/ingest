@@ -1,0 +1,276 @@
+# SPDX-License-Identifier: MIT
+"""Accession: file an item verbatim, once, with its provenance and fixity.
+
+The **record** of an item is a folder, ``<YYYYMMDD>__<slug>/``, holding the item's parts
+exactly as they came and a ``record.yaml`` (schema ``ingest.record/1``) that says where it
+came from, when, a sha256 for every file (fixity, in the manner of BagIt's
+``manifest-sha256``), every edit made to the copy, and how far it has been integrated:
+
+.. code-block:: yaml
+
+    schema: ingest.record/1
+    id: 20310304__menu-notes
+    integration: {status: none, into: [], outstanding: ""}
+
+Filing is idempotent: the ``key`` of a record is the hash of its source and its content,
+so filing the same item twice changes nothing, and a changed item (an edited message, a
+fuller transcript) becomes a new record that ``supersedes`` the old one. The record is
+never edited after the fact except through :func:`set_status` and :func:`add_edit`, which
+keep a dated trail. Records of another schema are read too when the profile lists it
+(``[raw] also_read_schemas``), so a project's older records share the index.
+
+The store is a ``MutableMapping`` of ``"<record id>/<file name>"`` to bytes (seam
+``store=``): by default a folder at the profile's raw path; a ``dict`` in tests; any other
+``MutableMapping`` later, without touching this module.
+
+>>> store = {}
+>>> from ingest.items import Item
+>>> item = Item(source="fake:demo#1", parts={"note.md": "hello"}, title="Hello", sent="2031-03-04T10:00:00Z")
+>>> r = file_item(item, store=store)
+>>> r.created, r.record["id"], r.record["integration"]["status"]
+(True, '20310304__hello', 'none')
+>>> file_item(item, store=store).created   # idempotent
+False
+>>> sorted(store)
+['20310304__hello/note.md', '20310304__hello/record.yaml']
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Iterator, Mapping, MutableMapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from ingest.items import Item, now_iso, slugify
+
+__all__ = [
+    "RECORD_FILE",
+    "SCHEMA",
+    "STATUSES",
+    "Filed",
+    "add_edit",
+    "file_item",
+    "folder_store",
+    "iter_records",
+    "read_record",
+    "set_status",
+    "verify",
+]
+
+SCHEMA = "ingest.record/1"
+RECORD_FILE = "record.yaml"
+#: none: filed, nothing done yet; partial: takeaways written, or tie-back incomplete;
+#: integrated: takeaways and tie-back done (``outstanding`` says what is left to act on).
+STATUSES = ("none", "partial", "integrated")
+
+
+def folder_store(path: str | Path) -> MutableMapping[str, bytes]:
+    """The default store: files under ``path``, keys ``"<record id>/<file>"``, folders made as needed."""
+    from dol import Files, mk_dirs_if_missing
+
+    path = Path(path).expanduser()
+    path.mkdir(parents=True, exist_ok=True)
+    return mk_dirs_if_missing(Files(str(path)))
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _dump(record: Mapping[str, Any]) -> bytes:
+    return yaml.safe_dump(dict(record), sort_keys=False, allow_unicode=True, width=1000).encode("utf-8")
+
+
+def _record_ids(store: Mapping[str, bytes]) -> list[str]:
+    return sorted({k.rsplit("/", 1)[0] for k in store if k.endswith("/" + RECORD_FILE)})
+
+
+def read_record(record_id: str, *, store: Mapping[str, bytes]) -> dict[str, Any]:
+    """The parsed ``record.yaml`` of one record."""
+    return yaml.safe_load(store[f"{record_id}/{RECORD_FILE}"]) or {}
+
+
+def iter_records(*, store: Mapping[str, bytes], also_read: tuple[str, ...] = ()) -> Iterator[dict[str, Any]]:
+    """Every readable record in the store, oldest id first: this schema, plus those named in ``also_read``."""
+    for record_id in _record_ids(store):
+        try:
+            record = read_record(record_id, store=store)
+        except yaml.YAMLError:
+            continue
+        if isinstance(record, dict) and record.get("schema", SCHEMA) in (SCHEMA, *also_read):
+            record.setdefault("id", record_id)
+            yield record
+
+
+@dataclass(frozen=True)
+class Filed:
+    """The result of filing one item: the record, and whether this call created it."""
+
+    record: Mapping[str, Any]
+    created: bool
+    superseded: str | None = None
+
+    @property
+    def id(self) -> str:
+        """The record's id (its folder name)."""
+        return self.record["id"]
+
+
+def _key(item: Item, parts: Mapping[str, bytes]) -> str:
+    h = hashlib.sha256(item.source.encode("utf-8"))
+    for name in sorted(parts):
+        h.update(name.encode("utf-8") + b"\0" + _sha256(parts[name]).encode("ascii"))
+    return h.hexdigest()[:24]
+
+
+def _new_id(item: Item, taken: set[str], *, title: str) -> str:
+    date = (item.sent or item.received)[:10].replace("-", "")
+    base = f"{date}__{slugify(title or item.kind)}"
+    candidate, n = base, 2
+    while candidate in taken:
+        candidate, n = f"{base}-{n}", n + 1
+    return candidate
+
+
+def file_item(
+    item: Item,
+    *,
+    store: MutableMapping[str, bytes],
+    profile: str = "",
+    absorbed_by: str = "",
+    title_visible: bool = True,
+    retention: str = "",
+    also_read: tuple[str, ...] = (),
+    existing: list[dict[str, Any]] | None = None,
+) -> Filed:
+    """File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.
+
+    ``title_visible=False`` keeps the item's own words out of the record's id and title (used
+    when some of its parts must stay out of git: a first line is content too). ``retention``
+    names the profile's retention class, recorded with the record. ``existing`` is the list of
+    records already in the store, when the caller files a batch (read once, appended to here).
+
+    A changed item supersedes the earlier record of the same source, unless the source is
+    only a file name (``file:...``), which says nothing about identity.
+    """
+    parts = item.part_bytes()
+    if RECORD_FILE in parts:
+        raise ValueError(f"an item may not carry a part named {RECORD_FILE}")
+    key = _key(item, parts)
+    if existing is None:
+        existing = list(iter_records(store=store, also_read=also_read))
+    for record in existing:
+        if record.get("key") == key:
+            return Filed(record=record, created=False)
+    earlier = (
+        []
+        if item.source.startswith("file:")
+        else [
+            r
+            for r in existing
+            if (r.get("source") or {}).get("ref") == item.source and r.get("schema") == SCHEMA
+        ]
+    )
+    supersedes = earlier[-1]["id"] if earlier else None
+    title = item.title if title_visible else f"{item.kind} {key[:8]}"
+    record_id = _new_id(item, {r["id"] for r in existing}, title=title)
+    record = {
+        "schema": SCHEMA,
+        "id": record_id,
+        "key": key,
+        "title": title,
+        "kind": item.kind,
+        "profile": profile,
+        "source": {"ref": item.source, "url": item.url},
+        "sent": item.sent,
+        "received": item.received,
+        "captured": now_iso(),
+        "authors": list(item.authors),
+        "files": [
+            {"name": name, "sha256": _sha256(data), "bytes": len(data)}
+            for name, data in sorted(parts.items())
+        ],
+        "edits": [],
+        "supersedes": supersedes,
+        "integration": {"status": "none", "into": [], "outstanding": ""},
+        "absorbed_by": absorbed_by,
+        "retention": retention,
+        "history": [{"at": now_iso(), "event": "filed"}],
+    }
+    native = {k: v for k, v in (item.native or {}).items() if v not in (None, "")}
+    if native:
+        record["native"] = native
+    for name, data in parts.items():
+        store[f"{record_id}/{name}"] = data
+    store[f"{record_id}/{RECORD_FILE}"] = _dump(record)  # last: a record exists only once its files do
+    existing.append(record)
+    if supersedes:
+
+        def mark(old):
+            old["superseded_by"] = record_id
+            old.setdefault("history", []).append({"at": now_iso(), "event": f"superseded by {record_id}"})
+
+        _update(supersedes, mark, store=store)
+    return Filed(record=record, created=True, superseded=supersedes)
+
+
+def _update(record_id: str, change, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
+    record = read_record(record_id, store=store)
+    if record.get("schema", SCHEMA) != SCHEMA:
+        raise ValueError(f"{record_id} is a {record.get('schema')} record: update it with its own procedure")
+    change(record)
+    store[f"{record_id}/{RECORD_FILE}"] = _dump(record)
+    return record
+
+
+def set_status(
+    record_id: str,
+    status: str,
+    *,
+    store: MutableMapping[str, bytes],
+    into: list[str] | tuple[str, ...] = (),
+    outstanding: str | None = None,
+) -> dict[str, Any]:
+    """Move a record's integration status, adding where it went and what is still outstanding."""
+    if status not in STATUSES:
+        raise ValueError(f"status must be one of {STATUSES}, not {status!r}")
+
+    def change(record):
+        integration = record.setdefault("integration", {"status": "none", "into": [], "outstanding": ""})
+        integration["status"] = status
+        integration["into"] = list(dict.fromkeys([*integration.get("into", []), *into]))
+        if outstanding is not None:
+            integration["outstanding"] = outstanding
+        record.setdefault("history", []).append({"at": now_iso(), "event": f"status {status}"})
+
+    return _update(record_id, change, store=store)
+
+
+def add_edit(record_id: str, what: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
+    """Record a deviation of the copy from what was captured (a redaction, a display-name fix)."""
+
+    def change(record):
+        record.setdefault("edits", []).append({"at": now_iso(), "what": what})
+
+    return _update(record_id, change, store=store)
+
+
+def verify(record_id: str, *, store: Mapping[str, bytes]) -> list[str]:
+    """Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).
+
+    An edit recorded with :func:`add_edit` does not excuse a mismatch: an edited copy is
+    filed again, so the original's hash keeps meaning the original.
+    """
+    record = read_record(record_id, store=store)
+    bad = []
+    for f in record.get("files", []):
+        if not isinstance(f, Mapping) or "sha256" not in f:
+            continue
+        data = store.get(f"{record_id}/{f['name']}")
+        if data is None or _sha256(data) != f["sha256"]:
+            bad.append(f["name"])
+    return bad

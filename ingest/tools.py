@@ -1,0 +1,499 @@
+# SPDX-License-Identifier: MIT
+"""The single source of truth for every surface: plain functions, flat arguments in, JSON-ready dicts out.
+
+The CLI is ``cw`` over :data:`TOOLS`; the shipped skill describes these verbs. Each result
+carries ``ok`` and a one-line ``summary``; longer output is in ``text``. Library code that
+wants objects uses :mod:`ingest.record`, :mod:`ingest.gate` and :mod:`ingest.report`.
+
+The deterministic half of ingesting lives here: filing (``file``, ``take``), the guide
+(``index``, ``pending``, ``status``, ``verify``), the gate (``gate``, ``asks``,
+``answer``) and the plan for watching channels (``watch_plan``). The other half, reading
+the material and tying it back, is an agent's, following the shipped ``ingest`` skill.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import shlex
+from collections.abc import MutableMapping
+from pathlib import Path
+from typing import Any
+
+from ingest import guard
+from ingest import record as _record
+from ingest.gate import Proposal, decide
+from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
+from ingest.profile import Profile, load_profile, profiles_dir
+from ingest.report import pending as _pending
+from ingest.report import render_digest, render_index
+from ingest.state import JsonFile, data_root, expire_asks, open_ask, open_keys
+from ingest.state import answer_ask as _answer_ask
+
+__all__ = [
+    "TOOLS",
+    "answer",
+    "asks",
+    "edit",
+    "file",
+    "gate",
+    "index",
+    "pending",
+    "profiles",
+    "show",
+    "status",
+    "take",
+    "verify",
+    "watch_plan",
+]
+
+INDEX_FILE = "INDEX.md"
+
+
+def _store(profile: Profile) -> MutableMapping[str, bytes]:
+    return _record.folder_store(profile.raw_path)
+
+
+def _state_dir(profile: Profile) -> Path:
+    return data_root() / slugify(profile.name)
+
+
+def _asks(profile: Profile) -> MutableMapping[str, Any]:
+    return JsonFile(_state_dir(profile) / "asks.json")
+
+
+def _fail(kind: str, message: str) -> dict[str, Any]:
+    return {"ok": False, "error_kind": kind, "summary": message}
+
+
+def _records(profile: Profile, store: MutableMapping[str, bytes]):
+    return _record.iter_records(store=store, also_read=profile.raw.also_read_schemas)
+
+
+def _excluded(item: Item, profile: Profile) -> list[str]:
+    """The parts of an item that must stay out of git (none when the place is not committed)."""
+    return [name for name in item.parts if profile.raw.commit and not profile.raw.may_commit(name)]
+
+
+def _guard_place(profile: Profile) -> None:
+    """Make the raw place safe before anything is filed there (see :mod:`ingest.guard`)."""
+    root = profile.raw_path
+    if profile.raw.commit:
+        guard.check_commit_place(root)
+    else:
+        root.mkdir(parents=True, exist_ok=True)
+        ignore = root / ".gitignore"
+        if not ignore.exists():
+            ignore.write_text("# ingest: this place is not committed (profile [raw] commit = false)\n*\n")
+
+
+def _guard_record(record_id: str, names: list[str], store: MutableMapping[str, bytes]) -> None:
+    if names:
+        store[f"{record_id}/.gitignore"] = (
+            "\n".join(guard.gitignore_line(n) for n in sorted(names)) + "\n"
+        ).encode("utf-8")
+
+
+def _write_index(profile: Profile, store: MutableMapping[str, bytes]) -> Path:
+    text = render_index(_records(profile, store), profile=profile.name)
+    path = profile.raw_path / INDEX_FILE
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _completer(profile: Profile):
+    """Fill a proposal with what the profile knows about its target, keeping the stricter value."""
+    strict = {"private": 0, "shared": 1, "public": 2}
+
+    def complete(p: Proposal) -> Proposal:
+        k = profile.knowledge_of(p.target)
+        if k is None:
+            return p
+        kind = k.kind if p.target_kind == "notes" or k.kind in ("decision", "spec") else p.target_kind
+        audience = max(p.audience, k.audience, key=lambda a: strict.get(a, 2))
+        return dataclasses.replace(
+            p, target_kind=kind, audience=audience, entrenched=p.entrenched or k.entrenched
+        )
+
+    return complete
+
+
+def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[str, Any]:
+    try:
+        _guard_place(profile)
+    except guard.UnsafePlace as e:
+        return _fail("unsafe_place", str(e))
+    store = _store(profile)
+    existing = list(_records(profile, store))  # read once per batch
+    results, kept_out = [], {}
+    for item in items:
+        names = _excluded(item, profile)
+        filed = _record.file_item(
+            item,
+            store=store,
+            profile=profile.name,
+            absorbed_by=absorbed_by,
+            title_visible=not names,
+            retention=profile.raw.retention,
+            also_read=profile.raw.also_read_schemas,
+            existing=existing,
+        )
+        _guard_record(filed.id, names, store)
+        if names:
+            kept_out[filed.id] = names
+        results.append({**filed.record, "_created": filed.created, "_superseded": filed.superseded})
+    index_path = _write_index(profile, store)
+    new = sum(r["_created"] for r in results)
+    lines = [
+        f"{'new' if r['_created'] else 'already filed'}: {profile.raw_path / r['id']}"
+        + (f" (supersedes {r['_superseded']})" if r["_superseded"] else "")
+        for r in results
+    ]
+    lines += [f"kept out of git in {rid}: {', '.join(n)} (and the title)" for rid, n in kept_out.items()]
+    return {
+        "ok": True,
+        "summary": f"{profile.name}: {new} new record(s), {len(results) - new} already filed; index {index_path}",
+        "text": "\n".join(lines),
+        "records": results,
+        "index": str(index_path),
+    }
+
+
+def file(
+    path: str,
+    profile: str,
+    *,
+    kind: str = "document",
+    title: str = "",
+    source: str = "",
+    sent: str = "",
+    authors: str = "",
+    url: str = "",
+    absorbed_by: str = "",
+) -> dict[str, Any]:
+    """File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
+
+    ``source`` is where it came from (a correspond reference, a URL, a Drive id); ``sent``
+    when it was sent or held (ISO 8601); ``authors`` comma-separated handles.
+    """
+    try:
+        p = load_profile(profile)
+        item = Item.from_path(
+            path,
+            kind=kind,
+            title=title or None,
+            source=source or None,
+            sent=sent or None,
+            authors=[a.strip() for a in authors.split(",") if a.strip()],
+            url=url or None,
+        )
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    return _file_items([item], p, absorbed_by)
+
+
+def take(
+    profile: str, *, payload: str = "", one: bool = False, title: str = "", absorbed_by: str = ""
+) -> dict[str, Any]:
+    """File every message of a correspond payload (JSON; ``-`` reads stdin), each as a record, or with ``one`` all as one.
+
+    ``one`` files the messages as a single thread record (a multi-part message, a whole
+    thread), titled ``title``. The payload is a rule command's (``{"rule", "items"}``) or
+    ``correspond read --json``'s (``{"messages"}``).
+
+    This is the ``command`` of a correspond processing rule: ``correspond set-rule
+    <name> ... --command "ingest take <profile>"``. Exit status 0 settles the items.
+    """
+    try:
+        p = load_profile(profile)
+        if not payload.strip():
+            raise ValueError(
+                "no payload: give the JSON (a correspond rule's work items, or `correspond read --json`)"
+            )
+        items = list(items_from_payload(json.loads(payload)))
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    if not items:
+        return {"ok": True, "summary": f"{p.name}: nothing to take", "records": []}
+    if one:
+        items = [one_item(items, title=title)]
+    return _file_items(items, p, absorbed_by)
+
+
+def index(profile: str) -> dict[str, Any]:
+    """Regenerate the profile's INDEX.md, the guide to its raw material."""
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    store = _store(p)
+    path = _write_index(p, store)
+    n = sum(1 for _ in _records(p, store))
+    return {"ok": True, "summary": f"{p.name}: {n} record(s) indexed in {path}", "index": str(path)}
+
+
+def pending(profile: str) -> dict[str, Any]:
+    """The records not yet integrated, oldest first, with what is outstanding."""
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    rows = _pending(_records(p, _store(p)))
+    text = "\n".join(
+        f"{r['id']}  {(r.get('integration') or {}).get('status', 'none'):<10} {r.get('title', '')}"
+        for r in rows
+    )
+    return {
+        "ok": True,
+        "summary": f"{p.name}: {len(rows)} record(s) to integrate",
+        "text": text,
+        "records": [
+            {
+                "id": r["id"],
+                "title": r.get("title"),
+                "path": str(p.raw_path / r["id"]),
+                "integration": r.get("integration"),
+            }
+            for r in rows
+        ],
+    }
+
+
+def status(record: str, state: str, profile: str, *, into: str = "", outstanding: str = "") -> dict[str, Any]:
+    """Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left."""
+    try:
+        p = load_profile(profile)
+        store = _store(p)
+        updated = _record.set_status(
+            record,
+            state,
+            store=store,
+            into=[i.strip() for i in into.split(",") if i.strip()],
+            outstanding=outstanding or None,
+        )
+    except (FileNotFoundError, KeyError) as e:
+        return _fail("not_found", f"no record {record!r}: {e}")
+    except ValueError as e:
+        return _fail("invalid", str(e))
+    _write_index(p, store)
+    return {"ok": True, "summary": f"{record}: {state}", "integration": updated["integration"]}
+
+
+def edit(record: str, what: str, profile: str) -> dict[str, Any]:
+    """Record a deviation of the filed copy from what was captured (a redaction, a display-name fix), with its reason."""
+    try:
+        p = load_profile(profile)
+        updated = _record.add_edit(record, what, store=_store(p))
+    except (FileNotFoundError, KeyError) as e:
+        return _fail("not_found", f"no record {record!r}: {e}")
+    except ValueError as e:
+        return _fail("invalid", str(e))
+    return {"ok": True, "summary": f"{record}: edit recorded ({len(updated['edits'])} in all)"}
+
+
+def verify(profile: str) -> dict[str, Any]:
+    """Fixity check of every record: files whose bytes no longer match the hash taken when filed."""
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    store = _store(p)
+    bad = {}
+    n = 0
+    for r in _records(p, store):
+        n += 1
+        mismatched = _record.verify(r["id"], store=store)
+        if mismatched:
+            bad[r["id"]] = mismatched
+    return {
+        "ok": not bad,
+        "error_kind": "fixity" if bad else None,
+        "summary": f"{p.name}: {n} record(s) checked, {len(bad)} changed since filed",
+        "text": "\n".join(f"{rid}: {', '.join(names)}" for rid, names in bad.items()),
+        "changed": bad,
+    }
+
+
+def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -> dict[str, Any]:
+    """Classify a tie-back's proposals into act / digest / ask, and write the run's digest.
+
+    ``findings`` is JSON text or a JSON file: a list of proposals, or ``{"record": ..., "proposals": [...]}``.
+    What the profile knows about each target (its kind, who reads it, whether it is
+    entrenched) is filled in before the gate decides, keeping whichever is stricter.
+    Asks are recorded in the profile's asks ledger (so none is asked twice) and expired ones
+    resolve to their default. With ``write`` (default), the digest is saved under the data root.
+    """
+    try:
+        p = load_profile(profile)
+        text = findings if findings.lstrip()[:1] in ("{", "[") else Path(findings).expanduser().read_text()
+        data = json.loads(text)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    proposals = data.get("proposals", []) if isinstance(data, dict) else data
+    record = record or (data.get("record", "") if isinstance(data, dict) else "")
+    ledger = _asks(p)
+    expired = expire_asks(asks=ledger)
+    try:
+        decisions = decide(proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p))
+    except (TypeError, ValueError) as e:
+        return _fail("invalid", f"a proposal is malformed: {e}")
+    for d in decisions:
+        if d.mode == "ask" and write and d.proposal.key not in ledger:
+            open_ask(
+                d.proposal, record_id=record, asks=ledger, expiry_days=float(p.gate.get("ask_expiry_days", 7))
+            )
+    filed = []
+    if record:
+        try:
+            filed = [{**_record.read_record(record, store=_store(p)), "_created": True}]
+        except KeyError:
+            filed = []
+    when = now_iso()
+    digest = render_digest(profile=p.name, filed=filed, decisions=decisions, expired=expired, when=when)
+    out: dict[str, Any] = {
+        "ok": True,
+        "summary": (
+            f"{p.name}: {sum(d.mode == 'act' for d in decisions)} act, "
+            f"{sum(d.mode == 'digest' for d in decisions)} digest, {sum(d.mode == 'ask' for d in decisions)} ask"
+        ),
+        "text": digest,
+        "decisions": [d.to_dict() for d in decisions],
+    }
+    if write:
+        path = (
+            _state_dir(p) / "digests" / f"{when.replace(':', '')}{'-' + slugify(record) if record else ''}.md"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(mode=0o600)
+        path.write_text(digest, encoding="utf-8")
+        out["digest"] = str(path)
+    return out
+
+
+def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
+    """The asks waiting for the owner (with ``all``, every ask, answered and expired included)."""
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    ledger = _asks(p)
+    expire_asks(asks=ledger)
+    rows = {k: v for k, v in ledger.items() if all or v.get("state") == "open"}
+    text = "\n".join(
+        f"{k}  {v['state']:<8} until {v['expires'][:10]}  {v['proposal']['summary']}  (default: {v.get('default')})"
+        for k, v in rows.items()
+    )
+    return {
+        "ok": True,
+        "summary": f"{p.name}: {len(open_keys(ledger))} open ask(s)",
+        "text": text,
+        "asks": rows,
+    }
+
+
+def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
+    """Close an ask with the owner's answer (the agent then acts on it)."""
+    try:
+        p = load_profile(profile)
+        entry = _answer_ask(key, reply, asks=_asks(p))
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    except KeyError:
+        return _fail("not_found", f"no ask {key!r}")
+    return {"ok": True, "summary": f"ask {key} answered", "ask": dict(entry)}
+
+
+def watch_plan(profile: str) -> dict[str, Any]:
+    """The correspond and whenthen commands that make the profile's channels watched (printed, not run)."""
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    refs = list(p.watch.get("refs", ()))
+    if not refs:
+        return _fail("invalid", f"profile {p.name!r} has no [watch] refs")
+    every = p.watch.get("every", "2h")
+    machine = p.watch.get("machine", "")
+    profile_arg = shlex.quote(str(p.source_file or p.name))
+    lines = [f"correspond subscribe {shlex.quote(ref)} --context {shlex.quote(p.name)}" for ref in refs]
+    lines.append(
+        f"correspond set-rule ingest-{p.name} "
+        + shlex.quote(
+            f"File each new message verbatim with ingest, then integrate it per the ingest skill (profile {p.name})."
+        )
+        + f" --context {shlex.quote(p.name)} --command {shlex.quote('ingest take ' + profile_arg)}"
+    )
+    lines.append(
+        f"whenthen add sync-{p.name} --intent update-correspondences --every {shlex.quote(str(every))} --dry-run"
+    )
+    integrate_every = p.watch.get("integrate_every", "")
+    if integrate_every:
+        prompt = (
+            f"Follow the ingest skill: integrate the pending records of profile {p.name} "
+            f"(`ingest pending {p.name}`), then gate the proposals and leave the digest."
+        )
+        lines.append(
+            f"whenthen add integrate-{p.name} --agent {shlex.quote(prompt)} --every {shlex.quote(str(integrate_every))}"
+            f" --agent-tools {shlex.quote(str(p.watch.get('agent_tools', 'Read,Grep,Glob,Edit,Write,Bash(ingest:*),Bash(git:*),Bash(rg:*)')))}"
+            f" --agent-budget {shlex.quote(str(p.watch.get('agent_budget', '2')))}"
+            + (f" --machine {shlex.quote(str(machine))}" if machine else "")
+            + " --dry-run"
+        )
+    return {
+        "ok": True,
+        "summary": f"{p.name}: {len(refs)} reference(s) to watch every {every} (commands printed, nothing run)",
+        "text": "\n".join(lines),
+        "commands": lines,
+    }
+
+
+def show(profile: str) -> dict[str, Any]:
+    """The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what."""
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    knowledge = [
+        {**dataclasses.asdict(k), "resolved": str(p.resolve(k.path)), "exists": p.resolve(k.path).exists()}
+        for k in p.knowledge
+    ]
+    text = "\n".join(
+        [
+            f"raw: {p.raw_path} (commit: {p.raw.commit})",
+            f"takeaways: {p.distil_dir}" + (f" (template {p.resolve(p.template)})" if p.template else ""),
+            f"people: acquaint project {p.acquaint_project or '(none)'}",
+        ]
+        + [
+            f"{k['kind']:<9} {k['audience']:<7} {'entrenched' if k['entrenched'] else '':<10} {k['resolved']}"
+            + ("" if k["exists"] else "  (missing)")
+            for k in knowledge
+        ]
+    )
+    return {
+        "ok": True,
+        "summary": f"profile {p.name} ({p.source_file})",
+        "text": text,
+        "raw": str(p.raw_path),
+        "distil": str(p.distil_dir),
+        "template": p.template,
+        "acquaint_project": p.acquaint_project,
+        "knowledge": knowledge,
+        "gate": dict(p.gate),
+        "watch": dict(p.watch),
+    }
+
+
+def profiles() -> dict[str, Any]:
+    """The profiles found by name, and where."""
+    d = profiles_dir()
+    names = sorted(x.stem for x in d.glob("*.toml")) if d.is_dir() else []
+    return {
+        "ok": True,
+        "summary": f"{len(names)} profile(s) in {d}",
+        "text": "\n".join(names),
+        "profiles": names,
+    }
+
+
+#: Every operation, in the order the CLI lists them.
+TOOLS = (file, take, index, pending, status, edit, verify, gate, asks, answer, watch_plan, show, profiles)

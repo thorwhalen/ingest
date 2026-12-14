@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+"""Guards that keep verbatim material out of places it must not reach.
+
+Verbatim copies of other people's messages are private by default. Two rules, checked
+every time something is filed, never left to prose:
+
+- **A place that is not committed is ignored by git.** When a profile says ``commit =
+  false``, the raw folder gets a ``.gitignore`` holding ``*``, so a ``git add -A`` in an
+  enclosing work tree picks nothing up.
+- **A place that is committed must be a private repository.** When ``commit = true``,
+  the enclosing repository's visibility is checked (seam ``visibility=``, default: the
+  ``gh`` CLI), and filing is refused unless it is ``PRIVATE``. It fails closed: no
+  repository, no remote, no ``gh``, or any answer but ``PRIVATE`` refuses.
+
+>>> gitignore_line("notes #1.md")
+'/notes\\\\ \\\\#1.md'
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+__all__ = ["UnsafePlace", "check_commit_place", "gitignore_line", "github_visibility"]
+
+
+class UnsafePlace(RuntimeError):
+    """Filing here could put verbatim material where it must not go."""
+
+
+def gitignore_line(name: str) -> str:
+    """A ``.gitignore`` line that matches exactly this file name in its folder (special characters escaped)."""
+    return "/" + re.sub(r"([\\ #!*?\[\]])", r"\\\1", name)
+
+
+def _git(path: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(path), *args], capture_output=True, text=True, check=True, timeout=30
+    ).stdout.strip()
+
+
+def github_visibility(path: Path) -> str:
+    """The visibility (``PRIVATE``, ``INTERNAL``, ``PUBLIC``) of the GitHub repository holding ``path``.
+
+    Raises :class:`UnsafePlace` when it cannot be established.
+    """
+    path = Path(path)
+    probe = path if path.exists() else next((p for p in path.parents if p.exists()), path)
+    try:
+        url = _git(probe, "remote", "get-url", "origin")
+    except (subprocess.SubprocessError, OSError) as e:
+        raise UnsafePlace(f"{path} is not in a git repository with an origin remote") from e
+    match = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", url)
+    if not match:
+        raise UnsafePlace(f"the origin of {path} is not a GitHub repository, so its visibility is unknown")
+    try:
+        out = subprocess.run(
+            ["gh", "repo", "view", match.group(1), "--json", "visibility", "--jq", ".visibility"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        ).stdout.strip()
+    except (subprocess.SubprocessError, OSError) as e:
+        raise UnsafePlace(f"could not ask GitHub for the visibility of {match.group(1)}") from e
+    return out
+
+
+def check_commit_place(path: Path, *, visibility: Callable[[Path], str] = github_visibility) -> str:
+    """Refuse (``UnsafePlace``) unless ``path`` is in a private repository; return the visibility."""
+    found = visibility(Path(path))
+    if found != "PRIVATE":
+        raise UnsafePlace(
+            f"{path} is in a {found or 'unknown'} repository: verbatim material is committed only to a private one. "
+            "Set commit = false in the profile, or move the raw path."
+        )
+    return found

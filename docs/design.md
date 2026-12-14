@@ -1,0 +1,50 @@
+# ingest: design (v0.1)
+
+status: accepted for v0.1 · 2026-12-14
+
+## The need
+
+One tool to absorb anything that arrives for a project or a person: a conversation, a message, an email, a chat thread, a Drive folder with something new, a GitHub issue or discussion, a document dropped somewhere. It has five behaviours:
+
+1. file a verbatim copy in the right place;
+2. extract the key takeaways and index them (a synopsis and a guide to the raw material);
+3. tie them back to decisions, plans, skills and the knowledge base, flagging contradictions, nuances and enhancements, and proposing new skills where warranted;
+4. absorb automatically by default, checking with the owner first on consequential items, without becoming noisy or piling up open loops;
+5. watch a project's or person's channels on a schedule.
+
+## What already existed, and what this adds
+
+The fleet already had most of the parts, each in its own package:
+
+- reading every channel, keeping local copies, and processing rules that hand new messages to a command (correspond);
+- people, digests of conversations and asks (acquaint);
+- scheduling, including headless agent jobs (whenthen);
+- open loops and the owner's pile (openloops);
+- a method for checking a new source against what we hold: claims, routed to checkers, each returning findings.
+
+What no package owned was the **per-project accession**: where the raw copy of a project's material goes, its provenance and fixity, an honest integration status, a generated index. Nor did any package own a **gate** that decides what is done, told or asked. Those two parts are this package. The judgment steps stay with an agent, following the shipped skill.
+
+## Decisions
+
+- **Two stages, named apart.** Accession is automatic, idempotent and never waits on a person. Integration is where judgment, cost and questions live. This is OAIS's SIP-to-AIP step, the archivist's accession before description, and the raw layer before any cleaning (research §1, §6, §7).
+- **The raw copy is immutable and content-addressed.** Each record has a sha256 per file, a key of source plus content, a new record that `supersedes` the old when the content changes, and a `verify` command. Edits to a copy are recorded, never made silently (research §6).
+- **Tie-back by a closed set of verbs:** `new`, `confirms`, `refines`, `extends`, `contradicts`, `supersedes`, `noop`. A flagged contradiction is a candidate, not a verdict, and is classified (staleness, scope, real disagreement) before anyone acts on it (research §2).
+- **Entrenchment decides who may change a target.** Decisions and specifications yield only through a proposal to the owner. Working notes are updated with a dated note (belief revision, research §2).
+- **The gate is policy as data:** `act`, `digest` or `ask`, with the owner's standing rule as the default. Reversible, private, additive work runs. The irreversible, outward-facing, costly or entrenched is asked. Asks are capped per run, never repeated, and expire into a stated default, so open loops cannot pile up (mixed-initiative interaction, alert fatigue, GTD clarify: research §3, §8).
+- **One digest per run.** Asks reach the owner as one entry, not one ping per item.
+- **Not a channel layer, not a people store, not a scheduler.** Watching is a correspond subscription plus a rule whose command is `ingest take`, and whenthen runs the sync and the integration agent. `ingest watch-plan` prints that wiring.
+
+## Seams
+
+| # | Seam | v0.1 default | Replacement |
+|---|---|---|---|
+| 1 | `store=` (records) | a folder at the profile's raw path (dol `Files`); a `dict` in tests | another `MutableMapping` (e.g. object storage) once a project needs it |
+| 2 | `asks=` (the asks ledger) | a JSON file under the data root | a shared asks register that carries a default and an expiry, once one exists |
+
+The gate's rule is a keyword argument of `decide` (`policy=`), but not a seam yet: nothing selects another rule. The tie-back's own parts (claim extraction, retrieval, the checkers) belong to the method the skill follows, not to this package.
+
+## Not built in v0.1
+
+- An MCP or HTTP surface. The CLI is flat and the core prints nothing, so neither would change it.
+- Automatic claim extraction in code; the agent does it, following the skill.
+- Learning the gate's thresholds from the owner's accept and reject history (research §8 says to tune them that way; the asks ledger already records the answers it would learn from).
