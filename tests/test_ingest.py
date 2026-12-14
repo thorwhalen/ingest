@@ -194,6 +194,8 @@ def test_gate_rules():
     assert decide([Proposal(verb="new", target="s", summary="a skill", target_kind="skill")])[0].mode == "digest"
     with pytest.raises(ValueError):
         Proposal(verb="rewrite", target="x", summary="y")
+    for verb in ("confirms", "noop"):  # nothing is ever written to a shared place without a yes
+        assert decide([Proposal(verb=verb, target="kb/q.md", summary="answered", audience="shared")])[0].mode == "digest"
 
 
 def test_other_schemas_are_read_only_when_named():
