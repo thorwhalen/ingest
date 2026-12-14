@@ -107,9 +107,9 @@ def _display_path(profile: Profile, target: str) -> str:
     Digests and asks are often committed with the project's records, and an absolute local
     path there says whose machine it was.
     """
-    if not target.startswith(("/", "~")):
-        return target
     path = Path(target).expanduser()
+    if not path.is_absolute():
+        return target
     root = profile.resolve(".")
     if path.is_relative_to(root):
         return path.relative_to(root).as_posix() or "."
