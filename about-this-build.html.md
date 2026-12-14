@@ -2,16 +2,18 @@
 
 # About this build
 
-This documentation was built on **2026-12-14 15:56 UTC** from commit <a href="https://github.com/thorwhalen/ingest/commit/554555d9b394294d435f57152f8d488ab6928cf5"><code>554555d</code></a> on branch <code>main</code>, for **ingest 0.0.1** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-14 16:00 UTC** from commit <a href="https://github.com/thorwhalen/ingest/commit/00ca34a032a20acb518c4bdee558ce40c949f0b0"><code>00ca34a</code></a> on branch <code>main</code>, for **ingest 0.0.1** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.1) is behind the latest release on PyPI (0.0.2): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                          |
 |---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/ingest/commit/554555d9b394294d435f57152f8d488ab6928cf5"><code>554555d9b394294d435f57152f8d488ab6928cf5</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/ingest/commit/00ca34a032a20acb518c4bdee558ce40c949f0b0"><code>00ca34a032a20acb518c4bdee558ce40c949f0b0</code></a> |
 | Branch              | <code>main</code>                                                                                                                                        |
 | Tags at this commit | none                                                                                                                                                     |
 | Working tree        | clean                                                                                                                                                    |
@@ -22,9 +24,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/ingest</code>                                                             |
-| Run          | <a href="https://github.com/thorwhalen/ingest/actions/runs/49327930578">49327930578</a>    |
+| Run          | <a href="https://github.com/thorwhalen/ingest/actions/runs/49328707473">49328707473</a>    |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>554555d9b394294d435f57152f8d488ab6928cf5</code> (in the history of the built commit) |
+| Event commit | <code>00ca34a032a20acb518c4bdee558ce40c949f0b0</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +51,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-<code>ingest</code> is not on PyPI.
+Latest release: <a href="https://pypi.org/project/ingest/0.0.2/">0.0.2</a>, newer than the documented version (0.0.1).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 554555d9b394294d435f57152f8d488ab6928cf5
+git checkout 00ca34a032a20acb518c4bdee558ce40c949f0b0
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

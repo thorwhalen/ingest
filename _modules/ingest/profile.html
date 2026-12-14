@@ -755,7 +755,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    every = "2h"</span>
 
 <span class="sd">&gt;&gt;&gt; p = Profile.from_dict({"name": "demo", "raw": {"path": "comms"}}, root="/tmp/hub")</span>
-<span class="sd">&gt;&gt;&gt; str(p.raw_path), p.raw.commit, p.knowledge</span>
+<span class="sd">&gt;&gt;&gt; p.raw_path.as_posix(), p.raw.commit, p.knowledge</span>
 <span class="sd">('/tmp/hub/comms', False, ())</span>
 <span class="sd">"""</span>
 

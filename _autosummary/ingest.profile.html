@@ -434,7 +434,7 @@ file’s own folder).</p>
 </pre></div>
 </div>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">p</span> <span class="o">=</span> <span class="n">Profile</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"name"</span><span class="p">:</span> <span class="s2">"demo"</span><span class="p">,</span> <span class="s2">"raw"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"path"</span><span class="p">:</span> <span class="s2">"comms"</span><span class="p">}},</span> <span class="n">root</span><span class="o">=</span><span class="s2">"/tmp/hub"</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">raw_path</span><span class="p">),</span> <span class="n">p</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">knowledge</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">p</span><span class="o">.</span><span class="n">raw_path</span><span class="o">.</span><span class="n">as_posix</span><span class="p">(),</span> <span class="n">p</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">commit</span><span class="p">,</span> <span class="n">p</span><span class="o">.</span><span class="n">knowledge</span>
 <span class="go">('/tmp/hub/comms', False, ())</span>
 </pre></div>
 </div>
