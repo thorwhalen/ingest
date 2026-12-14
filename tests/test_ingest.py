@@ -168,9 +168,11 @@ def test_gate_asks_once_caps_and_settles(hub):
         {"verb": "contradicts", "target": "docs/notes/old.md", "summary": "weak hunch", "confidence": 0.2},
         {"verb": "supersedes", "target": "docs/decisions/0002.md", "summary": "old rule", "confidence": 0.6, "weight": "low"},
     ]
+    proposals.append({"verb": "confirms", "target": str(hub / "docs" / "notes" / "x.md"), "summary": "said again"})
     findings = json.dumps({"record": rid, "proposals": proposals})
     out = tools.gate(findings, "demo")
-    modes = {d["summary"]: d["mode"] for d in out["decisions"]}
+    assert str(hub) not in out["text"] and "`docs/notes/x.md`" in out["text"]  # no local path in a digest
+    modes = {d["summary"]: d["mode"] for d in out["decisions"] if d["summary"] != "said again"}
     assert modes == {"launch moved to March": "ask", "add the new menu": "ask", "record the supplier call": "act",
                      "weak hunch": "digest", "old rule": "digest"}
     digest = Path(out["digest"])
@@ -194,6 +196,8 @@ def test_gate_rules():
     assert decide([Proposal(verb="new", target="s", summary="a skill", target_kind="skill")])[0].mode == "digest"
     with pytest.raises(ValueError):
         Proposal(verb="rewrite", target="x", summary="y")
+    for verb in ("confirms", "noop"):  # nothing is ever written to a shared place without a yes
+        assert decide([Proposal(verb=verb, target="kb/q.md", summary="answered", audience="shared")])[0].mode == "digest"
 
 
 def test_other_schemas_are_read_only_when_named():

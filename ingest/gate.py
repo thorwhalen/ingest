@@ -156,7 +156,10 @@ def default_rule(p: Proposal, policy: Mapping[str, Any]) -> tuple[str, str]:
         return "ask", "it deletes something"
     if p.money:
         return "ask", "it touches money or a commitment"
-    if p.audience in policy["ask_audiences"] and p.verb not in ("noop", "confirms"):
+    if p.audience in policy["ask_audiences"]:
+        # never written without the owner's yes: a confirmation there is told, not recorded in place
+        if p.verb in ("noop", "confirms"):
+            return "digest", f"it confirms what a {p.audience} place says: told, nothing written there"
         return "ask", f"it changes a place a {p.audience} audience reads"
     entrenched = p.entrenched or p.target_kind in policy["entrenched_kinds"]
     if p.verb in ("contradicts", "supersedes"):

@@ -101,12 +101,29 @@ def _write_index(profile: Profile, store: MutableMapping[str, bytes]) -> Path:
     return path
 
 
+def _display_path(profile: Profile, target: str) -> str:
+    """A target as the digest shows it: relative to the profile's root, else with ``~`` for home.
+
+    Digests and asks are often committed with the project's records, and an absolute local
+    path there says whose machine it was.
+    """
+    path = Path(target).expanduser()
+    if not path.is_absolute():
+        return target
+    root = profile.resolve(".")
+    if path.is_relative_to(root):
+        return path.relative_to(root).as_posix() or "."
+    home = Path.home()
+    return "~/" + path.relative_to(home).as_posix() if path.is_relative_to(home) else target
+
+
 def _completer(profile: Profile):
     """Fill a proposal with what the profile knows about its target, keeping the stricter value."""
     strict = {"private": 0, "shared": 1, "public": 2}
 
     def complete(p: Proposal) -> Proposal:
-        k = profile.knowledge_of(p.target)
+        k = profile.knowledge_of(str(Path(p.target).expanduser()))
+        p = dataclasses.replace(p, target=_display_path(profile, p.target))
         if k is None:
             return p
         kind = k.kind if p.target_kind == "notes" or k.kind in ("decision", "spec") else p.target_kind
