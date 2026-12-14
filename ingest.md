@@ -1,4 +1,4 @@
-> built 2026-12-14 16:00 UTC from 00ca34a (main) · ingest 0.0.1. Details: build_info.json
+> built 2026-12-14 16:05 UTC from a5e15b2 (main) · ingest 0.0.2. Details: build_info.json
 
 # index.html.md
 
@@ -1223,18 +1223,18 @@ The correspond and whenthen commands that make the profile’s channels watched 
 
 # About this build
 
-This documentation was built on **2026-12-14 16:00 UTC** from commit <a href="https://github.com/thorwhalen/ingest/commit/00ca34a032a20acb518c4bdee558ce40c949f0b0"><code>00ca34a</code></a> on branch <code>main</code>, for **ingest 0.0.1** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-14 16:05 UTC** from commit <a href="https://github.com/thorwhalen/ingest/commit/a5e15b290b1137ac4c77244f6d459c76921f10d9"><code>a5e15b2</code></a> on branch <code>main</code>, for **ingest 0.0.2** (from <code>pyproject.toml</code>).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.1) is behind the latest release on PyPI (0.0.2): `pip install ingest` gives newer code than these docs describe.
+- The documented version (0.0.2) is behind the latest release on PyPI (0.0.3): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                          |
 |---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/thorwhalen/ingest/commit/00ca34a032a20acb518c4bdee558ce40c949f0b0"><code>00ca34a032a20acb518c4bdee558ce40c949f0b0</code></a> |
+| Commit              | <a href="https://github.com/thorwhalen/ingest/commit/a5e15b290b1137ac4c77244f6d459c76921f10d9"><code>a5e15b290b1137ac4c77244f6d459c76921f10d9</code></a> |
 | Branch              | <code>main</code>                                                                                                                                        |
 | Tags at this commit | none                                                                                                                                                     |
 | Working tree        | clean                                                                                                                                                    |
@@ -1245,9 +1245,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>thorwhalen/ingest</code>                                                             |
-| Run          | <a href="https://github.com/thorwhalen/ingest/actions/runs/49328707473">49328707473</a>    |
+| Run          | <a href="https://github.com/thorwhalen/ingest/actions/runs/49329850000">49329850000</a>    |
 | Ref          | <code>refs/heads/main</code>                                                               |
-| Event commit | <code>00ca34a032a20acb518c4bdee558ce40c949f0b0</code> (in the history of the built commit) |
+| Event commit | <code>a5e15b290b1137ac4c77244f6d459c76921f10d9</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -1272,13 +1272,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/ingest/0.0.2/">0.0.2</a>, newer than the documented version (0.0.1).
+Latest release: <a href="https://pypi.org/project/ingest/0.0.3/">0.0.3</a>, newer than the documented version (0.0.2).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 00ca34a032a20acb518c4bdee558ce40c949f0b0
+git checkout a5e15b290b1137ac4c77244f6d459c76921f10d9
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
@@ -1302,7 +1302,7 @@ Skills are folders holding a `SKILL.md` (the [Agent Skills](https://agentskills.
 
 ### `ingest`
 
-Absorb anything that arrives for a project or a person into its records and knowledge: a message, an email, a Slack, Discord or WhatsApp thread, meeting notes or a transcript, a Google Doc or Drive folder, a GitHub issue or discussion, a document dropped somewhere. File it verbatim with its provenance (`ingest file` / `ingest take`); write indexed takeaways from the fullest source; tie each claim back to the decisions, ADRs, plans, knowledge base and skills (contradictions, nuances, enhancements, proposed skills); apply what is private and reversible; put the consequential rest to the owner once, in one digest. Use on “absorb”, “ingest”, “integrate”, “process this”, “file this away”, “file and integrate”, “process it the usual way”, “look up this email and absorb it”, “put this meeting somewhere”, “what have we not processed”, “did we ever integrate that call”, when a correspond rule queues new messages for a project, and to set up a project’s ingest profile or watch its channels on a schedule.
+Absorb what arrives for a project (a message, an email, a thread, meeting notes, a transcript, a shared doc, an issue) into its records and knowledge. Use on “absorb this”, “ingest this”, “integrate this”, “process this (the usual way)”, “file this away”, “look up this email and absorb it”, “put this meeting somewhere”, “what have we not integrated”, “did we ever integrate that call”, when a correspond rule queues messages for a project, and to set up a project’s ingest profile or schedule its channels. Files it verbatim with provenance (`ingest file` / `ingest take`), writes takeaways from the fullest source, ties each claim back to decisions, plans, the knowledge base and skills (contradictions, nuances, enhancements), applies what is private and reversible, and puts the rest to the owner once, in one digest. Not for books, papers or research reports (tomes-ingest), a person’s own record (acquaint-digest), or only reading messages (correspond).
 
 ```bash
 gh skill install thorwhalen/ingest ingest --agent claude-code

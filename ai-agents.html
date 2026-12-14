@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=d45e8c67"></script>
+    <script src="_static/documentation_options.js?v=e3a6060d"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.1" />
+  <meta name="docsearch:version" content="0.0.2" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -384,7 +384,7 @@ machine-readable copies of this documentation.</p>
 <p>Skills are folders holding a <code class="docutils literal notranslate"><span class="pre">SKILL.md</span></code> (the <a class="reference external" href="https://agentskills.io">Agent Skills</a> format): a description that tells an agent when to use it and a body with the procedure. Install one into your agent with <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">skill</span></code> (any host: <code class="docutils literal notranslate"><span class="pre">--agent</span> <span class="pre">claude-code</span></code>, <code class="docutils literal notranslate"><span class="pre">copilot</span></code>, <code class="docutils literal notranslate"><span class="pre">cursor</span></code>, <code class="docutils literal notranslate"><span class="pre">codex</span></code>, <code class="docutils literal notranslate"><span class="pre">gemini</span></code>), or use the copy bundled in the wheel.</p>
 <section id="ingest">
 <h3><code class="docutils literal notranslate"><span class="pre">ingest</span></code><a class="headerlink" href="#ingest" title="Link to this heading">#</a></h3>
-<p>Absorb anything that arrives for a project or a person into its records and knowledge: a message, an email, a Slack, Discord or WhatsApp thread, meeting notes or a transcript, a Google Doc or Drive folder, a GitHub issue or discussion, a document dropped somewhere. File it verbatim with its provenance (<code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">file</span></code> / <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">take</span></code>); write indexed takeaways from the fullest source; tie each claim back to the decisions, ADRs, plans, knowledge base and skills (contradictions, nuances, enhancements, proposed skills); apply what is private and reversible; put the consequential rest to the owner once, in one digest. Use on “absorb”, “ingest”, “integrate”, “process this”, “file this away”, “file and integrate”, “process it the usual way”, “look up this email and absorb it”, “put this meeting somewhere”, “what have we not processed”, “did we ever integrate that call”, when a correspond rule queues new messages for a project, and to set up a project’s ingest profile or watch its channels on a schedule.</p>
+<p>Absorb what arrives for a project (a message, an email, a thread, meeting notes, a transcript, a shared doc, an issue) into its records and knowledge. Use on “absorb this”, “ingest this”, “integrate this”, “process this (the usual way)”, “file this away”, “look up this email and absorb it”, “put this meeting somewhere”, “what have we not integrated”, “did we ever integrate that call”, when a correspond rule queues messages for a project, and to set up a project’s ingest profile or schedule its channels. Files it verbatim with provenance (<code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">file</span></code> / <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">take</span></code>), writes takeaways from the fullest source, ties each claim back to decisions, plans, the knowledge base and skills (contradictions, nuances, enhancements), applies what is private and reversible, and puts the rest to the owner once, in one digest. Not for books, papers or research reports (tomes-ingest), a person’s own record (acquaint-digest), or only reading messages (correspond).</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>gh<span class="w"> </span>skill<span class="w"> </span>install<span class="w"> </span>thorwhalen/ingest<span class="w"> </span>ingest<span class="w"> </span>--agent<span class="w"> </span>claude-code
 </pre></div>
 </div>

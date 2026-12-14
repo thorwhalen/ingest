@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-14T16:00:13Z",
+  "built_at": "2026-12-14T16:05:31Z",
   "package": {
     "name": "ingest",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "display_name": "ingest",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "00ca34a032a20acb518c4bdee558ce40c949f0b0",
-    "short_commit": "00ca34a",
+    "commit": "a5e15b290b1137ac4c77244f6d459c76921f10d9",
+    "short_commit": "a5e15b2",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/thorwhalen/ingest",
-    "commit_url": "https://github.com/thorwhalen/ingest/commit/00ca34a032a20acb518c4bdee558ce40c949f0b0",
+    "commit_url": "https://github.com/thorwhalen/ingest/commit/a5e15b290b1137ac4c77244f6d459c76921f10d9",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "thorwhalen/ingest",
-    "sha": "00ca34a032a20acb518c4bdee558ce40c949f0b0",
+    "sha": "a5e15b290b1137ac4c77244f6d459c76921f10d9",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "49328707473",
-    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/49328707473",
+    "run_id": "49329850000",
+    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/49329850000",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,16 +60,16 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.2",
+    "latest": "0.0.3",
     "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 00ca34a032a20acb518c4bdee558ce40c949f0b0\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout a5e15b290b1137ac4c77244f6d459c76921f10d9\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": false,
     "notes": [
-      "The documented version (0.0.1) is behind the latest release on PyPI (0.0.2): `pip install ingest` gives newer code than these docs describe."
+      "The documented version (0.0.2) is behind the latest release on PyPI (0.0.3): `pip install ingest` gives newer code than these docs describe."
     ]
   }
 }
