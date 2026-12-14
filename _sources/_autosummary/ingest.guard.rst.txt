@@ -1,0 +1,20 @@
+ingest.guard
+============
+
+.. automodule:: ingest.guard
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      check_commit_place
+      gitignore_line
+      github_visibility
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      UnsafePlace
+   

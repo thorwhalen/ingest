@@ -1,0 +1,145 @@
+# ingest.tools
+
+The single source of truth for every surface: plain functions, flat arguments in, JSON-ready dicts out.
+
+The CLI is `cw` over [`TOOLS`](#ingest.tools.TOOLS); the shipped skill describes these verbs. Each result
+carries `ok` and a one-line `summary`; longer output is in `text`. Library code that
+wants objects uses [`ingest.record`](ingest.record.html.md#module-ingest.record), [`ingest.gate`](ingest.gate.html.md#module-ingest.gate) and [`ingest.report`](ingest.report.html.md#module-ingest.report).
+
+The deterministic half of ingesting lives here: filing (`file`, `take`), the guide
+(`index`, `pending`, `status`, `verify`), the gate (`gate`, `asks`,
+`answer`) and the plan for watching channels (`watch_plan`). The other half, reading
+the material and tying it back, is an agent’s, following the shipped `ingest` skill.
+
+### Module Attributes
+
+| [`TOOLS`](#ingest.tools.TOOLS)   | Every operation, in the order the CLI lists them.   |
+|----------------------------------------------------------|-----------------------------------------------------|
+
+### Functions
+
+| [`answer`](#ingest.tools.answer)(key, reply, profile)                     | Close an ask with the owner's answer (the agent then acts on it).                                               |
+|--------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| [`asks`](#ingest.tools.asks)(profile, \*[, all])                        | The asks waiting for the owner (with `all`, every ask, answered and expired included).                          |
+| [`edit`](#ingest.tools.edit)(record, what, profile)                     | Record a deviation of the filed copy from what was captured (a redaction, a display-name fix), with its reason. |
+| [`file`](#ingest.tools.file)(path, profile, \*[, kind, title, ...])     | File a file, or every file of a folder, verbatim as one record of the profile (idempotent).                     |
+| [`gate`](#ingest.tools.gate)(findings, profile, \*[, record, write])    | Classify a tie-back's proposals into act / digest / ask, and write the run's digest.                            |
+| [`index`](#ingest.tools.index)(profile)                                  | Regenerate the profile's INDEX.md, the guide to its raw material.                                               |
+| [`pending`](#ingest.tools.pending)(profile)                                | The records not yet integrated, oldest first, with what is outstanding.                                         |
+| [`profiles`](#ingest.tools.profiles)()                                      | The profiles found by name, and where.                                                                          |
+| [`show`](#ingest.tools.show)(profile)                                   | The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.      |
+| [`status`](#ingest.tools.status)(record, state, profile, \*[, into, ...]) | Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left.   |
+| [`take`](#ingest.tools.take)(profile, \*[, payload, one, title, ...])   | File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one. |
+| [`verify`](#ingest.tools.verify)(profile)                                 | Fixity check of every record: files whose bytes no longer match the hash taken when filed.                      |
+| [`watch_plan`](#ingest.tools.watch_plan)(profile)                             | The correspond and whenthen commands that make the profile's channels watched (printed, not run).               |
+
+### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function edit>, <function verify>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
+
+Every operation, in the order the CLI lists them.
+
+### ingest.tools.answer(key, reply, profile)
+
+Close an ask with the owner’s answer (the agent then acts on it).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.asks(profile, , all=False)
+
+The asks waiting for the owner (with `all`, every ask, answered and expired included).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.edit(record, what, profile)
+
+Record a deviation of the filed copy from what was captured (a redaction, a display-name fix), with its reason.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.file(path, profile, , kind='document', title='', source='', sent='', authors='', url='', absorbed_by='')
+
+File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
+
+`source` is where it came from (a correspond reference, a URL, a Drive id); `sent`
+when it was sent or held (ISO 8601); `authors` comma-separated handles.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.gate(findings, profile, , record='', write=True)
+
+Classify a tie-back’s proposals into act / digest / ask, and write the run’s digest.
+
+`findings` is JSON text or a JSON file: a list of proposals, or `{"record": ..., "proposals": [...]}`.
+What the profile knows about each target (its kind, who reads it, whether it is
+entrenched) is filled in before the gate decides, keeping whichever is stricter.
+Asks are recorded in the profile’s asks ledger (so none is asked twice) and expired ones
+resolve to their default. With `write` (default), the digest is saved under the data root.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.index(profile)
+
+Regenerate the profile’s INDEX.md, the guide to its raw material.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.pending(profile)
+
+The records not yet integrated, oldest first, with what is outstanding.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.profiles()
+
+The profiles found by name, and where.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.show(profile)
+
+The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.status(record, state, profile, , into='', outstanding='')
+
+Set a record’s integration status (none, partial, integrated), where it went (comma-separated), what is left.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.take(profile, , payload='', one=False, title='', absorbed_by='')
+
+File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one.
+
+`one` files the messages as a single thread record (a multi-part message, a whole
+thread), titled `title`. The payload is a rule command’s (`{"rule", "items"}`) or
+`correspond read --json`’s (`{"messages"}`).
+
+This is the `command` of a correspond processing rule: `correspond set-rule
+<name> ... --command "ingest take <profile>"`. Exit status 0 settles the items.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.verify(profile)
+
+Fixity check of every record: files whose bytes no longer match the hash taken when filed.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.watch_plan(profile)
+
+The correspond and whenthen commands that make the profile’s channels watched (printed, not run).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

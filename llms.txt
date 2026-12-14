@@ -1,0 +1,28 @@
+# ingest
+
+> Absorb what arrives (messages, threads, meetings, documents) into a project's records and knowledge: file it verbatim with provenance, distil it, tie it back to decisions, and ask the owner only about what matters.
+
+
+## Pages
+
+- [ingest](index.html.md): Absorb what arrives into a project’s records and knowledge. A message, a thread, a meeting’s notes o...
+- [API reference](api.html.md): | &#96;ingest&#96;   | ingest: absorb what arrives (a message, a thread, a meeting, a document) into a proje...
+- [ingest](_autosummary/ingest.html.md): ingest: absorb what arrives (a message, a thread, a meeting, a document) into a project’s records an...
+- [ingest.gate](_autosummary/ingest.gate.html.md): The gate: which proposals are done now, which are told in the digest, which wait for the owner.
+- [ingest.guard](_autosummary/ingest.guard.html.md): Guards that keep verbatim material out of places it must not reach.
+- [ingest.items](_autosummary/ingest.items.html.md): Items: whatever arrives, normalised before it is filed.
+- [ingest.profile](_autosummary/ingest.profile.html.md): Profiles: where one project’s (or person’s) material goes, and what it is checked against.
+- [ingest.record](_autosummary/ingest.record.html.md): Accession: file an item verbatim, once, with its provenance and fixity.
+- [ingest.report](_autosummary/ingest.report.html.md): The two generated documents: the index (a guide to the raw material) and the digest of a run.
+- [ingest.state](_autosummary/ingest.state.html.md): The asks ledger: questions put to the owner, kept so none is asked twice and none stays open forever...
+- [ingest.tools](_autosummary/ingest.tools.html.md): The single source of truth for every surface: plain functions, flat arguments in, JSON-ready dicts o...
+- [For AI agents](ai-agents.html.md): &#96;ingest&#96; ships artifacts for coding agents alongside its code. This page lists
+- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-14 15:56 UTC&#42;&#42; from commit &lt;a href="https://github.com/tho...
+
+## Optional
+
+- [ingest.md](ingest.md): Complete documentation in a single file.
+
+## Build
+
+- [build_info.json](build_info.json): build provenance (commit, version, tool versions, whether the docs match the package)

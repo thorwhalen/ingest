@@ -1,0 +1,22 @@
+ingest.state
+============
+
+.. automodule:: ingest.state
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      answer_ask
+      data_root
+      expire_asks
+      open_ask
+      open_keys
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      JsonFile
+   

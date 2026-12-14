@@ -1,0 +1,27 @@
+ingest.items
+============
+
+.. automodule:: ingest.items
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      KINDS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      items_from_payload
+      now_iso
+      one_item
+      slugify
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Item
+   

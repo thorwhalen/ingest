@@ -1,0 +1,30 @@
+ingest.tools
+============
+
+.. automodule:: ingest.tools
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      TOOLS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      answer
+      asks
+      edit
+      file
+      gate
+      index
+      pending
+      profiles
+      show
+      status
+      take
+      verify
+      watch_plan
+   

@@ -1,0 +1,6 @@
+html[data-theme="light"] {
+  --pst-color-primary: #87356b;
+}
+html[data-theme="dark"] {
+  --pst-color-primary: #f195cd;
+}

@@ -1,0 +1,43 @@
+﻿ingest
+======
+
+.. automodule:: ingest
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      decide
+      file_item
+      items_from_payload
+      iter_records
+      load_profile
+      render_digest
+      render_index
+      set_status
+      verify
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Decision
+      Item
+      Profile
+      Proposal
+   
+.. rubric:: Modules
+
+.. autosummary::
+   :toctree:
+   :recursive:
+
+   gate
+   guard
+   items
+   profile
+   record
+   report
+   state
+   tools

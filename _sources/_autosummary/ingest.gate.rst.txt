@@ -1,0 +1,26 @@
+ingest.gate
+===========
+
+.. automodule:: ingest.gate
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      DEFAULT_POLICY
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      decide
+      default_rule
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Decision
+      Proposal
+   

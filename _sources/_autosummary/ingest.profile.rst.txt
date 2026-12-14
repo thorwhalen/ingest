@@ -1,0 +1,22 @@
+ingest.profile
+==============
+
+.. automodule:: ingest.profile
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      find_profile
+      load_profile
+      profiles_dir
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Knowledge
+      Profile
+      RawPlace
+   

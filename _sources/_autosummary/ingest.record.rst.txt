@@ -1,0 +1,30 @@
+ingest.record
+=============
+
+.. automodule:: ingest.record
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      STATUSES
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      add_edit
+      file_item
+      folder_store
+      iter_records
+      read_record
+      set_status
+      verify
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Filed
+   

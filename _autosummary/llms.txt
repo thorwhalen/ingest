@@ -1,0 +1,20 @@
+# ingest
+
+> Absorb what arrives (messages, threads, meetings, documents) into a project's records and knowledge: file it verbatim with provenance, distil it, tie it back to decisions, and ask the owner only about what matters.
+
+
+## Pages in this subsection
+
+- [ingest](ingest.html.md): ingest: absorb what arrives (a message, a thread, a meeting, a document) into a project’s records an...
+- [ingest.gate](ingest.gate.html.md): The gate: which proposals are done now, which are told in the digest, which wait for the owner.
+- [ingest.guard](ingest.guard.html.md): Guards that keep verbatim material out of places it must not reach.
+- [ingest.items](ingest.items.html.md): Items: whatever arrives, normalised before it is filed.
+- [ingest.profile](ingest.profile.html.md): Profiles: where one project’s (or person’s) material goes, and what it is checked against.
+- [ingest.record](ingest.record.html.md): Accession: file an item verbatim, once, with its provenance and fixity.
+- [ingest.report](ingest.report.html.md): The two generated documents: the index (a guide to the raw material) and the digest of a run.
+- [ingest.state](ingest.state.html.md): The asks ledger: questions put to the owner, kept so none is asked twice and none stays open forever...
+- [ingest.tools](ingest.tools.html.md): The single source of truth for every surface: plain functions, flat arguments in, JSON-ready dicts o...
+
+## Optional
+
+- [Top-level llms.txt](../llms.txt): Complete documentation index.
