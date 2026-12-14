@@ -38,6 +38,7 @@ False
 from __future__ import annotations
 
 import hashlib
+import os
 from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,7 +75,14 @@ def folder_store(path: str | Path) -> MutableMapping[str, bytes]:
 
     path = Path(path).expanduser()
     path.mkdir(parents=True, exist_ok=True)
-    return mk_dirs_if_missing(Files(str(path)))
+    store = mk_dirs_if_missing(Files(str(path)))
+    if os.sep == "/":
+        return store
+    from dol import wrap_kvs  # keys stay "<id>/<file>" on every platform
+
+    return wrap_kvs(
+        store, key_decoder=lambda k: k.replace(os.sep, "/"), key_encoder=lambda k: k.replace("/", os.sep)
+    )
 
 
 def _sha256(data: bytes) -> str:

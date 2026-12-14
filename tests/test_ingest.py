@@ -174,7 +174,9 @@ def test_gate_asks_once_caps_and_settles(hub):
     assert modes == {"launch moved to March": "ask", "add the new menu": "ask", "record the supplier call": "act",
                      "weak hunch": "digest", "old rule": "digest"}
     digest = Path(out["digest"])
-    assert digest.read_text().startswith("# Ingest digest: demo") and oct(digest.stat().st_mode)[-3:] == "600"
+    assert digest.read_text().startswith("# Ingest digest: demo")
+    if sys.platform != "win32":
+        assert oct(digest.stat().st_mode)[-3:] == "600"
     asks = tools.asks("demo")["asks"]
     assert len(asks) == 2
     again = tools.gate(findings, "demo")

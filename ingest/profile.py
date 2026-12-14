@@ -41,7 +41,7 @@ file's own folder).
     every = "2h"
 
 >>> p = Profile.from_dict({"name": "demo", "raw": {"path": "comms"}}, root="/tmp/hub")
->>> str(p.raw_path), p.raw.commit, p.knowledge
+>>> p.raw_path.as_posix(), p.raw.commit, p.knowledge
 ('/tmp/hub/comms', False, ())
 """
 
