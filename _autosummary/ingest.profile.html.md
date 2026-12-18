@@ -87,7 +87,7 @@ beside each raw copy).
 * **Type:**
   Where curated records go (default
 
-#### *classmethod* from_dict(data, , root=None, source_file=None)
+#### *classmethod* from_dict(data, `*`, root=None, source_file=None)
 
 A profile from parsed TOML; `root` is used when the data has none.
 

@@ -93,7 +93,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.gate.decide(proposals, , overrides=None, asked=None, policy=None, complete=None)
+### ingest.gate.decide(proposals, `*`, overrides=None, asked=None, policy=None, complete=None)
 
 Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.
 

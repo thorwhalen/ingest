@@ -44,7 +44,7 @@ Close an ask with the owner’s answer (the agent then acts on it).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.asks(profile, , all=False)
+### ingest.tools.asks(profile, `*`, all=False)
 
 The asks waiting for the owner (with `all`, every ask, answered and expired included).
 
@@ -58,7 +58,7 @@ Record a deviation of the filed copy from what was captured (a redaction, a disp
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.file(path, profile, , kind='document', title='', source='', sent='', authors='', url='', absorbed_by='')
+### ingest.tools.file(path, profile, `*`, kind='document', title='', source='', sent='', authors='', url='', absorbed_by='')
 
 File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
 
@@ -68,7 +68,7 @@ when it was sent or held (ISO 8601); `authors` comma-separated handles.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.gate(findings, profile, , record='', write=True)
+### ingest.tools.gate(findings, profile, `*`, record='', write=True)
 
 Classify a tie-back’s proposals into act / digest / ask, and write the run’s digest.
 
@@ -109,14 +109,14 @@ The profile as ingest reads it: where raw copies go, what is tied back to (firme
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.status(record, state, profile, , into='', outstanding='')
+### ingest.tools.status(record, state, profile, `*`, into='', outstanding='')
 
 Set a record’s integration status (none, partial, integrated), where it went (comma-separated), what is left.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.take(profile, , payload='', one=False, title='', absorbed_by='')
+### ingest.tools.take(profile, `*`, payload='', one=False, title='', absorbed_by='')
 
 File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one.
 

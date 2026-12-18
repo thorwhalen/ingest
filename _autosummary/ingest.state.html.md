@@ -38,7 +38,7 @@ Bases: [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html
 
 A `MutableMapping` kept as one JSON file, written whole on every change.
 
-### ingest.state.answer_ask(key, answer, , asks)
+### ingest.state.answer_ask(key, answer, `*`, asks)
 
 Close an ask with the owner’s answer.
 
@@ -52,14 +52,14 @@ The package’s state folder: `$INGEST_DATA_DIR`, else `~/.local/share/ingest`.
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
 
-### ingest.state.expire_asks(, asks, now=None)
+### ingest.state.expire_asks(`*`, asks, now=None)
 
 Resolve every open ask past its expiry to its default; return the ones resolved now.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Mapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
 
-### ingest.state.open_ask(proposal, , record_id, asks, expiry_days, now=None)
+### ingest.state.open_ask(proposal, `*`, record_id, asks, expiry_days, now=None)
 
 Record an ask as open (a no-op returning the existing entry when its key is already open).
 

@@ -78,14 +78,14 @@ integrated: takeaways and tie-back done (`outstanding` says what is left to act 
 * **Type:**
   filed, nothing done yet; partial
 
-### ingest.record.add_edit(record_id, what, , store)
+### ingest.record.add_edit(record_id, what, `*`, store)
 
 Record a deviation of the copy from what was captured (a redaction, a display-name fix).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.record.file_item(item, , store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
+### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -107,28 +107,28 @@ The default store: files under `path`, keys `"<record id>/<file>"`, folders made
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### ingest.record.iter_records(, store, also_read=())
+### ingest.record.iter_records(`*`, store, also_read=())
 
 Every readable record in the store, oldest id first: this schema, plus those named in `also_read`.
 
 * **Return type:**
   [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
 
-### ingest.record.read_record(record_id, , store)
+### ingest.record.read_record(record_id, `*`, store)
 
 The parsed `record.yaml` of one record.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.record.set_status(record_id, status, , store, into=(), outstanding=None)
+### ingest.record.set_status(record_id, status, `*`, store, into=(), outstanding=None)
 
 Move a record’s integration status, adding where it went and what is still outstanding.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.record.verify(record_id, , store)
+### ingest.record.verify(record_id, `*`, store)
 
 Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).
 

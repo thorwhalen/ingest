@@ -2,7 +2,6 @@
 
 > Absorb what arrives (messages, threads, meetings, documents) into a project's records and knowledge: file it verbatim with provenance, distil it, tie it back to decisions, and ask the owner only about what matters.
 
-
 ## Pages in this subsection
 
 - [ingest](ingest.html.md): ingest: absorb what arrives (a message, a thread, a meeting, a document) into a project’s records an...

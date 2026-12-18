@@ -51,14 +51,14 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One incoming object, its parts verbatim.
 
-#### *classmethod* from_correspond(work_item, , kind=None)
+#### *classmethod* from_correspond(work_item, `*`, kind=None)
 
 An item from one correspond work item (or a bare message record).
 
 * **Return type:**
   [`Item`](#ingest.items.Item)
 
-#### *classmethod* from_path(path, , kind='document', title=None, source=None, sent=None, authors=(), url=None)
+#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None)
 
 An item from a file, or from every file of a folder (one level, hidden files skipped).
 
@@ -91,7 +91,7 @@ The current UTC time, to the second, ISO 8601 with a `Z`.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### ingest.items.one_item(items, , title='', kind='thread')
+### ingest.items.one_item(items, `*`, title='', kind='thread')
 
 Several messages filed as one record (a thread, a multi-part message): all of them verbatim, in order.
 
@@ -106,7 +106,7 @@ Several messages filed as one record (a thread, a multi-part message): all of th
 * **Return type:**
   [`Item`](#ingest.items.Item)
 
-### ingest.items.slugify(text, , max_len=48)
+### ingest.items.slugify(text, `*`, max_len=48)
 
 A short lowercase slug for a record id.
 

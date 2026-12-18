@@ -25,21 +25,21 @@ Both are generated, never edited by hand, so they cannot drift from the records.
 | [`render_digest`](#ingest.report.render_digest)(\*, profile[, filed, ...]) | The owner's digest of one run, as markdown: asks first, then what was done and told. |
 | [`render_index`](#ingest.report.render_index)(records, \*, profile)       | The guide to the raw material of one profile, as markdown.                           |
 
-### ingest.report.pending(records, , schema='ingest.record/1')
+### ingest.report.pending(records, `*`, schema='ingest.record/1')
 
 Records of this schema not yet integrated and not superseded, oldest first.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Mapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
 
-### ingest.report.render_digest(, profile, filed=(), decisions=(), expired=(), when='')
+### ingest.report.render_digest(`*`, profile, filed=(), decisions=(), expired=(), when='')
 
 The owner’s digest of one run, as markdown: asks first, then what was done and told.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### ingest.report.render_index(records, , profile)
+### ingest.report.render_index(records, `*`, profile)
 
 The guide to the raw material of one profile, as markdown.
 

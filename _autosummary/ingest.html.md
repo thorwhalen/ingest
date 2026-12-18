@@ -63,14 +63,14 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One incoming object, its parts verbatim.
 
-#### *classmethod* from_correspond(work_item, , kind=None)
+#### *classmethod* from_correspond(work_item, `*`, kind=None)
 
 An item from one correspond work item (or a bare message record).
 
 * **Return type:**
   [`Item`](ingest.items.html.md#ingest.items.Item)
 
-#### *classmethod* from_path(path, , kind='document', title=None, source=None, sent=None, authors=(), url=None)
+#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None)
 
 An item from a file, or from every file of a folder (one level, hidden files skipped).
 
@@ -104,7 +104,7 @@ beside each raw copy).
 * **Type:**
   Where curated records go (default
 
-#### *classmethod* from_dict(data, , root=None, source_file=None)
+#### *classmethod* from_dict(data, `*`, root=None, source_file=None)
 
 A profile from parsed TOML; `root` is used when the data has none.
 
@@ -149,7 +149,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.decide(proposals, , overrides=None, asked=None, policy=None, complete=None)
+### ingest.decide(proposals, `*`, overrides=None, asked=None, policy=None, complete=None)
 
 Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.
 
@@ -162,7 +162,7 @@ the rule runs, so the agent never has to repeat it. `policy` replaces `default_r
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Decision`](ingest.gate.html.md#ingest.gate.Decision)]
 
-### ingest.file_item(item, , store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
+### ingest.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -185,7 +185,7 @@ Items from a correspond rule command’s payload (`{"rule", "items"}`), `corresp
 * **Return type:**
   [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`Item`](ingest.items.html.md#ingest.items.Item)]
 
-### ingest.iter_records(, store, also_read=())
+### ingest.iter_records(`*`, store, also_read=())
 
 Every readable record in the store, oldest id first: this schema, plus those named in `also_read`.
 
@@ -199,28 +199,28 @@ Load a profile by name or path (a [`Profile`](#ingest.Profile) is returned as is
 * **Return type:**
   [`Profile`](ingest.profile.html.md#ingest.profile.Profile)
 
-### ingest.render_digest(, profile, filed=(), decisions=(), expired=(), when='')
+### ingest.render_digest(`*`, profile, filed=(), decisions=(), expired=(), when='')
 
 The owner’s digest of one run, as markdown: asks first, then what was done and told.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### ingest.render_index(records, , profile)
+### ingest.render_index(records, `*`, profile)
 
 The guide to the raw material of one profile, as markdown.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### ingest.set_status(record_id, status, , store, into=(), outstanding=None)
+### ingest.set_status(record_id, status, `*`, store, into=(), outstanding=None)
 
 Move a record’s integration status, adding where it went and what is still outstanding.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.verify(record_id, , store)
+### ingest.verify(record_id, `*`, store)
 
 Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).
 
