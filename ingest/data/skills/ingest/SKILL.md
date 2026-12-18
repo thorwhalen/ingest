@@ -43,7 +43,7 @@ Then run `ingest status <record> partial <profile>`.
 
 ## 4. Tie it back
 
-Check each claim against the profile's `[[knowledge]]` targets, firmest first, using `rg` or `ir` over those paths. Write `findings.json` beside the takeaways: `{"record": "<id>", "proposals": [...]}`, one proposal per change, in the shape set out in [references/findings.md](references/findings.md). Each proposal has:
+Check each claim against the profile's `[[knowledge]]` targets, firmest first (when the project has no facts register, or its pages each restate the same facts, lay it out first as [references/knowledge-base.md](references/knowledge-base.md) says: raw, registers, derived pages, a schema file, and a lint), using `rg` or `ir` over those paths. Write `findings.json` beside the takeaways: `{"record": "<id>", "proposals": [...]}`, one proposal per change, in the shape set out in [references/findings.md](references/findings.md). Each proposal has:
 
 - `verb`: `new`, `confirms`, `refines`, `extends`, `contradicts`, `supersedes` or `noop`;
 - `target` and `target_kind`;
