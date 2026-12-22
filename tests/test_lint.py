@@ -7,7 +7,7 @@ import pytest
 
 from ingest import guard, tools
 from ingest.gate import decide
-from ingest.kb import Page, Row, has_register, parse_question_record, parse_register
+from ingest.kb import Page, Row, holds_facts, parse_question_record, parse_register
 from ingest.lint import (
     CHECKS,
     check_answered,
@@ -363,6 +363,10 @@ def test_the_ways_a_register_is_written(text):
     ("stated (ada); superseded by F02 on 2031-03-05", ["F2"]), ("❌ superseded by F-02", ["F2"]),
     ("replaced by F02", ["F2"]), ("SUPERSEDED BY F02", ["F2"]), ("superseded → F02", ["F2"]),
     ("superseded: see F02 and F03", ["F2", "F3"]), ("superseded (see F09)", []),
+    ("replaced on 2031-03-05", []), ("replaced 2031-03-05 by F02", ["F2"]), ("replaced -> F02", ["F2"]),
+    ("replaced with F02", ["F2"]), ("replaced-by F02", ["F2"]), ("**replaced** by F02", ["F2"]),
+    ("2031-03-05 superseded → F02", ["F2"]), ("stated 2031-03-01 superseded 2031-03-05", []),
+    ("F01 superseded by F02", ["F2"]),
 ])
 def test_the_ways_a_status_says_superseded(status, by):
     row = Row("F01", "x", status)
@@ -371,10 +375,13 @@ def test_the_ways_a_status_says_superseded(status, by):
 
 def test_statuses_that_only_look_alike():
     for status in ("stated (it superseded F00)", "stated (ada), replaced F01 on 2031-03-05", "stated; superseded F01",
-                   "stated (ada); F01 superseded", "not superseded", "to be superseded"):
+                   "stated (ada); F01 superseded", "not superseded", "to be superseded",
+                   "stated; superseded the old F01", "stated; replaced the F-01"):
         assert not Row("F02", "x", status).is_superseded, status
     assert all(Row("F1", "x", s).is_estimate for s in ("our estimate", "rough estimate", "an assumption", "estimated"))
-    assert not Row("F1", "x", "stated, not an estimate").is_estimate
+    for status in ("stated, not an estimate", "stated (ada); replaces the estimate E01", "stated, no longer an estimate",
+                   "stated; confirms estimate E01", "documented, previously estimated", "not our estimate"):
+        assert not Row("F1", "x", status).is_estimate, status
     assert [Row("Q1", "x", s).is_answered for s in ("Answered", "**answered**", "answered in part", "unanswered")] == [
         True, True, False, False]
 
@@ -386,7 +393,7 @@ def test_rows_after_a_blank_line_a_comment_or_a_wrapped_cell_are_read():
 
 
 def test_a_text_with_no_register_and_a_register_with_no_rows():
-    assert [(has_register(t), parse_register(t)) for t in ("", "\n", "Notes.", TABLE)] == [
+    assert [(holds_facts(t), parse_register(t)) for t in ("", "\n", "Notes.", TABLE)] == [
         (False, [])] * 3 + [(True, [])]
 
 
@@ -561,6 +568,9 @@ def test_a_fresh_knowledge_base_is_linted(bakery):
     out = tools.lint("bakery")
     assert out["ok"] and out["counts"]["specific"] == 2
     assert "no fact read from kb/facts.md" in out["summary"] and "not there: kbb" in out["summary"]
+    asked = "\n| Id | Question | Status |\n|---|---|---|\n| Q1 | Which day? | asked |\n"
+    (bakery / "kb/facts.md").write_text("| Id | Facts | Status |\n|---|---|---|\n| F1 | x | stated |\n" + asked)
+    assert tools.lint("bakery")["error_kind"] == "no_register"  # the questions beside it are no facts
     (bakery / "kb/facts.md").write_text("")
     assert tools.lint("bakery")["error_kind"] == "no_register"
 
@@ -570,6 +580,8 @@ def test_a_data_file_is_searched_for_private_terms_and_quoted_in_part(bakery):
     (bakery / "kb/research/data.csv").write_text(data + "Ada, " + data)
     [p] = [p for p in tools.lint("bakery")["proposals"] if p["target"].endswith("data.csv")]
     assert "Ada" in p["current"] and len(p["current"]) < 300
+    [f] = _found(check_private, "Title\n\fIntro\n\fMore\nFor Ada.\nEnd.", private_terms=["Ada"])
+    assert (f.place, f.current) == ("line 4", "For Ada.")
 
 
 def test_what_is_no_fact_owes_no_source(bakery):

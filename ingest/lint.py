@@ -345,7 +345,7 @@ def check_private(page: Page, *, private_terms: Iterable[str]) -> list[Finding]:
     file is published with it.
     """
     text = unicodedata.normalize("NFC", page.text)
-    lines = text.splitlines() or [""]
+    lines = text.split("\n")
     out = []
     for term in (unicodedata.normalize("NFC", t) for t in private_terms):
         what = f"the private term {term!r}"

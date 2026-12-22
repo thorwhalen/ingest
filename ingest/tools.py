@@ -420,6 +420,11 @@ def _knowledge_files(profile: Profile) -> dict[Path, Knowledge]:
     return found
 
 
+def _some(names: list[str]) -> str:
+    """The first few names, for a one-line summary."""
+    return ", ".join(names[:_NAMES_SHOWN]) + (", ..." if len(names) > _NAMES_SHOWN else "")
+
+
 def _text_of(path: Path) -> str | None:
     """A file's text, or ``None`` when it is not text."""
     data = path.read_bytes()
@@ -467,9 +472,10 @@ def lint(profile: str) -> dict[str, Any]:
         if k.kind in rows and texts[f] is not None:
             record = _kb.parse_question_record(texts[f], place=show[f]) if k.kind == "questions" else None
             for row in [record] if record else _kb.parse_register(texts[f], place=show[f]):
-                rows["questions" if row.is_question else k.kind].append(row)
-                read.add(k.path)
-            registers |= {k.path} if _kb.has_register(texts[f]) else set()
+                kind = "questions" if row.is_question else k.kind
+                rows[kind].append(row)
+                read |= {k.path} if kind == k.kind else set()
+            registers |= {k.path} if _kb.holds_facts(texts[f]) else set()
     if unread := [k.path for k in targets["facts"] if k.path not in registers]:
         return _fail(
             "no_register", f"{p.name}: no fact read from {', '.join(unread)}: a register has Id, Fact and Status columns"
@@ -492,10 +498,9 @@ def lint(profile: str) -> dict[str, Any]:
     notes = [f"no {kind[:-1]} read from {k.path}" for kind in rows for k in targets[kind] if k.path not in read]
     notes += [f"not there: {k.path}" for k in p.knowledge if not p.resolve(k.path).exists()]
     if no_source := dict.fromkeys(r.place for r in facts if r.source is None):
-        notes.append(f"no Source column, so sources were not checked: {', '.join(no_source)}")
+        notes.append(f"no Source column, so sources were not checked: {_some(list(no_source))}")
     if not_text := [show[f] for f in files if texts[f] is None]:
-        names = ", ".join(not_text[:_NAMES_SHOWN]) + (", ..." if len(not_text) > _NAMES_SHOWN else "")
-        notes.append(f"{len(not_text)} file(s) are not text, so only their names were checked: {names}")
+        notes.append(f"{len(not_text)} file(s) are not text, so only their names were checked: {_some(not_text)}")
     notes += [f"more than one row has the id {ref}" for ref in repeated]
     waiting = _pending(_records(p, _store(p))) if p.raw_path.is_dir() else []
     found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=settings)

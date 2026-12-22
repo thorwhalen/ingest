@@ -34,7 +34,7 @@ __all__ = [
     "content_words",
     "current_rows",
     "find_term",
-    "has_register",
+    "holds_facts",
     "parse_day",
     "parse_question_record",
     "parse_register",
@@ -117,11 +117,29 @@ def _prose(text: str) -> str:
 # ------------------------------------------------------------------ registers
 
 
-#: A status that says what holds instead ("superseded by F02"), or only that the row no longer does.
-#: "Superseded F01" and "F01 superseded" are the status of the row that took over.
-_SUPERSEDED_BY = re.compile(r"(?<!not )(?<!yet )(?<!be )\b(?:superseded|replaced)\s+by\b(.*)")
-_SUPERSEDED = re.compile(r"(?<!not )(?<!yet )(?<!be )(?<!\d )\bsuperseded\b(?!\s+[a-z]{1,6}-?\d)(.*)|\breplaced(?=\s*(?:$|[:→;,]|see\b))(.*)")
-_ESTIMATED = re.compile(r"(?<!not )(?<!not an )(?<!was an )\b(?:estimate|assum)")
+_ID_LOWER = r"[a-z]{1,6}-?\d{1,4}\b"
+#: Our own reasoning, said in the first words of a status: "our estimate", not "replaces the estimate E01".
+_ESTIMATED = re.compile(rf"\W*(?!(?:not?|was)\b)(?:[\w’'-]+\s+){{0,2}}(?:estimate|assum)\w*\b(?!\s+{_ID_LOWER})")
+
+
+def _supersession(state: str) -> str | None:
+    """What a lower-case status says after "superseded" or "replaced", or ``None`` when the row holds.
+
+    "Superseded F01" and "F01 superseded" are the status of the row that took over.
+
+    >>> [_supersession(s) for s in ("superseded by f2", "replaced on 2031-03-05", "stated; superseded f1")]
+    [' f2', ' on 2031-03-05', None]
+    """
+    for m in re.finditer(r"\b(?:superseded|replaced)\b", state):
+        before, after = state[: m.start()], state[m.end() :]
+        if re.search(r"\b(?:not|yet|be)\s+$", before):
+            continue
+        if by := re.match(r"\W{0,3}by\b(.*)", after):
+            return by[1]
+        took_over = re.match(rf"\s+(?:the\s+(?:\w+\s+)?)?{_ID_LOWER}", after)
+        if not took_over and not re.search(rf"\b{_ID_LOWER}\s+$", before):
+            return after
+    return None
 
 
 @dataclass(frozen=True)
@@ -152,19 +170,15 @@ class Row:
         """The status without its remarks in brackets, lower case."""
         return re.sub(r"\(.*?\)", " ", self.status).lower().strip(" \t*_")
 
-    @cached_property
-    def _supersession(self) -> re.Match | None:
-        return _SUPERSEDED_BY.search(self._state) or _SUPERSEDED.search(self._state)
-
     @property
     def is_superseded(self) -> bool:
         """Whether the row is kept only as history."""
-        return bool(self._supersession)
+        return _supersession(self._state) is not None
 
     @property
     def is_estimate(self) -> bool:
         """Whether the row is our own reasoning: its status says so, or its id is an ``E`` one."""
-        return not self.is_superseded and bool(_ESTIMATED.search(self._state) or re.match(r"E\d", self.ref))
+        return not self.is_superseded and bool(_ESTIMATED.match(self._state) or re.match(r"E\d", self.ref))
 
     @property
     def is_general(self) -> bool:
@@ -189,7 +203,7 @@ class Row:
         >>> Row("F01", "x", "superseded by F02, F03 on 2031-03-05 (see F09)").replaced_by
         ['F2', 'F3']
         """
-        return [same_id(i) for i in _IDS.findall(self._supersession[self._supersession.lastindex])] if self.is_superseded else []
+        return [same_id(i) for i in _IDS.findall(_supersession(self._state) or "")]
 
     def evidence(self) -> str:
         """The row as a finding quotes it."""
@@ -257,13 +271,13 @@ def _text_column(columns: Iterable[str]) -> str | None:
     return next((c for c in _TEXT_COLUMNS if c in columns), None) if is_register else None
 
 
-def has_register(text: str) -> bool:
-    """Whether a text holds a register, with rows or none yet.
+def holds_facts(text: str) -> bool:
+    """Whether a text holds a register of facts, with rows or none yet.
 
-    >>> has_register("| Id | Fact | Status |\\n|---|---|---|\\n"), has_register("| Id | Fact |\\n|---|---|\\n")
+    >>> holds_facts("| Id | Fact | Status |\\n|---|---|---|\\n"), holds_facts("| Id | Fact |\\n|---|---|\\n")
     (True, False)
     """
-    return any(isinstance(t, list) and _text_column(t) for t in _tables(text))
+    return any(isinstance(t, list) and _text_column(t) not in (None, "question") for t in _tables(text))
 
 
 def parse_register(text: str, *, place: str = "") -> list[Row]:
