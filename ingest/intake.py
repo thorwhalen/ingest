@@ -1,26 +1,29 @@
 # SPDX-License-Identifier: MIT
 """Intake: how much one item may weigh, and the log of what came in.
 
-Both sit at the door every item passes, whatever brought it: a person's ``ingest file``, a
-correspond rule's ``ingest take``, or an app that calls :func:`ingest.tools.file` for its
-users. Which user it was is for that caller to say (``who=``); nothing here signs anyone in.
+Both sit where ``ingest file`` and ``ingest take`` (:mod:`ingest.tools`) let an item in,
+whether a person ran it, a correspond rule, or an app for its users. Which user it was is
+for that caller to say (``who=``); nothing here signs anyone in. Library code that calls
+:func:`ingest.record.file_item` itself passes neither.
 
 **The caps** are data, a profile's ``[limits]`` table (:class:`Limits`); without one there
 is no cap. An item over its cap is refused whole, before anything of it is filed.
 
-**The log** is append-only: one event per item and per thing that happened to it
-(:data:`EVENTS`), with who sent it, where from and its size, never its content or title.
-:func:`usage` counts it. It is any object with ``append`` that can be iterated (seam
-``events=``): a file of JSON lines per profile (:class:`JsonLines`), a list in tests.
+**The log** is append-only (:class:`JsonLines`, a file per profile in the state folder): one
+event per thing that happened to an item (:data:`EVENTS`), with who sent it, where from, its
+size and its record. The content of an item is never in it; the words of a title can be, as a
+record's id is made of them, and a file's name is where it came from. So it is as private as
+the index. :func:`usage` counts it, or any other events.
 
 >>> log = []
 >>> for size in (300, 500):
 ...     log.append(event("received", who="ada", source="upload:menu", bytes=size, now="2031-03-04T09:30:00Z"))
->>> log.append(event("refused", who="bob", source="upload:film", bytes=9_000, why="over 5,000 bytes"))
->>> usage(log)["by_who"]["ada"]
-{'received': 2, 'bytes': 800}
->>> usage(log)["total"]
-{'received': 2, 'refused': 1, 'bytes': 800}
+>>> log.append(event("refused", author="bob", source="mail:film", bytes=9_000, why="over 5,000 bytes"))
+>>> counts = usage(log)
+>>> counts["by_who"], counts["by_author"]
+({'ada': {'received': 2, 'bytes': 800}}, {'bob': {'refused': 1}})
+>>> counts["total"], [e["source"] for e in counts["refused"]]
+({'received': 2, 'refused': 1, 'bytes': 800}, ['mail:film'])
 """
 
 from __future__ import annotations
@@ -30,10 +33,11 @@ import os
 import threading
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, fields
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ingest.items import now_iso
+from ingest.items import TooLarge, now_iso
 
 __all__ = ["EVENTS", "JsonLines", "Limits", "TooLarge", "check_size", "event", "usage"]
 
@@ -41,14 +45,6 @@ __all__ = ["EVENTS", "JsonLines", "Limits", "TooLarge", "check_size", "event", "
 #: filed already, by the same source or another. ``refused``: over a cap, nothing filed.
 #: ``failed``: an error kept it out. ``integrated``: its record was marked so.
 EVENTS = ("received", "duplicate", "refused", "failed", "integrated")
-
-
-class TooLarge(ValueError):
-    """An item over a cap. ``size`` is what it weighs, in bytes."""
-
-    def __init__(self, size: int, cap: int):
-        super().__init__(f"{size:,} bytes is over the cap of {cap:,} bytes an item ([limits] item_bytes)")
-        self.size = size
 
 
 @dataclass(frozen=True)
@@ -92,20 +88,34 @@ def event(
     what: str,
     *,
     who: str = "",
+    author: str = "",
     source: str = "",
     bytes: int | None = None,
     record: str = "",
     why: str = "",
     now: str | None = None,
 ) -> dict[str, Any]:
-    """One line of the log; what is not known is left out."""
+    """One line of the log; what is not known is left out.
+
+    ``who`` is the caller's word for who sent the item in, ``author`` the handle the item
+    came with: anyone can choose a handle, so one never stands for the other.
+    """
     if what not in EVENTS:
         raise ValueError(f"an event is one of {EVENTS}, not {what!r}")
-    said = {"who": who, "source": source, "bytes": bytes, "record": record, "why": why}
-    return {"at": now or now_iso(), "event": what, **{k: v for k, v in said.items() if v not in ("", None)}}
+    said = {"who": who, "author": author, "source": source, "bytes": bytes, "record": record, "why": why}
+    known = {k: v if k == "bytes" else str(v) for k, v in said.items() if v not in ("", None)}
+    return {"at": now or now_iso(), "event": what, **known}
 
 
-_APPENDING = threading.Lock()  # threads; two processes are kept apart by the append mode
+_APPENDING = threading.Lock()  # threads; the append mode keeps processes apart, but on Windows
+
+
+def _open_private(path: str, flags: int) -> int:
+    """Open a file that its owner alone may read, also one that was there already."""
+    fd = os.open(path, flags, 0o600)
+    if hasattr(os, "fchmod"):
+        os.fchmod(fd, 0o600)
+    return fd
 
 
 class JsonLines:
@@ -119,17 +129,15 @@ class JsonLines:
         self.path = Path(path).expanduser()
 
     def append(self, entry: Mapping[str, Any]) -> None:
-        """Add one event."""
+        """Add one event; ``OSError`` when it could not be written whole."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         line = json.dumps(entry).encode("ascii") + b"\n"
-        with (
-            _APPENDING,
-            open(self.path, "a+b", buffering=0, opener=lambda p, flags: os.open(p, flags, 0o600)) as f,
-        ):
+        with _APPENDING, open(self.path, "a+b", buffering=0, opener=_open_private) as f:
             if f.seek(0, os.SEEK_END):
                 f.seek(-1, os.SEEK_END)
                 line = line if f.read(1) == b"\n" else b"\n" + line
-            f.write(line)
+            if f.write(line) != len(line):
+                raise OSError("the event was written only in part")
 
     def __iter__(self) -> Iterator[dict[str, Any]]:
         if not self.path.exists():
@@ -138,31 +146,58 @@ class JsonLines:
             for line in f:
                 try:
                     entry = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue
-                if isinstance(entry, dict) and "event" in entry:
+                if isinstance(entry, dict) and isinstance(entry.get("event"), str):
                     yield entry
 
 
-def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, Any]:
-    """How many events of each kind, and the bytes received: in all, and ``by_who`` sent them.
+def _utc(when: str) -> str:
+    """A date or a time as the log writes them, in UTC, which is meant when no offset is given.
 
-    ``since`` is a date or a UTC time as the log writes them (``2031-03-04``,
-    ``2031-03-04T09:30:00Z``).
+    >>> _utc("2031-03-04"), _utc("2031-03-04T10:30:00+02:00")
+    ('2031-03-04T00:00:00Z', '2031-03-04T08:30:00Z')
     """
-    total: dict[str, int] = {}
-    by_who: dict[str, dict[str, int]] = {}
+    try:
+        at = datetime.fromisoformat(when)
+    except ValueError:
+        raise ValueError(
+            f"since is a date or a time (2031-03-04, 2031-03-04T09:30:00Z), not {when!r}"
+        ) from None
+    at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at.astimezone(timezone.utc)
+    return at.replace(microsecond=0, tzinfo=None).isoformat() + "Z"
+
+
+def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, Any]:
+    """How many events of each kind, and the bytes received, since a date or a time.
+
+    In all (``total``), ``by_who`` sent them, and ``by_author`` for those whose caller did not
+    say who. ``refused`` are the last refusals whose source has not come in since.
+    """
+    since = _utc(since) if since else ""
+    counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}
+    refused: dict[str, Mapping[str, Any]] = {}
     for e in events:
         if str(e.get("at", "")) < since:
             continue
-        for counts in (total, by_who.setdefault(str(e.get("who", "")), {})):
-            counts[e["event"]] = counts.get(e["event"], 0) + 1
-            if e["event"] == "received":
-                counts["bytes"] = counts.get("bytes", 0) + int(e.get("bytes", 0))
-    order = (*EVENTS, "bytes")
+        what, source = e["event"], str(e.get("source", ""))
+        whose = ("by_who", str(e["who"])) if e.get("who") else ("by_author", str(e.get("author", "")))
+        for row in (counts["total"].setdefault("", {}), counts[whose[0]].setdefault(whose[1], {})):
+            row[what] = row.get(what, 0) + 1
+            if what == "received":
+                size = e.get("bytes")
+                row["bytes"] = row.get("bytes", 0) + (size if type(size) is int else 0)
+        if what in ("refused", "received", "duplicate"):
+            refused.pop(source, None)
+        if what == "refused":
+            refused[source] = e
+
+    def ordered(row: dict[str, int]) -> dict[str, int]:
+        others = sorted(set(row) - {*EVENTS, "bytes"})
+        return {k: row[k] for k in (*EVENTS, *others, "bytes") if k in row}
+
     return {
-        "total": {k: total[k] for k in order if k in total},
-        "by_who": {
-            who: {k: counts[k] for k in order if k in counts} for who, counts in sorted(by_who.items())
-        },
+        "total": ordered(counts["total"].get("", {})),
+        **{by: {k: ordered(row) for k, row in sorted(counts[by].items())} for by in ("by_who", "by_author")},
+        "refused": list(refused.values()),
     }

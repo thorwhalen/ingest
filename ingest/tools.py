@@ -29,9 +29,9 @@ from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Decision, Proposal, decide
-from ingest.intake import JsonLines, TooLarge, check_size, event
+from ingest.intake import JsonLines, check_size, event
 from ingest.intake import usage as _usage
-from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
+from ingest.items import Item, TooLarge, items_from_payload, now_iso, one_item, slugify
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import filing_state, render_digest, render_index
 from ingest.report import pending as _pending
@@ -58,6 +58,7 @@ __all__ = [
 ]
 
 INDEX_FILE = "INDEX.md"
+_MOST_REFUSED = 20  # how many refusals `usage` prints; its JSON has them all
 
 
 def _store(profile: Profile) -> MutableMapping[str, bytes]:
@@ -80,22 +81,29 @@ def _log(profile: Profile, what: str, **said: Any) -> str:
     """Note an event. The log never costs the work: the reason it could not be written is returned."""
     try:
         _events(profile).append(event(what, **said))
-    except OSError as e:
-        return f"not noted in the event log: {e}"
+    except Exception as e:  # noqa: BLE001 -- whatever it is, the item is filed
+        return f"not noted in the event log: {type(e).__name__}: {e}"
     return ""
 
 
-def _sender(item: Item, who: str) -> str:
-    return who or ", ".join(item.authors)
-
-
-def _sender_of(record: dict[str, Any], profile: Profile) -> str:
+def _sender_of(record: dict[str, Any], profile: Profile) -> dict[str, str]:
     """Who sent a record in, as the log has it, else its authors."""
     try:
         came = [e for e in _events(profile) if e.get("record") == record["id"] and e["event"] == "received"]
     except OSError:
         came = []
-    return came[-1].get("who", "") if came else ", ".join(record.get("authors") or ())
+    if came:
+        return {k: came[-1][k] for k in ("who", "author") if k in came[-1]}
+    return {"author": _names(record.get("authors") or ())}
+
+
+def _names(authors: Any) -> str:
+    return ", ".join(map(str, authors))
+
+
+def _plain(text: str) -> str:
+    """``text`` on one line, with nothing a terminal would act on."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text)
 
 
 def _fail(kind: str, message: str) -> dict[str, Any]:
@@ -287,9 +295,11 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str 
     unlogged, refused = [], []
 
     def note(what: str, item: Item, **said: Any) -> None:
-        size = sum(map(len, item.part_bytes().values()))
-        said = {"who": _sender(item, who), "source": item.source, "bytes": size, **said}
-        unlogged.append(_log(profile, what, **said))
+        sizes = (
+            len(p) if isinstance(p, bytes) else len(p.encode("utf-8", "replace")) for p in item.parts.values()
+        )
+        said = {"author": _names(item.authors), "source": item.source, "bytes": sum(sizes), **said}
+        unlogged.append(_log(profile, what, who=who, **said))
 
     try:
         _guard_place(profile)
@@ -301,14 +311,9 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str 
     existing = list(_records(profile, store))  # read once per batch
     results, kept_out, all_filed = [], {}, []
     for item in items:
-        try:
-            check_size(sum(map(len, item.part_bytes().values())), profile.limits)
-        except TooLarge as e:
-            note("refused", item, why=str(e))
-            refused.append({"source": item.source, "title": item.title, "bytes": e.size, "why": str(e)})
-            continue
         names = _excluded(item, profile)
         try:
+            check_size(sum(map(len, item.part_bytes().values())), profile.limits)
             filed = _record.file_item(
                 item,
                 store=store,
@@ -319,15 +324,19 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str 
                 also_read=profile.raw.also_read_schemas,
                 existing=existing,
             )
+            if not filed.again:  # a copy received again adds no file: the record's own guard stands
+                _guard_record(filed.id, names, store)
+        except TooLarge as e:
+            note("refused", item, why=str(e))
+            refused.append({"source": item.source, "bytes": e.size, "why": str(e)})
+            continue
         except Exception as e:
             note("failed", item, why=type(e).__name__)
             raise
         note("received" if filed.created else "duplicate", item, record=filed.id)
         all_filed.append(filed)
-        if not filed.again:  # a copy received again adds no file: the record's own guard stands
-            _guard_record(filed.id, names, store)
-            if names:
-                kept_out[filed.id] = names
+        if names and not filed.again:
+            kept_out[filed.id] = names
         results.append(
             {
                 **filed.record,
@@ -401,13 +410,16 @@ def file(
 
     ``source`` is where it came from (a correspond reference, a URL, a Drive id); ``sent``
     when it was sent or held (ISO 8601); ``authors`` comma-separated handles. ``who`` sent it
-    in, for the event log, when that is not its authors (the user of an app, by the app's id).
+    in, for the event log (the user of an app, by the app's id).
     More than the profile's ``[limits] item_bytes`` is refused, before it is read.
     """
     try:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
+    handles = [a.strip() for a in authors.split(",") if a.strip()]
+    origin = source or f"file:{Path(path).expanduser().name}"
+
     try:
         item = Item.from_path(
             path,
@@ -415,16 +427,20 @@ def file(
             title=title or None,
             source=source or None,
             sent=sent or None,
-            authors=[a.strip() for a in authors.split(",") if a.strip()],
+            authors=handles,
             url=url or None,
-            check_size=lambda size: check_size(size, p.limits),
+            max_bytes=p.limits.item_bytes,
         )
     except TooLarge as e:
-        origin = source or f"file:{Path(path).expanduser().name}"
-        unlogged = _log(p, "refused", who=who or authors, source=origin, bytes=e.size, why=str(e))
+        unlogged = _log(
+            p, "refused", who=who, author=_names(handles), source=origin, bytes=e.size, why=str(e)
+        )
         return {**_fail("too_large", f"{p.name}: refused {origin}: {e}"), "text": unlogged}
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
+    except OSError as e:
+        _log(p, "failed", who=who, author=_names(handles), source=origin, why=type(e).__name__)
+        raise
     return _file_items([item], p, absorbed_by, who)
 
 
@@ -445,8 +461,9 @@ def take(
 
     This is the ``command`` of a correspond processing rule: ``correspond set-rule
     <name> ... --command "ingest take <profile>"``. Exit status 0 settles the items. One over
-    the profile's ``[limits] item_bytes`` is refused and said, and settled too: it would be
-    refused each time. ``who`` sent them in, for the event log (default: each one's author).
+    the profile's ``[limits] item_bytes`` is refused, and settled too: it would be refused each
+    time. A rule's runner shows nothing of a run that ends well, so ``pending`` and ``usage``
+    name what was refused. ``who`` sent them in, for the event log.
     """
     try:
         p = load_profile(profile)
@@ -483,13 +500,18 @@ def pending(profile: str) -> dict[str, Any]:
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     rows = _pending(_records(p, _store(p)))
+    try:
+        refused = len(_usage(_events(p))["refused"])
+    except OSError:
+        refused = 0
     text = "\n".join(
         f"{r['id']}  {(r.get('integration') or {}).get('status', 'none'):<10} {r.get('title', '')}"
         for r in rows
     )
     return {
         "ok": True,
-        "summary": f"{p.name}: {len(rows)} record(s) to integrate",
+        "summary": f"{p.name}: {len(rows)} record(s) to integrate"
+        + (f"; {refused} item(s) refused, see `ingest usage`" if refused else ""),
         "text": text,
         "records": [
             {
@@ -528,7 +550,7 @@ def status(
     _write_index(p, store)
     unlogged = ""
     if state == "integrated" != before:
-        unlogged = _log(p, "integrated", who=_sender_of(updated, p), record=record)
+        unlogged = _log(p, "integrated", **_sender_of(updated, p), record=record)
     return {
         "ok": True,
         "summary": f"{record}: {state}",
@@ -540,26 +562,32 @@ def status(
 def usage(profile: str, *, since: str = "") -> dict[str, Any]:
     """Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.
 
-    ``since`` is a date, or a UTC time as the log writes them (``2031-03-04T09:30:00Z``).
+    ``since`` is a date or a time (``2031-03-04``, ``2031-03-04T09:30:00Z``). Names what was
+    refused and has not come in since.
     """
     try:
         p = load_profile(profile)
+        log = _events(p)
+        counts = _usage(log, since=since)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
-    log = _events(p)
-    try:
-        counts = _usage(log, since=since)
     except OSError as e:
         return _fail("unreadable", f"the event log cannot be read: {e}")
 
     def said(row: dict[str, int]) -> str:
-        return ", ".join(f"{n:,} {'bytes' if what == 'bytes' else what}" for what, n in row.items())
+        return ", ".join(f"{n:,} {_plain(what)}" for what, n in row.items())
 
+    lines = [f"{_plain(who)}: {said(row)}" for who, row in counts["by_who"].items()]
+    lines += [f"author {_plain(who) or '(unknown)'}: {said(row)}" for who, row in counts["by_author"].items()]
+    lines += [
+        f"refused {e.get('at', '')}: {_plain(str(e.get('source', '')))}: {_plain(str(e.get('why', '')))}"
+        for e in counts["refused"][-_MOST_REFUSED:]
+    ]
     return {
         "ok": True,
         "summary": f"{p.name}: {said(counts['total']) or 'nothing came in'}"
         + (f" since {since}" if since else ""),
-        "text": "\n".join(f"{who or '(not said)'}: {said(row)}" for who, row in counts["by_who"].items()),
+        "text": "\n".join(lines),
         **counts,
         "log": str(log.path),
     }
@@ -935,7 +963,7 @@ def show(profile: str) -> dict[str, Any]:
             f"takeaways: {p.distil_dir}" + (f" (template {p.resolve(p.template)})" if p.template else ""),
             f"people: acquaint project {p.acquaint_project or '(none)'}",
         ]
-        + ([f"cap: {p.limits.item_bytes:,} bytes an item"] if p.limits.item_bytes is not None else [])
+        + [f"cap: {'none' if (cap := p.limits.item_bytes) is None else f'{cap:,} bytes an item'}"]
         + [
             f"{k['kind']:<9} {k['audience']:<7} {'entrenched' if k['entrenched'] else '':<10} {k['resolved']}"
             + ("" if k["exists"] else "  (missing)")

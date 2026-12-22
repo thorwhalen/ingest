@@ -42,7 +42,6 @@ What no package owned was the **per-project accession**: where the raw copy of a
 |---|---|---|---|
 | 1 | `store=` (records) | a folder at the profile's raw path (dol `Files`); a `dict` in tests | another `MutableMapping` (e.g. object storage) once a project needs it |
 | 2 | `asks=` (the asks ledger) | a JSON file under the data root | a shared asks register that carries a default and an expiry, once one exists |
-| 3 | `events=` (the log of what came in) | a file of JSON lines per profile under the data root; a list in tests | an app's own store, once one files for many users |
 
 The gate's rule is a keyword argument of `decide` (`policy=`), but not a seam yet: nothing selects another rule. The tie-back's own parts (claim extraction, retrieval, the checkers) belong to the method the skill follows, not to this package.
 

@@ -29,16 +29,24 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-__all__ = ["KINDS", "Item", "items_from_payload", "now_iso", "one_item", "slugify"]
+__all__ = ["KINDS", "Item", "TooLarge", "items_from_payload", "now_iso", "one_item", "slugify"]
 
 #: What an item can be. ``other`` when nothing fits; the kind only guides the skill.
 KINDS = ("message", "thread", "email", "meeting", "document", "issue", "other")
+
+
+class TooLarge(ValueError):
+    """An item over a cap. ``size`` is what it weighs, in bytes (at least, when it was not read to its end)."""
+
+    def __init__(self, size: int, cap: int):
+        super().__init__(f"{size:,} bytes is over the cap of {cap:,} bytes an item ([limits] item_bytes)")
+        self.size = size
 
 
 def now_iso() -> str:
@@ -129,11 +137,12 @@ class Item:
         sent: str | None = None,
         authors: Iterable[str] = (),
         url: str | None = None,
-        check_size: Callable[[int], None] | None = None,
+        max_bytes: int | None = None,
     ) -> Item:
         """An item from a file, or from every file of a folder (one level, hidden files skipped).
 
-        ``check_size`` is given the size of them all, in bytes, before any is read; it raises to refuse.
+        :class:`TooLarge` when they weigh more than ``max_bytes`` together, before any is read;
+        a file that grows meanwhile is not read further than that.
         """
         path = Path(path).expanduser()
         if path.is_dir():
@@ -144,11 +153,19 @@ class Item:
             raise FileNotFoundError(f"nothing to ingest at {path}")
         if not files:
             raise ValueError(f"the folder {path} holds no files")
-        if check_size is not None:
-            check_size(sum(p.stat().st_size for p in files))
+        parts, left = {}, max_bytes
+        if max_bytes is not None and (size := sum(p.stat().st_size for p in files)) > max_bytes:
+            raise TooLarge(size, max_bytes)
+        for p in files:
+            with p.open("rb") as f:
+                parts[p.name] = f.read(-1 if left is None else left + 1)
+            if left is not None:
+                left -= len(parts[p.name])
+                if left < 0:
+                    raise TooLarge(max_bytes - left, max_bytes)
         return cls(
             source=source or f"file:{path.name}",
-            parts={p.name: p.read_bytes() for p in files},
+            parts=parts,
             kind=kind,
             title=title or path.stem.replace("_", " "),
             sent=sent,

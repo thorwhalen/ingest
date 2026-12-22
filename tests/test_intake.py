@@ -127,7 +127,7 @@ def test_a_cap_that_is_not_understood_stops_the_filing(hub, limits, said):
 
 def test_without_a_table_there_is_no_cap(hub):
     assert tools.load_profile("demo").limits == Limits()
-    assert "cap" not in tools.show("demo")["text"]
+    assert "cap: none" in tools.show("demo")["text"]
     _set_limits(hub, "[limits]\nitem_bytes = 1_000")
     assert "cap: 1,000 bytes an item" in tools.show("demo")["text"]
     assert tools.show("demo")["limits"] == {"item_bytes": 1000}
@@ -136,19 +136,30 @@ def test_without_a_table_there_is_no_cap(hub):
 # ------------------------------------------------------------------------- the log
 
 
-def test_what_happens_to_an_item_is_noted_without_what_it_says(hub):
-    rid = _take(_message("m1", "The secret recipe."))["records"][0]["id"]
-    _take(_message("m1", "The secret recipe."))
+def test_what_happens_to_an_item_is_noted_without_its_content(hub):
+    message = _message("m1", "Menu\n\nThe recipe is a secret.")
+    rid = _take(message)["records"][0]["id"]
+    _take(message)
     for state in ("partial", "integrated", "integrated"):
         tools.status(rid, state, "demo")
     log = _log(hub)
-    assert [(e["event"], e["who"], e["record"]) for e in log] == [
+    assert [(e["event"], e["author"], e["record"]) for e in log] == [
         ("received", "ada", rid),
         ("duplicate", "ada", rid),
         ("integrated", "ada", rid),
     ]
     assert log[0]["bytes"] > 0 and log[0]["source"] == "fake:example/demo#m1"
-    assert set().union(*log) == {"at", "event", "who", "source", "bytes", "record"}
+    assert set().union(*log) == {"at", "event", "author", "source", "bytes", "record"}
+    assert "secret" not in repr(log)
+
+
+def test_a_title_kept_out_of_git_is_not_in_the_log(hub, monkeypatch):
+    monkeypatch.setattr(guard, "check_commit_place", lambda path: "PRIVATE")
+    text = PROFILE.format(limits='commit = true\nnever_commit = ["*"]\n[limits]\nitem_bytes = 900')
+    (hub / "demo.toml").write_text(text, encoding="utf-8")
+    done = _take(_message("m1", "Fire the baker"), _message("m2", "Fire the cook " + "x" * 900))
+    assert len(done["records"]) == len(done["refused"]) == 1
+    assert "ire" not in repr([e.get("record") for e in _log(hub)]) + repr(done["refused"])
 
 
 def test_the_same_bytes_from_elsewhere_are_a_duplicate(hub):
@@ -158,12 +169,43 @@ def test_the_same_bytes_from_elsewhere_are_a_duplicate(hub):
     assert said == [("received", "ada", rid), ("duplicate", "bob", rid)]
 
 
-def test_who_sent_it_is_the_callers_word_then_the_authors(hub):
-    tools.file(_document(hub, 5), "demo", authors="ada, eve")
+def test_who_sent_it_is_the_callers_word_and_an_author_is_only_an_author(hub):
+    _set_limits(hub, "[limits]\nitem_bytes = 1000")
+    tools.file(_document(hub, 5), "demo", authors="ada,eve")
+    tools.file(_document(hub, 2000, "big.txt"), "demo", authors="ada,eve", source="upload:9")
     rid = tools.file(_document(hub, 6), "demo", authors="ada", who="user-7")["records"][0]["id"]
-    tools.file(_document(hub, 7), "demo")
     tools.status(rid, "integrated", "demo")
-    assert [e.get("who") for e in _log(hub)] == ["ada, eve", "user-7", None, "user-7"]
+    _take(_message("m1", "Hello.", "user-7"))
+    _take(_message("m2", "Hello again."), who="user-8")
+    said = [(e["event"], e.get("who"), e.get("author")) for e in _log(hub)]
+    assert said == [
+        ("received", None, "ada, eve"),
+        ("refused", None, "ada, eve"),
+        ("received", "user-7", "ada"),
+        ("integrated", "user-7", "ada"),
+        ("received", None, "user-7"),
+        ("received", "user-8", "ada"),
+    ]
+    assert _log(hub)[1]["source"] == "upload:9"
+    counts = tools.usage("demo")
+    assert counts["by_who"]["user-7"]["received"] == counts["by_author"]["user-7"]["received"] == 1
+
+
+def test_a_record_that_the_log_does_not_know_has_its_authors(hub):
+    rid = tools.file(_document(hub, 5), "demo", authors="ada", who="user-7")["records"][0]["id"]
+    (hub / "state" / "demo" / "events.jsonl").write_text("", encoding="utf-8")
+    tools.status(rid, "integrated", "demo")
+    assert _log(hub)[0]["author"] == "ada" and "who" not in _log(hub)[0]
+
+
+def test_an_author_that_is_not_text_costs_nothing(hub, monkeypatch):
+    monkeypatch.setattr(guard, "check_commit_place", lambda path: "PRIVATE")
+    text = PROFILE.format(limits='commit = true\nnever_commit = ["*"]')
+    (hub / "demo.toml").write_text(text, encoding="utf-8")
+    message = {**_message("m1", "Hello."), "author": {"id": 12345}}
+    done = _take(message, who=Path("odd"))
+    assert done["ok"] and _log(hub)[0]["author"] == "12345" and _log(hub)[0]["who"] == "odd"
+    assert (hub / "comms" / done["records"][0]["id"] / ".gitignore").exists()
 
 
 def test_what_could_not_be_filed_is_noted(hub, monkeypatch):
@@ -182,6 +224,43 @@ def test_what_could_not_be_filed_is_noted(hub, monkeypatch):
     assert [e["why"] for e in _log(hub)] == ["OSError", "unsafe_place", "unsafe_place"]
 
 
+def test_a_text_that_cannot_be_encoded_is_noted_as_failed(hub):
+    with pytest.raises(UnicodeEncodeError):
+        _take(_message("m1", "broken \ud800 text"))
+    assert [(e["event"], e["why"]) for e in _log(hub)] == [("failed", "UnicodeEncodeError")]
+
+
+def test_a_file_that_grows_is_read_no_further_than_the_cap(hub, monkeypatch):
+    _set_limits(hub, "[limits]\nitem_bytes = 10")
+    path = Path(_document(hub, 5000))
+    real = Path.stat
+
+    def small(self, **kw):
+        found = real(self, **kw)
+        return os.stat_result([*found[:6], 5, *found[7:]]) if self == path else found
+
+    monkeypatch.setattr(Path, "stat", small)
+    refused = tools.file(str(path), "demo")
+    assert refused["error_kind"] == "too_large" and "11 bytes" in refused["summary"]
+
+
+def test_what_was_refused_is_named_until_it_comes_in(hub):
+    _set_limits(hub, "[limits]\nitem_bytes = 2000")
+    _take(_message("m1", "x" * 3000), _message("m2", "y" * 3000))
+    assert "2 item(s) refused" in tools.pending("demo")["summary"]
+    _set_limits(hub, "")
+    _take(_message("m1", "x" * 3000))
+    assert "1 item(s) refused" in tools.pending("demo")["summary"]
+    assert "fake:example/demo#m2: " in tools.usage("demo")["text"]
+    assert "#m1" not in tools.usage("demo")["text"]
+
+
+def test_no_cap_is_not_a_cap_of_nothing(hub):
+    _set_limits(hub, "[limits]\nitem_bytes = 0")
+    assert tools.file(_document(hub, 1), "demo")["error_kind"] == "too_large"
+    assert tools.file(_document(hub, 0, "empty.txt"), "demo")["ok"]
+
+
 def test_a_log_that_cannot_be_written_costs_nothing(hub):
     (hub / "state" / "demo" / "events.jsonl").mkdir(parents=True)  # a folder where the log goes
     done = tools.file(_document(hub, 5), "demo")
@@ -198,12 +277,37 @@ def test_a_line_cut_short_costs_only_itself(tmp_path):
     with log.path.open("ab") as f:
         f.write(b'{"event": "rece')
     log.append(event("refused"))
+    with log.path.open("ab") as f:
+        f.write(b'[1]\n"event"\n{"event": ["a"]}\n' + b"[" * 100_000 + b"\n\xff\n")
     assert [e["event"] for e in log] == ["received", "refused"]
+
+
+def test_an_event_is_one_of_those_there_are():
+    with pytest.raises(ValueError, match="an event is one of"):
+        event("recieved")
+
+
+def test_an_event_written_in_part_is_not_taken_for_written(tmp_path, monkeypatch):
+    from ingest import intake
+
+    class Full:
+        def __init__(self, *a, **kw):
+            pass
+
+        __enter__ = lambda self: self  # noqa: E731
+        __exit__ = lambda self, *a: None  # noqa: E731
+        seek = lambda self, *a: 0  # noqa: E731
+        write = lambda self, line: len(line) - 1  # noqa: E731
+
+    monkeypatch.setattr(intake, "open", Full, raising=False)
+    with pytest.raises(OSError, match="in part"):
+        JsonLines(tmp_path / "events.jsonl").append(event("received"))
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="no such permissions there")
 def test_the_log_is_its_owners(tmp_path):
     log = JsonLines(tmp_path / "events.jsonl")
+    log.path.touch(mode=0o644)
     log.append(event("received"))
     assert stat.S_IMODE(os.stat(log.path).st_mode) == 0o600
 
@@ -228,13 +332,32 @@ def test_usage_counts_by_who_and_since():
     assert usage(log) == {
         "total": {"received": 2, "duplicate": 1, "refused": 1, "bytes": 15},
         "by_who": {
-            "": {"refused": 1},
             "ada": {"received": 1, "duplicate": 1, "bytes": 10},
             "bob": {"received": 1, "bytes": 5},
         },
+        "by_author": {"": {"refused": 1}},
+        "refused": [log[-1]],
     }
     assert usage(log, since="2031-03-06")["total"] == {"received": 1, "refused": 1, "bytes": 5}
-    assert usage(log, since="2031-03-06T10:00:00Z")["total"] == {"refused": 1}
+    for since in ("2031-03-06T10:00:00Z", "2031-03-06T12:00:00+02:00", "2031-03-06T10:00"):
+        assert usage(log, since=since)["total"] == {"refused": 1}
+    for since in ("7d", "yesterday", "04/03/2031"):
+        with pytest.raises(ValueError, match="since is a date"):
+            usage(log, since=since)
+
+
+def test_odd_events_are_counted_and_cost_nothing():
+    odd = [{"event": "received", "at": "2031", "bytes": size} for size in (None, "x", float("inf"), 4)]
+    odd += [{"event": "sneezed", "at": 5, "who": ["a"]}]
+    counts = usage(odd)
+    assert counts["total"] == {"received": 4, "sneezed": 1, "bytes": 4}
+    assert counts["by_who"] == {"['a']": {"sneezed": 1}}
+
+
+def test_a_name_cannot_forge_a_row(hub):
+    tools.file(_document(hub, 5), "demo", who="zoe\nada: 900 received\x1b[2J")
+    [line] = tools.usage("demo")["text"].splitlines()
+    assert line == "zoe\\nada: 900 received\\x1b[2J: 1 received, 5 bytes"
 
 
 def test_usage_on_the_command_line(hub, capsys):
@@ -244,3 +367,4 @@ def test_usage_on_the_command_line(hub, capsys):
     assert not done.value.code
     assert capsys.readouterr().out.splitlines() == ["demo: 1 received, 5 bytes", "ada: 1 received, 5 bytes"]
     assert tools.usage("demo", since="2999-01-01")["summary"] == "demo: nothing came in since 2999-01-01"
+    assert tools.usage("demo", since="7d")["error_kind"] == "invalid"
