@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=53b53b71"></script>
+    <script src="../../_static/documentation_options.js?v=f7cdbf68"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.8" />
+  <meta name="docsearch:version" content="0.0.9" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -749,10 +749,24 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"KINDS"</span><span class="p">,</span> <span class="s2">"Item"</span><span class="p">,</span> <span class="s2">"items_from_payload"</span><span class="p">,</span> <span class="s2">"now_iso"</span><span class="p">,</span> <span class="s2">"one_item"</span><span class="p">,</span> <span class="s2">"slugify"</span><span class="p">]</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"KINDS"</span><span class="p">,</span> <span class="s2">"Item"</span><span class="p">,</span> <span class="s2">"TooLarge"</span><span class="p">,</span> <span class="s2">"items_from_payload"</span><span class="p">,</span> <span class="s2">"now_iso"</span><span class="p">,</span> <span class="s2">"one_item"</span><span class="p">,</span> <span class="s2">"slugify"</span><span class="p">]</span>
 
 <span class="c1">#: What an item can be. ``other`` when nothing fits; the kind only guides the skill.</span>
 <span class="n">KINDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"message"</span><span class="p">,</span> <span class="s2">"thread"</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">,</span> <span class="s2">"meeting"</span><span class="p">,</span> <span class="s2">"document"</span><span class="p">,</span> <span class="s2">"issue"</span><span class="p">,</span> <span class="s2">"other"</span><span class="p">)</span>
+
+
+<span class="n">_READ_AT_ONCE</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">20</span>
+
+
+<div class="viewcode-block" id="TooLarge">
+<a class="viewcode-back" href="../../_autosummary/ingest.items.html#ingest.TooLarge">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">TooLarge</span><span class="p">(</span><span class="ne">ValueError</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""An item over a cap. ``size`` is what it weighs, in bytes (at least, when it was not read to its end)."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">cap</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">size</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes is over the cap of </span><span class="si">{</span><span class="n">cap</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes an item ([limits] item_bytes)"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">size</span> <span class="o">=</span> <span class="n">size</span></div>
+
 
 
 <div class="viewcode-block" id="now_iso">
@@ -859,8 +873,13 @@ window.runMermaid = runMermaid;</script>
         <span class="n">sent</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">authors</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="n">url</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">max_bytes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Item</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""An item from a file, or from every file of a folder (one level, hidden files skipped)."""</span>
+<span class="w">        </span><span class="sd">"""An item from a file, or from every file of a folder (one level, hidden files skipped).</span>
+
+<span class="sd">        :class:`TooLarge` when they weigh more than ``max_bytes`` together, before any is read;</span>
+<span class="sd">        a file that grows meanwhile is not read further than that.</span>
+<span class="sd">        """</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
             <span class="n">files</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">path</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"."</span><span class="p">))</span>
@@ -870,9 +889,24 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="ne">FileNotFoundError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"nothing to ingest at </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">files</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the folder </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> holds no files"</span><span class="p">)</span>
+        <span class="n">parts</span><span class="p">,</span> <span class="n">left</span> <span class="o">=</span> <span class="p">{},</span> <span class="n">max_bytes</span>
+        <span class="k">if</span> <span class="n">max_bytes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">size</span> <span class="o">:=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_size</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">files</span><span class="p">))</span> <span class="o">&gt;</span> <span class="n">max_bytes</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">TooLarge</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">max_bytes</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">files</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">p</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"rb"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">left</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">parts</span><span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">()</span>
+                    <span class="k">continue</span>
+                <span class="n">read</span> <span class="o">=</span> <span class="nb">bytearray</span><span class="p">()</span>
+                <span class="k">while</span> <span class="n">more</span> <span class="o">:=</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">_READ_AT_ONCE</span><span class="p">,</span> <span class="n">left</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)):</span>
+                    <span class="n">read</span> <span class="o">+=</span> <span class="n">more</span>
+                    <span class="n">left</span> <span class="o">-=</span> <span class="nb">len</span><span class="p">(</span><span class="n">more</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">left</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+                        <span class="k">raise</span> <span class="n">TooLarge</span><span class="p">(</span><span class="n">max_bytes</span> <span class="o">-</span> <span class="n">left</span><span class="p">,</span> <span class="n">max_bytes</span><span class="p">)</span>
+                <span class="n">parts</span><span class="p">[</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="nb">bytes</span><span class="p">(</span><span class="n">read</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span>
             <span class="n">source</span><span class="o">=</span><span class="n">source</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"file:</span><span class="si">{</span><span class="n">path</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-            <span class="n">parts</span><span class="o">=</span><span class="p">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="p">:</span> <span class="n">p</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">files</span><span class="p">},</span>
+            <span class="n">parts</span><span class="o">=</span><span class="n">parts</span><span class="p">,</span>
             <span class="n">kind</span><span class="o">=</span><span class="n">kind</span><span class="p">,</span>
             <span class="n">title</span><span class="o">=</span><span class="n">title</span> <span class="ow">or</span> <span class="n">path</span><span class="o">.</span><span class="n">stem</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"_"</span><span class="p">,</span> <span class="s2">" "</span><span class="p">),</span>
             <span class="n">sent</span><span class="o">=</span><span class="n">sent</span><span class="p">,</span>

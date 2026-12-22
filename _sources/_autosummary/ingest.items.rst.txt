@@ -25,3 +25,9 @@ ingest.items
    
       Item
    
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      TooLarge
+   

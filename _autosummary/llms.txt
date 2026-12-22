@@ -7,6 +7,7 @@
 - [ingest](ingest.html.md): ingest: absorb what arrives (a message, a thread, a meeting, a document) into a project’s records an...
 - [ingest.gate](ingest.gate.html.md): The gate: which proposals are done now, which are told in the digest, which wait for the owner.
 - [ingest.guard](ingest.guard.html.md): Guards that keep verbatim material out of places it must not reach.
+- [ingest.intake](ingest.intake.html.md): Intake: how much one item may weigh, and the log of what came in.
 - [ingest.items](ingest.items.html.md): Items: whatever arrives, normalised before it is filed.
 - [ingest.kb](ingest.kb.html.md): Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.
 - [ingest.lint](ingest.lint.html.md): Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.

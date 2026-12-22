@@ -1,0 +1,138 @@
+# ingest.intake
+
+Intake: how much one item may weigh, and the log of what came in.
+
+Both sit where `ingest file` and `ingest take` ([`ingest.tools`](ingest.tools.html.md#module-ingest.tools)) let an item in,
+whether a person ran it, a correspond rule, or an app for its users. Which user it was is
+for that caller to say (`who=`); nothing here signs anyone in. Library code that calls
+[`ingest.record.file_item()`](ingest.record.html.md#ingest.record.file_item) itself passes neither.
+
+**The caps** are data, a profile’s `[limits]` table ([`Limits`](#ingest.intake.Limits)); without one there
+is no cap. An item over its cap is refused whole, before anything of it is filed.
+
+**The log** is append-only ([`JsonLines`](#ingest.intake.JsonLines), a file per profile in the state folder): one
+event per thing that happened to an item ([`EVENTS`](#ingest.intake.EVENTS)), with who sent it, where from, its
+size and its record. The content of an item is never in it; the words of a title can be, as a
+record’s id is made of them, and a file’s name is where it came from. So it is as private as
+the index. [`usage()`](#ingest.intake.usage) counts it, or any other events.
+
+```pycon
+>>> log = []
+>>> for size in (300, 500):
+...     log.append(event("received", who="ada", source="upload:menu", bytes=size, now="2031-03-04T09:30:00Z"))
+>>> log.append(event("refused", author="bob", source="mail:film", bytes=9_000, why="over 5,000 bytes"))
+>>> counts = usage(log)
+>>> counts["by_who"], counts["by_author"]
+({'ada': {'received': 2, 'bytes': 800}}, {'bob': {'refused': 1}})
+>>> counts["total"], [e["source"] for e in counts["refused"]]
+({'received': 2, 'refused': 1, 'bytes': 800}, ['mail:film'])
+```
+
+### Module Attributes
+
+| [`EVENTS`](#ingest.intake.EVENTS)   | what it holds was filed already, by the same source or another.   |
+|-----------------------------------------------------------|-------------------------------------------------------------------|
+
+### Functions
+
+| [`check_size`](#ingest.intake.check_size)(size, limits)                           | [`TooLarge`](#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.   |
+|-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| [`event`](#ingest.intake.event)(what, \*[, who, author, source, bytes, ...]) | One line of the log; what is not known is left out.                                                                                |
+| [`usage`](#ingest.intake.usage)(events, \*[, since])                         | How many events of each kind, and the bytes received, since a date or a time.                                                      |
+
+### Classes
+
+| [`JsonLines`](#ingest.intake.JsonLines)(path)      | An append-only log in one file, a JSON object a line, readable by its owner only.   |
+|-----------------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| [`Limits`](#ingest.intake.Limits)([item_bytes]) | The caps of a profile, its `[limits]` table; `None` is no cap.                      |
+
+### Exceptions
+
+| [`TooLarge`](#ingest.intake.TooLarge)(size, cap)   | An item over a cap.   |
+|------------------------------------------------------------------------|-----------------------|
+
+### ingest.intake.EVENTS *= ('received', 'duplicate', 'refused', 'failed', 'integrated', 'dismissed')*
+
+what it holds was
+filed already, by the same source or another. `refused`: over a cap, nothing filed.
+`failed`: an error kept it out. `integrated`: its record was marked so. `dismissed`:
+somebody saw that it was refused, and settled it otherwise.
+
+* **Type:**
+  What can happen to an item. `received`
+* **Type:**
+  a new record. `duplicate`
+
+### *class* ingest.intake.JsonLines(path)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+An append-only log in one file, a JSON object a line, readable by its owner only.
+
+Each event is one write at the end of the file. A line that cannot be read, such as one
+cut short when a machine went down, is passed over, and the next event starts a new line.
+
+#### append(entry)
+
+Add one event; `OSError` when it could not be written whole.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### *class* ingest.intake.Limits(item_bytes=None)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+The caps of a profile, its `[limits]` table; `None` is no cap.
+
+A name or a value that is not understood is an error: a misspelt cap must not read as none.
+
+```pycon
+>>> Limits.from_dict({"item_bytes": 25_000_000})
+Limits(item_bytes=25000000)
+>>> Limits.from_dict({"items_bytes": 5})
+Traceback (most recent call last):
+...
+ValueError: [limits] has no 'items_bytes' (there is: item_bytes)
+```
+
+#### *classmethod* from_dict(data)
+
+The caps from a parsed `[limits]` table.
+
+* **Return type:**
+  [`Limits`](#ingest.intake.Limits)
+
+### *exception* ingest.intake.TooLarge(size, cap)
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+An item over a cap. `size` is what it weighs, in bytes (at least, when it was not read to its end).
+
+### ingest.intake.check_size(size, limits)
+
+[`TooLarge`](#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', now=None)
+
+One line of the log; what is not known is left out.
+
+`who` is the caller’s word for who sent the item in, `author` the handle the item
+came with: anyone can choose a handle, so one never stands for the other.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.intake.usage(events, `*`, since='')
+
+How many events of each kind, and the bytes received, since a date or a time.
+
+In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
+say who. `refused` are the last refusals that are not settled: neither has that source
+come in since from the same sender, nor was it `dismissed`.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

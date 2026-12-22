@@ -45,6 +45,11 @@ Three ways in:
 | [`Item`](#ingest.items.Item)(source, parts[, kind, title, sent, ...])   | One incoming object, its parts verbatim.   |
 |--------------------------------------------------------------------------------------------------|--------------------------------------------|
 
+### Exceptions
+
+| [`TooLarge`](#ingest.items.TooLarge)(size, cap)   | An item over a cap.   |
+|------------------------------------------------------------------------|-----------------------|
+
 ### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
@@ -58,9 +63,12 @@ An item from one correspond work item (or a bare message record).
 * **Return type:**
   [`Item`](#ingest.items.Item)
 
-#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None)
+#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None, max_bytes=None)
 
 An item from a file, or from every file of a folder (one level, hidden files skipped).
+
+[`TooLarge`](#ingest.items.TooLarge) when they weigh more than `max_bytes` together, before any is read;
+a file that grows meanwhile is not read further than that.
 
 * **Return type:**
   [`Item`](#ingest.items.Item)
@@ -75,6 +83,12 @@ The parts as bytes (text is encoded as UTF-8).
 ### ingest.items.KINDS *= ('message', 'thread', 'email', 'meeting', 'document', 'issue', 'other')*
 
 What an item can be. `other` when nothing fits; the kind only guides the skill.
+
+### *exception* ingest.items.TooLarge(size, cap)
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+An item over a cap. `size` is what it weighs, in bytes (at least, when it was not read to its end).
 
 ### ingest.items.items_from_payload(payload)
 

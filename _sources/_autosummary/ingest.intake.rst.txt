@@ -1,0 +1,33 @@
+ingest.intake
+=============
+
+.. automodule:: ingest.intake
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      EVENTS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      check_size
+      event
+      usage
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      JsonLines
+      Limits
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      TooLarge
+   

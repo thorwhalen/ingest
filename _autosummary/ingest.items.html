@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=53b53b71"></script>
+    <script src="../_static/documentation_options.js?v=f7cdbf68"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -54,11 +54,11 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="ingest.kb" href="ingest.kb.html" />
-    <link rel="prev" title="ingest.guard" href="ingest.guard.html" />
+    <link rel="prev" title="ingest.intake" href="ingest.intake.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.8" />
+  <meta name="docsearch:version" content="0.0.9" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -322,6 +322,7 @@
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="ingest.html">ingest</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2"><a class="reference internal" href="ingest.gate.html">ingest.gate</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.guard.html">ingest.guard</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ingest.intake.html">ingest.intake</a></li>
 <li class="toctree-l2 current active"><a aria-current="page" class="current reference internal" href="#">ingest.items</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.kb.html">ingest.kb</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.lint.html">ingest.lint</a></li>
@@ -457,6 +458,15 @@ meeting’s notes), each file’s bytes filed as they are.</p></li>
 </tbody>
 </table>
 </div>
+<p class="rubric">Exceptions</p>
+<div class="pst-scrollable-table-container"><table class="autosummary longtable table">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.items.TooLarge" title="ingest.items.TooLarge"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TooLarge</span></code></a>(size, cap)</p></td>
+<td><p>An item over a cap.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 <dl class="py class">
 <dt class="sig sig-object py" id="ingest.items.Item">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.items.</span></span><span class="sig-name descname"><span class="pre">Item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parts</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'other'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">received</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">now_iso()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">authors</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">native</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">dict()</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/items.html#Item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.items.Item" title="Link to this definition">#</a></dt>
@@ -477,8 +487,10 @@ meeting’s notes), each file’s bytes filed as they are.</p></li>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ingest.items.Item.from_path">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'document'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">authors</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/items.html#Item.from_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.items.Item.from_path" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'document'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">authors</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/items.html#Item.from_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.items.Item.from_path" title="Link to this definition">#</a></dt>
 <dd><p>An item from a file, or from every file of a folder (one level, hidden files skipped).</p>
+<p><a class="reference internal" href="#ingest.items.TooLarge" title="ingest.items.TooLarge"><code class="xref py py-class docutils literal notranslate"><span class="pre">TooLarge</span></code></a> when they weigh more than <code class="docutils literal notranslate"><span class="pre">max_bytes</span></code> together, before any is read;
+a file that grows meanwhile is not read further than that.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="#ingest.items.Item" title="ingest.items.Item"><code class="xref py py-class docutils literal notranslate"><span class="pre">Item</span></code></a></span></p>
@@ -503,6 +515,15 @@ meeting’s notes), each file’s bytes filed as they are.</p></li>
 <dt class="sig sig-object py" id="ingest.items.KINDS">
 <span class="sig-prename descclassname"><span class="pre">ingest.items.</span></span><span class="sig-name descname"><span class="pre">KINDS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('message',</span> <span class="pre">'thread',</span> <span class="pre">'email',</span> <span class="pre">'meeting',</span> <span class="pre">'document',</span> <span class="pre">'issue',</span> <span class="pre">'other')</span></span><a class="headerlink" href="#ingest.items.KINDS" title="Link to this definition">#</a></dt>
 <dd><p>What an item can be. <code class="docutils literal notranslate"><span class="pre">other</span></code> when nothing fits; the kind only guides the skill.</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="ingest.items.TooLarge">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.items.</span></span><span class="sig-name descname"><span class="pre">TooLarge</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cap</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/items.html#TooLarge"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.items.TooLarge" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
+<p>An item over a cap. <code class="docutils literal notranslate"><span class="pre">size</span></code> is what it weighs, in bytes (at least, when it was not read to its end).</p>
+<dl class="field-list simple">
+</dl>
 </dd></dl>
 
 <dl class="py function">
@@ -574,12 +595,12 @@ meeting’s notes), each file’s bytes filed as they are.</p></li>
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="ingest.guard.html"
+       href="ingest.intake.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">ingest.guard</p>
+        <p class="prev-next-title">ingest.intake</p>
       </div>
     </a>
     <a class="right-next"
@@ -617,6 +638,7 @@ meeting’s notes), each file’s bytes filed as they are.</p></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.KINDS"><code class="docutils literal notranslate"><span class="pre">KINDS</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.TooLarge"><code class="docutils literal notranslate"><span class="pre">TooLarge</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.items_from_payload"><code class="docutils literal notranslate"><span class="pre">items_from_payload()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.now_iso"><code class="docutils literal notranslate"><span class="pre">now_iso()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.one_item"><code class="docutils literal notranslate"><span class="pre">one_item()</span></code></a></li>

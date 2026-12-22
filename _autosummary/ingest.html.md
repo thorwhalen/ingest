@@ -70,9 +70,12 @@ An item from one correspond work item (or a bare message record).
 * **Return type:**
   [`Item`](ingest.items.html.md#ingest.items.Item)
 
-#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None)
+#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None, max_bytes=None)
 
 An item from a file, or from every file of a folder (one level, hidden files skipped).
+
+`TooLarge` when they weigh more than `max_bytes` together, before any is read;
+a file that grows meanwhile is not read further than that.
 
 * **Return type:**
   [`Item`](ingest.items.html.md#ingest.items.Item)
@@ -84,7 +87,7 @@ The parts as bytes (text is encoded as UTF-8).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
+### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -243,6 +246,7 @@ filed again, so the original’s hash keeps meaning the original.
 | [`gate`](ingest.gate.html.md#module-ingest.gate)       | The gate: which proposals are done now, which are told in the digest, which wait for the owner.         |
 |--------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | [`guard`](ingest.guard.html.md#module-ingest.guard)     | Guards that keep verbatim material out of places it must not reach.                                     |
+| [`intake`](ingest.intake.html.md#module-ingest.intake)   | Intake: how much one item may weigh, and the log of what came in.                                       |
 | [`items`](ingest.items.html.md#module-ingest.items)     | Items: whatever arrives, normalised before it is filed.                                                 |
 | [`kb`](ingest.kb.html.md#module-ingest.kb)           | Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.     |
 | [`lint`](ingest.lint.html.md#module-ingest.lint)       | Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.            |

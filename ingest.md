@@ -1,4 +1,4 @@
-> built 2026-12-22 06:28 UTC from 06f6631 (main) · ingest 0.0.8. Details: build_info.json
+> built 2026-12-22 15:56 UTC from 323212a (main) · ingest 0.0.9. Details: build_info.json
 
 # index.html.md
 
@@ -74,6 +74,7 @@ ingest pending myproject                                # filed, not yet integra
 ingest gate findings.json myproject --record <id>       # act / digest / ask, and the run's digest
 ingest lint myproject                                   # stale, unsourced and misplaced claims in the knowledge base
 ingest status <id> integrated myproject --into docs/notes/x.md --outstanding "..."
+ingest usage myproject --since 2031-03-01               # what came in, and from whom
 ingest watch-plan myproject                             # the correspond and whenthen wiring, printed
 ```
 
@@ -85,6 +86,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **Records hold other people’s words.** They are personal data: keep them where the project’s own rules allow, set a `retention` class in the profile, and pseudonymise before filing where the project requires it (correspond’s `deidentify=` does so at sync time).
 - **Records are never rewritten.** Only the integration status, the edit trail, the history, the notes of what came again (`received_again`, `returned`, `last_said`) and a `superseded_by` link change. Records of an older schema can share the index (`[raw] also_read_schemas`).
 - **The profile knows who reads what.** Before the gate decides, each proposal’s target is looked up in the profile, and the stricter of the agent’s claim and the profile’s wins. A shared knowledge base is never edited without your yes, even if the agent forgot to say so.
+- **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it.
 - **People are not this package’s business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
 - **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
 - The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](docs/research/absorb-research.md), and the decisions in [docs/design.md](docs/design.md).
@@ -172,9 +174,12 @@ An item from one correspond work item (or a bare message record).
 * **Return type:**
   [`Item`](_autosummary/ingest.items.html.md#ingest.items.Item)
 
-#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None)
+#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None, max_bytes=None)
 
 An item from a file, or from every file of a folder (one level, hidden files skipped).
+
+`TooLarge` when they weigh more than `max_bytes` together, before any is read;
+a file that grows meanwhile is not read further than that.
 
 * **Return type:**
   [`Item`](_autosummary/ingest.items.html.md#ingest.items.Item)
@@ -186,7 +191,7 @@ The parts as bytes (text is encoded as UTF-8).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
+### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -345,6 +350,7 @@ filed again, so the original’s hash keeps meaning the original.
 | [`gate`](_autosummary/ingest.gate.html.md#module-ingest.gate)       | The gate: which proposals are done now, which are told in the digest, which wait for the owner.         |
 |--------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | [`guard`](_autosummary/ingest.guard.html.md#module-ingest.guard)     | Guards that keep verbatim material out of places it must not reach.                                     |
+| [`intake`](_autosummary/ingest.intake.html.md#module-ingest.intake)   | Intake: how much one item may weigh, and the log of what came in.                                       |
 | [`items`](_autosummary/ingest.items.html.md#module-ingest.items)     | Items: whatever arrives, normalised before it is filed.                                                 |
 | [`kb`](_autosummary/ingest.kb.html.md#module-ingest.kb)           | Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.     |
 | [`lint`](_autosummary/ingest.lint.html.md#module-ingest.lint)       | Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.            |
@@ -538,6 +544,148 @@ A `.gitignore` line that matches exactly this file name in its folder (special c
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 
+# _autosummary/ingest.intake.html.md
+
+# ingest.intake
+
+Intake: how much one item may weigh, and the log of what came in.
+
+Both sit where `ingest file` and `ingest take` ([`ingest.tools`](_autosummary/ingest.tools.html.md#module-ingest.tools)) let an item in,
+whether a person ran it, a correspond rule, or an app for its users. Which user it was is
+for that caller to say (`who=`); nothing here signs anyone in. Library code that calls
+[`ingest.record.file_item()`](_autosummary/ingest.record.html.md#ingest.record.file_item) itself passes neither.
+
+**The caps** are data, a profile’s `[limits]` table ([`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)); without one there
+is no cap. An item over its cap is refused whole, before anything of it is filed.
+
+**The log** is append-only ([`JsonLines`](_autosummary/ingest.intake.html.md#ingest.intake.JsonLines), a file per profile in the state folder): one
+event per thing that happened to an item ([`EVENTS`](_autosummary/ingest.intake.html.md#ingest.intake.EVENTS)), with who sent it, where from, its
+size and its record. The content of an item is never in it; the words of a title can be, as a
+record’s id is made of them, and a file’s name is where it came from. So it is as private as
+the index. [`usage()`](_autosummary/ingest.intake.html.md#ingest.intake.usage) counts it, or any other events.
+
+```pycon
+>>> log = []
+>>> for size in (300, 500):
+...     log.append(event("received", who="ada", source="upload:menu", bytes=size, now="2031-03-04T09:30:00Z"))
+>>> log.append(event("refused", author="bob", source="mail:film", bytes=9_000, why="over 5,000 bytes"))
+>>> counts = usage(log)
+>>> counts["by_who"], counts["by_author"]
+({'ada': {'received': 2, 'bytes': 800}}, {'bob': {'refused': 1}})
+>>> counts["total"], [e["source"] for e in counts["refused"]]
+({'received': 2, 'refused': 1, 'bytes': 800}, ['mail:film'])
+```
+
+### Module Attributes
+
+| [`EVENTS`](_autosummary/ingest.intake.html.md#ingest.intake.EVENTS)   | what it holds was filed already, by the same source or another.   |
+|-----------------------------------------------------------|-------------------------------------------------------------------|
+
+### Functions
+
+| [`check_size`](_autosummary/ingest.intake.html.md#ingest.intake.check_size)(size, limits)                           | [`TooLarge`](_autosummary/ingest.intake.html.md#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.   |
+|-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| [`event`](_autosummary/ingest.intake.html.md#ingest.intake.event)(what, \*[, who, author, source, bytes, ...]) | One line of the log; what is not known is left out.                                                                                |
+| [`usage`](_autosummary/ingest.intake.html.md#ingest.intake.usage)(events, \*[, since])                         | How many events of each kind, and the bytes received, since a date or a time.                                                      |
+
+### Classes
+
+| [`JsonLines`](_autosummary/ingest.intake.html.md#ingest.intake.JsonLines)(path)      | An append-only log in one file, a JSON object a line, readable by its owner only.   |
+|-----------------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| [`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)([item_bytes]) | The caps of a profile, its `[limits]` table; `None` is no cap.                      |
+
+### Exceptions
+
+| [`TooLarge`](_autosummary/ingest.intake.html.md#ingest.intake.TooLarge)(size, cap)   | An item over a cap.   |
+|------------------------------------------------------------------------|-----------------------|
+
+### ingest.intake.EVENTS *= ('received', 'duplicate', 'refused', 'failed', 'integrated', 'dismissed')*
+
+what it holds was
+filed already, by the same source or another. `refused`: over a cap, nothing filed.
+`failed`: an error kept it out. `integrated`: its record was marked so. `dismissed`:
+somebody saw that it was refused, and settled it otherwise.
+
+* **Type:**
+  What can happen to an item. `received`
+* **Type:**
+  a new record. `duplicate`
+
+### *class* ingest.intake.JsonLines(path)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+An append-only log in one file, a JSON object a line, readable by its owner only.
+
+Each event is one write at the end of the file. A line that cannot be read, such as one
+cut short when a machine went down, is passed over, and the next event starts a new line.
+
+#### append(entry)
+
+Add one event; `OSError` when it could not be written whole.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### *class* ingest.intake.Limits(item_bytes=None)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+The caps of a profile, its `[limits]` table; `None` is no cap.
+
+A name or a value that is not understood is an error: a misspelt cap must not read as none.
+
+```pycon
+>>> Limits.from_dict({"item_bytes": 25_000_000})
+Limits(item_bytes=25000000)
+>>> Limits.from_dict({"items_bytes": 5})
+Traceback (most recent call last):
+...
+ValueError: [limits] has no 'items_bytes' (there is: item_bytes)
+```
+
+#### *classmethod* from_dict(data)
+
+The caps from a parsed `[limits]` table.
+
+* **Return type:**
+  [`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)
+
+### *exception* ingest.intake.TooLarge(size, cap)
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+An item over a cap. `size` is what it weighs, in bytes (at least, when it was not read to its end).
+
+### ingest.intake.check_size(size, limits)
+
+[`TooLarge`](_autosummary/ingest.intake.html.md#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', now=None)
+
+One line of the log; what is not known is left out.
+
+`who` is the caller’s word for who sent the item in, `author` the handle the item
+came with: anyone can choose a handle, so one never stands for the other.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.intake.usage(events, `*`, since='')
+
+How many events of each kind, and the bytes received, since a date or a time.
+
+In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
+say who. `refused` are the last refusals that are not settled: neither has that source
+come in since from the same sender, nor was it `dismissed`.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+
 # _autosummary/ingest.items.html.md
 
 # ingest.items
@@ -587,6 +735,11 @@ Three ways in:
 | [`Item`](_autosummary/ingest.items.html.md#ingest.items.Item)(source, parts[, kind, title, sent, ...])   | One incoming object, its parts verbatim.   |
 |--------------------------------------------------------------------------------------------------|--------------------------------------------|
 
+### Exceptions
+
+| [`TooLarge`](_autosummary/ingest.items.html.md#ingest.items.TooLarge)(size, cap)   | An item over a cap.   |
+|------------------------------------------------------------------------|-----------------------|
+
 ### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
@@ -600,9 +753,12 @@ An item from one correspond work item (or a bare message record).
 * **Return type:**
   [`Item`](_autosummary/ingest.items.html.md#ingest.items.Item)
 
-#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None)
+#### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None, max_bytes=None)
 
 An item from a file, or from every file of a folder (one level, hidden files skipped).
+
+[`TooLarge`](_autosummary/ingest.items.html.md#ingest.items.TooLarge) when they weigh more than `max_bytes` together, before any is read;
+a file that grows meanwhile is not read further than that.
 
 * **Return type:**
   [`Item`](_autosummary/ingest.items.html.md#ingest.items.Item)
@@ -617,6 +773,12 @@ The parts as bytes (text is encoded as UTF-8).
 ### ingest.items.KINDS *= ('message', 'thread', 'email', 'meeting', 'document', 'issue', 'other')*
 
 What an item can be. `other` when nothing fits; the kind only guides the skill.
+
+### *exception* ingest.items.TooLarge(size, cap)
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+An item over a cap. `size` is what it weighs, in bytes (at least, when it was not read to its end).
 
 ### ingest.items.items_from_payload(payload)
 
@@ -1102,6 +1264,9 @@ acquaint_project = "example"          # people are resolved by acquaint, never h
 max_asks = 5
 ask_expiry_days = 7
 
+[limits]                              # caps on what is filed; without them, none
+item_bytes = 25_000_000               # one item, all its files together
+
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
 private_terms = ["Example Client"]    # names that must never appear in kind = "research"
 
@@ -1136,7 +1301,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One place to tie back to: a folder or file, its kind, who reads it, how firm it is.
 
-### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
+### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1564,7 +1729,7 @@ carries `ok` and a one-line `summary`; longer output is in `text`. Library code 
 wants objects uses [`ingest.record`](_autosummary/ingest.record.html.md#module-ingest.record), [`ingest.gate`](_autosummary/ingest.gate.html.md#module-ingest.gate) and [`ingest.report`](_autosummary/ingest.report.html.md#module-ingest.report).
 
 The deterministic half of ingesting lives here: filing (`file`, `take`), the guide
-(`index`, `pending`, `status`, `verify`), the gate (`gate`, `asks`,
+(`index`, `pending`, `status`, `verify`), the count of what came in (`usage`), the gate (`gate`, `asks`,
 `answer`), the knowledge base’s lint (`lint`) and the plan for watching channels
 (`watch_plan`). The other half, reading the material and tying it back, is an agent’s,
 following the shipped `ingest` skill.
@@ -1589,10 +1754,11 @@ following the shipped `ingest` skill.
 | [`show`](_autosummary/ingest.tools.html.md#ingest.tools.show)(profile)                                   | The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.      |
 | [`status`](_autosummary/ingest.tools.html.md#ingest.tools.status)(record, state, profile, \*[, into, ...]) | Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left.   |
 | [`take`](_autosummary/ingest.tools.html.md#ingest.tools.take)(profile, \*[, payload, one, title, ...])   | File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one. |
+| [`usage`](_autosummary/ingest.tools.html.md#ingest.tools.usage)(profile, \*[, since, dismiss])            | Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.       |
 | [`verify`](_autosummary/ingest.tools.html.md#ingest.tools.verify)(profile)                                 | Fixity check of every record: files whose bytes no longer match the hash taken when filed.                      |
 | [`watch_plan`](_autosummary/ingest.tools.html.md#ingest.tools.watch_plan)(profile)                             | The correspond and whenthen commands that make the profile's channels watched (printed, not run).               |
 
-### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
+### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function usage>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
 
 Every operation, in the order the CLI lists them.
 
@@ -1621,7 +1787,7 @@ Record a deviation of the filed copy from what was captured (a redaction, a disp
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.file(path, profile, `*`, kind='document', title='', source='', sent='', authors='', url='', absorbed_by='')
+### ingest.tools.file(path, profile, `*`, kind='document', title='', source='', sent='', authors='', url='', absorbed_by='', who='')
 
 File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
 
@@ -1629,7 +1795,9 @@ Files that one record already holds are not filed again: the record notes that t
 again, and an ask says so (integrate them a second time? by default, no).
 
 `source` is where it came from (a correspond reference, a URL, a Drive id); `sent`
-when it was sent or held (ISO 8601); `authors` comma-separated handles.
+when it was sent or held (ISO 8601); `authors` comma-separated handles. `who` sent it
+in, for the event log (the user of an app, by the app’s id).
+More than the profile’s `[limits] item_bytes` is refused, before it is read.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1696,7 +1864,7 @@ What was left stays noted when `outstanding` is not given; an empty one clears i
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.take(profile, `*`, payload='', one=False, title='', absorbed_by='')
+### ingest.tools.take(profile, `*`, payload='', one=False, title='', absorbed_by='', who='')
 
 File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one.
 
@@ -1705,7 +1873,21 @@ thread), titled `title`. The payload is a rule command’s (`{"rule", "items"}`)
 `correspond read --json`’s (`{"messages"}`).
 
 This is the `command` of a correspond processing rule: `correspond set-rule
-<name> ... --command "ingest take <profile>"`. Exit status 0 settles the items.
+<name> ... --command "ingest take <profile>"`. Exit status 0 settles the items. One over
+the profile’s `[limits] item_bytes` is refused, and settled too: it would be refused each
+time. A rule’s runner shows nothing of a run that ends well, so `pending` counts what was
+refused and `usage` names it. `who` sent them in, for the event log.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.usage(profile, `*`, since='', dismiss='')
+
+Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.
+
+`since` is a date or a time (`2031-03-04`, `2031-03-04T09:30:00Z`). Names what was
+refused until it comes in from the same sender, or `dismiss` names its source, once it is
+settled otherwise.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1769,18 +1951,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 06:28 UTC** from commit 06f6631 on branch main, for **ingest 0.0.8** (from pyproject.toml).
+This documentation was built on **2026-12-22 15:56 UTC** from commit 323212a on branch main, for **ingest 0.0.9** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.8) is behind the latest release on PyPI (0.0.9): `pip install ingest` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 06f6631409d7be07c18db63dea4fbfe695e4d5db |
+| Commit              | 323212a3614031edce8ac69e8ce891326f3c65e5 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -1791,9 +1971,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 50990320968                                                                   |
+| Run          | 51101879334                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 06f6631409d7be07c18db63dea4fbfe695e4d5db (in the history of the built commit) |
+| Event commit | 323212a3614031edce8ac69e8ce891326f3c65e5 (in the history of the built commit) |
 
 ## Tools
 
@@ -1818,13 +1998,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.9, newer than the documented version (0.0.8).
+Latest release: 0.0.9, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 06f6631409d7be07c18db63dea4fbfe695e4d5db
+git checkout 323212a3614031edce8ac69e8ce891326f3c65e5
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

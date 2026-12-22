@@ -7,7 +7,7 @@ carries `ok` and a one-line `summary`; longer output is in `text`. Library code 
 wants objects uses [`ingest.record`](ingest.record.html.md#module-ingest.record), [`ingest.gate`](ingest.gate.html.md#module-ingest.gate) and [`ingest.report`](ingest.report.html.md#module-ingest.report).
 
 The deterministic half of ingesting lives here: filing (`file`, `take`), the guide
-(`index`, `pending`, `status`, `verify`), the gate (`gate`, `asks`,
+(`index`, `pending`, `status`, `verify`), the count of what came in (`usage`), the gate (`gate`, `asks`,
 `answer`), the knowledge base’s lint (`lint`) and the plan for watching channels
 (`watch_plan`). The other half, reading the material and tying it back, is an agent’s,
 following the shipped `ingest` skill.
@@ -32,10 +32,11 @@ following the shipped `ingest` skill.
 | [`show`](#ingest.tools.show)(profile)                                   | The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.      |
 | [`status`](#ingest.tools.status)(record, state, profile, \*[, into, ...]) | Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left.   |
 | [`take`](#ingest.tools.take)(profile, \*[, payload, one, title, ...])   | File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one. |
+| [`usage`](#ingest.tools.usage)(profile, \*[, since, dismiss])            | Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.       |
 | [`verify`](#ingest.tools.verify)(profile)                                 | Fixity check of every record: files whose bytes no longer match the hash taken when filed.                      |
 | [`watch_plan`](#ingest.tools.watch_plan)(profile)                             | The correspond and whenthen commands that make the profile's channels watched (printed, not run).               |
 
-### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
+### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function usage>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
 
 Every operation, in the order the CLI lists them.
 
@@ -64,7 +65,7 @@ Record a deviation of the filed copy from what was captured (a redaction, a disp
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.file(path, profile, `*`, kind='document', title='', source='', sent='', authors='', url='', absorbed_by='')
+### ingest.tools.file(path, profile, `*`, kind='document', title='', source='', sent='', authors='', url='', absorbed_by='', who='')
 
 File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
 
@@ -72,7 +73,9 @@ Files that one record already holds are not filed again: the record notes that t
 again, and an ask says so (integrate them a second time? by default, no).
 
 `source` is where it came from (a correspond reference, a URL, a Drive id); `sent`
-when it was sent or held (ISO 8601); `authors` comma-separated handles.
+when it was sent or held (ISO 8601); `authors` comma-separated handles. `who` sent it
+in, for the event log (the user of an app, by the app’s id).
+More than the profile’s `[limits] item_bytes` is refused, before it is read.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -139,7 +142,7 @@ What was left stays noted when `outstanding` is not given; an empty one clears i
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.take(profile, `*`, payload='', one=False, title='', absorbed_by='')
+### ingest.tools.take(profile, `*`, payload='', one=False, title='', absorbed_by='', who='')
 
 File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one.
 
@@ -148,7 +151,21 @@ thread), titled `title`. The payload is a rule command’s (`{"rule", "items"}`)
 `correspond read --json`’s (`{"messages"}`).
 
 This is the `command` of a correspond processing rule: `correspond set-rule
-<name> ... --command "ingest take <profile>"`. Exit status 0 settles the items.
+<name> ... --command "ingest take <profile>"`. Exit status 0 settles the items. One over
+the profile’s `[limits] item_bytes` is refused, and settled too: it would be refused each
+time. A rule’s runner shows nothing of a run that ends well, so `pending` counts what was
+refused and `usage` names it. `who` sent them in, for the event log.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.usage(profile, `*`, since='', dismiss='')
+
+Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.
+
+`since` is a date or a time (`2031-03-04`, `2031-03-04T09:30:00Z`). Names what was
+refused until it comes in from the same sender, or `dismiss` names its source, once it is
+settled otherwise.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

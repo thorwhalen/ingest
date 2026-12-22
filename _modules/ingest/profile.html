@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=53b53b71"></script>
+    <script src="../../_static/documentation_options.js?v=f7cdbf68"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.8" />
+  <meta name="docsearch:version" content="0.0.9" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -751,6 +751,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    max_asks = 5</span>
 <span class="sd">    ask_expiry_days = 7</span>
 
+<span class="sd">    [limits]                              # caps on what is filed; without them, none</span>
+<span class="sd">    item_bytes = 25_000_000               # one item, all its files together</span>
+
 <span class="sd">    [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS</span>
 <span class="sd">    private_terms = ["Example Client"]    # names that must never appear in kind = "research"</span>
 
@@ -772,6 +775,8 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.intake</span><span class="w"> </span><span class="kn">import</span> <span class="n">Limits</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
     <span class="s2">"AUDIENCES"</span><span class="p">,</span>
@@ -864,6 +869,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">gate</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">watch</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">lint</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+    <span class="n">limits</span><span class="p">:</span> <span class="n">Limits</span> <span class="o">=</span> <span class="n">Limits</span><span class="p">()</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">source_file</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
@@ -946,6 +952,7 @@ window.runMermaid = runMermaid;</script>
             <span class="n">gate</span><span class="o">=</span><span class="n">_table</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"gate"</span><span class="p">),</span>
             <span class="n">watch</span><span class="o">=</span><span class="n">_table</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"watch"</span><span class="p">),</span>
             <span class="n">lint</span><span class="o">=</span><span class="n">_table</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"lint"</span><span class="p">),</span>
+            <span class="n">limits</span><span class="o">=</span><span class="n">Limits</span><span class="o">.</span><span class="n">from_dict</span><span class="p">(</span><span class="n">_table</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"limits"</span><span class="p">)),</span>
             <span class="n">description</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
             <span class="n">source_file</span><span class="o">=</span><span class="n">source_file</span><span class="p">,</span>
         <span class="p">)</span></div>

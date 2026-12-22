@@ -37,6 +37,9 @@ acquaint_project = "example"          # people are resolved by acquaint, never h
 max_asks = 5
 ask_expiry_days = 7
 
+[limits]                              # caps on what is filed; without them, none
+item_bytes = 25_000_000               # one item, all its files together
+
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
 private_terms = ["Example Client"]    # names that must never appear in kind = "research"
 
@@ -71,7 +74,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One place to tie back to: a folder or file, its kind, who reads it, how firm it is.
 
-### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
+### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
