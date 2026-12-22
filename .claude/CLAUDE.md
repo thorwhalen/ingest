@@ -32,7 +32,7 @@ python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-
 - **Public repository: mechanism only.** No project, client, person or private path in code, tests, docs, issues or commits. Examples are invented and unrelated to any real material (a bakery, `example/demo`, `ada`).
 - Profiles name private places: they live in `~/.config/ingest/profiles/` or a project's private hub, never here.
 - People are acquaint's; channels are correspond's; schedules are whenthen's. Add none of those here.
-- Records are never rewritten after filing except their integration status, edits list, history, `received_again`, `returned` and `superseded_by`.
+- Records are never rewritten after filing except their integration status, edits list, history, `received_again`, `returned`, `last_said` and `superseded_by`.
 - Known limits (issues to file when they bite): no lock around concurrent runs; listing records walks the whole raw tree; attachments are filed as correspond's references, not bytes.
 
 ## Where it came from

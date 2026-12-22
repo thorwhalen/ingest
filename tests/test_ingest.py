@@ -607,3 +607,77 @@ def test_going_back_cut_short_is_done_by_the_next_run(hub):
     store = dict(cut)
     assert file_item(item, store=store).superseded
     assert "superseded_by" not in read_record(first, store=store)
+
+
+def test_a_no_is_about_that_time_only(hub):
+    first = _says(hub, "rye,4", "2031-03-01")["records"][0]["id"]
+    second = _says(hub, "rye,5", "2031-03-02")["records"][0]["id"]
+    _says(hub, "rye,4")
+    [old] = tools.asks("demo")["asks"]
+    tools.answer(old, "no", "demo")
+    _says(hub, "rye,6", "2031-03-03")
+    _says(hub, "rye,5", "2031-03-04")  # back to the second, by its date
+    assert _says(hub, "rye,4")["decisions"][0]["mode"] == "ask"
+    # and a late yes to the old question does not act on the new one
+    assert "nothing changed" in tools.answer(old, "yes", "demo")["summary"] and _pending_ids(hub) == [second]
+    [new] = tools.asks("demo")["asks"]
+    tools.answer(new, "yes", "demo")
+    assert _pending_ids(hub) == [first]
+
+
+@pytest.mark.parametrize("dated", ["2031-03-02", ""])
+def test_the_same_text_dated_later_is_what_the_source_said_last(hub, dated):
+    _says(hub, "rye,4", "2031-03-01")
+    second = _says(hub, "rye,5", dated)["records"][0]["id"]
+    _says(hub, "rye,5", "2031-03-05")
+    out = _says(hub, "rye,4", "2031-03-03")  # an older payload that arrives late
+    assert "already filed" in out["text"] and "decisions" not in out and _pending_ids(hub) == [second]
+
+
+def test_questions_over_the_cap_can_still_be_answered(hub):
+    def batch(day):
+        messages = [_work_item(f"m{n}", f"Oven {n} arrives {day}.", "2031-03-04T09:30:00Z") for n in range(4)]
+        return _take("demo", {"items": messages})
+
+    olds = [r["id"] for r in batch("Monday")["records"]]
+    batch("Tuesday")
+    out = batch("Monday")
+    assert [d["mode"] for d in out["decisions"]].count("ask") == 2  # the profile's cap
+    open_asks = tools.asks("demo")["asks"]
+    assert len(open_asks) == 4
+    for key in open_asks:
+        assert tools.answer(key, "yes", "demo")["ok"]
+    assert sorted(_pending_ids(hub)) == sorted(olds)
+
+
+def test_no_question_is_left_when_the_batch_settles_it(hub):
+    monday, tuesday, friday = (_work_item("m1", f"The oven arrives {d}.", None) for d in ("Monday", "Tuesday", "Friday"))
+    for message in (monday, tuesday):
+        _take("demo", {"items": [message]})
+    out = _take("demo", {"items": [monday, friday]})
+    assert "decisions" not in out and _pending_ids(hub) == [out["records"][1]["id"]]
+
+
+def test_a_record_deleted_by_hand_does_not_make_an_old_one_the_last(hub):
+    ids = [_says(hub, f"rye,{n}", f"2031-03-0{n}")["records"][0]["id"] for n in (1, 2, 3, 4)]
+    for n, record in enumerate(ids, 1):  # filed within one second here; days apart in life
+        path = hub / "comms" / record / "record.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        path.write_text(yaml.safe_dump({**data, "captured": f"2021-03-0{n}T10:00:00Z"}), encoding="utf-8")
+    (hub / "comms" / ids[2] / "record.yaml").rename(hub / "gone.yaml")
+    assert "back to integrate" in _says(hub, "rye,1", "2031-03-05")["text"]
+    before = _comms(hub)
+    assert "already filed" in _says(hub, "rye,1", "2031-03-05")["text"] and _comms(hub) == before
+
+
+def test_after_a_yes_old_payloads_still_change_nothing(hub):
+    first = _says(hub, "rye,4", "2031-03-01")["records"][0]["id"]
+    second = _says(hub, "rye,5", "2031-03-02")["records"][0]["id"]
+    _says(hub, "rye,4")
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "yes", "demo")
+    for text, sent in (("rye,4", "2031-03-01"), ("rye,5", "2031-03-02"), ("rye,5", "2031-03-01")):
+        _says(hub, text, sent)
+        assert _pending_ids(hub) == [first]
+    _says(hub, "rye,5", "2031-03-05")
+    assert _pending_ids(hub) == [second]

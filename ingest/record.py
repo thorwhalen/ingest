@@ -23,6 +23,8 @@ put back among those to integrate, with a line in its ``returned`` (when, and ``
 which record), and the other one is superseded. An old payload sent again looks the same,
 so only a date later than what the source said last decides it; when the dates cannot
 tell, :attr:`Filed.in_doubt` is set and nothing changes (:func:`go_back` acts on a yes).
+``last_said`` keeps the dates of the last time the source said what a record holds, when
+that was not the first time.
 
 The same bytes are filed once per place. An item from another source whose every file is
 already held by one record adds a line to that record's ``received_again`` and creates
@@ -73,6 +75,7 @@ __all__ = [
     "iter_records",
     "read_record",
     "reopen",
+    "said_last",
     "set_status",
     "verify",
 ]
@@ -147,7 +150,7 @@ class Filed:
     created: bool
     superseded: str | None = None
     again: Mapping[str, Any] | None = None
-    in_doubt: str | None = None
+    in_doubt: Mapping[str, Any] | None = None
 
     @property
     def id(self) -> str:
@@ -186,7 +189,15 @@ def _latest(records: list[dict[str, Any]]) -> dict[str, Any]:
     left = [r.get("supersedes") for r in records]
     left += [line.get("over") for r in records for line in r.get("returned") or ()]
     live = [r for r in records if 1 + len(r.get("returned") or ()) > left.count(r["id"])]
-    return max(live or records, key=lambda r: str(r.get("captured") or ""))
+    return max(
+        live or records, key=lambda r: str((r.get("last_said") or {}).get("at") or r.get("captured") or "")
+    )
+
+
+def said_last(ref: str, records: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Which of ``records`` holds what the source ``ref`` said last (``None`` for an unknown source)."""
+    of_source = _of_source(ref, records)
+    return _latest(of_source) if of_source else None
 
 
 def _dates(sent: Any, native: Mapping[str, Any] | None) -> dict[str, str]:
@@ -198,16 +209,22 @@ def _dates(sent: Any, native: Mapping[str, Any] | None) -> dict[str, str]:
 
 def _dates_of(record: Mapping[str, Any]) -> dict[str, str]:
     """The dates at which its source last said what ``record`` holds."""
-    if returned := record.get("returned"):
-        return returned[-1].get("dates") or {}
+    if last := record.get("last_said"):
+        return last.get("dates") or {}
     return _dates(record.get("sent"), record.get("native"))
 
 
-def _span(dates: Mapping[str, str]) -> tuple[datetime, datetime] | None:
-    """The first and last moment the latest of ``dates`` can mean; ``None`` when one is not a date.
+#: How far the clock of an unknown time zone can be from UTC.
+_ANY_ZONE = timedelta(hours=14)
+
+
+def _span(dates: Mapping[str, str]) -> tuple[datetime, datetime, bool] | None:
+    """The first and last moment the latest of ``dates`` can mean, and whether it names its time zone.
+
+    ``None`` when one of them is not a date.
 
     >>> [str(t)[:19] for t in _span({"sent": "2031-03-05"})]
-    ['2031-03-05 00:00:00', '2031-03-05 23:59:59']
+    ['2031-03-05 00:00:00', '2031-03-05 23:59:59', 'False']
     >>> _span({"sent": "last week"}) is _span({}) is None
     True
     """
@@ -217,11 +234,12 @@ def _span(dates: Mapping[str, str]) -> tuple[datetime, datetime] | None:
             start = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
         except ValueError:
             return None
-        start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
+        zoned = start.tzinfo is not None
+        start = start if zoned else start.replace(tzinfo=timezone.utc)
         whole_day = (
             timedelta(days=1, microseconds=-1) if len(text.strip()) <= len("2031-03-05") else timedelta()
         )
-        spans.append((start, start + whole_day))
+        spans.append((start, start + whole_day, zoned))
     return max(spans, default=None)
 
 
@@ -232,15 +250,18 @@ def _is_later(dates: Mapping[str, str], than: Mapping[str, str]) -> bool | None:
     True
     >>> _is_later({"sent": "2031-03-05"}, {"sent": "2031-03-05T09:00:00Z"}) is None
     True
+    >>> _is_later({"sent": "2031-03-05T10:00:00"}, {"sent": "2031-03-05T09:00:00Z"}) is None  # where?
+    True
     """
     a, b = _span(dates), _span(than)
     if not a or not b:
         return None
-    if a[1] < b[0]:
+    unsure = _ANY_ZONE if a[2] != b[2] else timedelta()
+    if a[1] + unsure < b[0]:
         return False
     if "edited" in dates and "edited" not in than:
         return None  # a record filed before edit times were kept may have been edited later still
-    return True if a[0] > b[1] else None
+    return True if a[0] - unsure > b[1] else None
 
 
 def _line_of(record: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
@@ -363,25 +384,37 @@ def _go_back(
     source = record["source"]["ref"]
 
     def back(r):
-        r.setdefault("returned", []).append({"at": now_iso(), "dates": dict(dates), "over": over["id"]})
+        r.setdefault("returned", []).append({"at": now_iso(), "over": over["id"]})
+        r["last_said"] = {"at": now_iso(), "dates": dict(dates)}
         _reopened(r, f"{source} says it again, in place of {over['id']}")
 
     _supersede(over, record["id"], source=source, store=store)  # first: a run cut short here is done again
     _update_in_place(record, back, store=store)
 
 
-def go_back(record_id: str, *, over: str, store: MutableMapping[str, bytes]) -> bool:
-    """Take it that the source of a record says again what that record holds, in place of ``over``.
+def go_back(record_id: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
+    """Take it that the source of a record says again what that record holds, whatever it said last.
 
-    ``False``, and nothing is changed, when ``over`` is no longer what the source said last.
+    When it did is not known, only that it was after what it said before: that date is kept.
     """
     record = read_record(record_id, store=store)
-    records = _of_source(record["source"]["ref"], list(iter_records(store=store)))
-    latest = _latest(records)
-    if latest["id"] != over:
-        return False
-    _go_back(record, latest, {}, store=store)
-    return True
+    latest = said_last(record["source"]["ref"], list(iter_records(store=store)))
+    if latest and latest["id"] != record_id:
+        _go_back(record, latest, _dates_of(latest), store=store)
+    return record
+
+
+def _say_again(
+    record: dict[str, Any], dates: Mapping[str, str], *, store: MutableMapping[str, bytes]
+) -> None:
+    """Keep the dates of an item its source had already said, when they come after those held.
+
+    Without them an older payload that arrives late would look newer than what the source says.
+    """
+    held = _dates_of(record)
+    if _is_later(dates, held) or (_span(dates) and not held and not record.get("last_said")):
+        said = {"at": now_iso(), "dates": dict(dates)}
+        _update_in_place(record, lambda r: r.update(last_said=said), store=store)
 
 
 def file_item(
@@ -419,13 +452,14 @@ def file_item(
     key = _key(item, parts)
     if existing is None:
         existing = list(iter_records(store=store, also_read=also_read))
-    earlier = _of_source(item.source, existing)
-    latest = _latest(earlier) if earlier else None
+    latest = said_last(item.source, existing)
+    dates = _dates(item.sent, item.native)
     for record in existing:
         if record.get("key") == key:
             if latest is None or latest["id"] == record["id"]:
+                if latest:
+                    _say_again(record, dates, store=store)
                 return Filed(record=record, created=False)
-            dates = _dates(item.sent, item.native)
             later = _is_later(dates, _dates_of(latest))
             if later:
                 _go_back(record, latest, dates, store=store)
@@ -433,9 +467,9 @@ def file_item(
                 record=record,
                 created=False,
                 superseded=latest["id"] if later else None,
-                in_doubt=latest["id"] if later is None else None,
+                in_doubt=latest if later is None else None,
             )
-    if not earlier and (held := _holder(parts, key, existing, store=store)):
+    if not latest and (held := _holder(parts, key, existing, store=store)):
         # the same content under another name is as private as the copy already held
         shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
         again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
