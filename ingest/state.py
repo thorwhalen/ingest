@@ -18,9 +18,11 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Iterator, Mapping, MutableMapping
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -28,7 +30,7 @@ from typing import Any
 from ingest.gate import Proposal
 from ingest.items import now_iso
 
-__all__ = ["JsonFile", "answer_ask", "data_root", "expire_asks", "open_ask", "open_keys"]
+__all__ = ["JsonFile", "one_at_a_time", "answer_ask", "data_root", "expire_asks", "open_ask", "open_keys"]
 
 
 def data_root() -> Path:
@@ -36,17 +38,59 @@ def data_root() -> Path:
     return Path(os.environ.get("INGEST_DATA_DIR", "~/.local/share/ingest")).expanduser()
 
 
+@contextmanager
+def one_at_a_time(place: str | Path) -> Iterator[None]:
+    """Let one run at a time, on this machine, read and change what is in the folder ``place``; others wait.
+
+    The lock is in the state folder, not in ``place``, which may be under git. Where the state
+    folder cannot be written the work goes on without it. Not to be nested.
+    """
+    from dol import FileLock
+
+    where = os.path.normcase(os.path.realpath(Path(place).expanduser()))
+    locks = data_root() / "locks"
+    try:
+        locks.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        lock = nullcontext()
+    else:
+        lock = FileLock(locks / hashlib.sha256(os.fsencode(where)).hexdigest()[:16])
+    with lock:
+        yield
+
+
 class JsonFile(MutableMapping):
-    """A ``MutableMapping`` kept as one JSON file, written whole on every change."""
+    """A ``MutableMapping`` kept as one JSON file, written whole on every change.
+
+    A change is made to the file as it is then, not as it was when it was first read, so two
+    that write different keys keep each other's.
+
+    >>> import tempfile
+    >>> path = Path(tempfile.mkdtemp()) / "asks.json"
+    >>> one, two = JsonFile(path), JsonFile(path)
+    >>> one["a"], two["b"] = 1, 2
+    >>> dict(JsonFile(path))
+    {'a': 1, 'b': 2}
+    """
 
     def __init__(self, path: str | Path):
         self.path = Path(path).expanduser()
-        self._data: dict[str, Any] = (
-            json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
-        )
+        self._data: dict[str, Any] = self._read()
+
+    def _read(self) -> dict[str, Any]:
+        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+
+    @contextmanager
+    def _changing(self):
+        from dol import FileLock
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(self.path):
+            self._data = self._read()
+            yield
+            self._save()
 
     def _save(self):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.touch(mode=0o600)
         tmp.write_text(json.dumps(self._data, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8")
@@ -56,12 +100,12 @@ class JsonFile(MutableMapping):
         return self._data[k]
 
     def __setitem__(self, k, v):
-        self._data[k] = v
-        self._save()
+        with self._changing():
+            self._data[k] = v
 
     def __delitem__(self, k):
-        del self._data[k]
-        self._save()
+        with self._changing():
+            del self._data[k]
 
     def __iter__(self):
         return iter(self._data)

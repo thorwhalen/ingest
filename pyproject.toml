@@ -28,11 +28,11 @@ classifiers = [
     "Topic :: Office/Business",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-# `dol` gives the default folder store (imported on first use); `pyyaml` reads and writes
+# `dol` gives the default folder store and the file lock (imported on first use); `pyyaml` reads and writes
 # record.yaml; `cw` builds the CLI from ingest.tools (imported only by __main__).
 dependencies = [
     "cw>=0.1.1,<0.2",
-    "dol",
+    "dol>=0.4.6",
     "pyyaml>=6",
 ]
 

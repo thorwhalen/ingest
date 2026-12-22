@@ -1,0 +1,454 @@
+# SPDX-License-Identifier: MIT
+"""Nothing filed is lost: two runs at once, a run cut short, a store with records that cannot be read."""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from ingest import record, state, tools
+from ingest.items import Item
+from ingest.record import file_item, folder_store, iter_records, read_record
+
+LATER = "2031-03-05T10:00:00Z"
+
+
+def _message(mid, text, *, ref="fake:x/y", **said):
+    return {
+        "id": mid,
+        "conversation": {"ref": ref},
+        "author": {"handle": "ada"},
+        "sent_at": "2031-03-04T10:00:00Z",
+        "text": text,
+        **said,
+    }
+
+
+def _take(profile, *messages):
+    return tools.take(str(profile), payload=json.dumps({"messages": messages}))
+
+
+def _records(profile):
+    return list(iter_records(store=folder_store(profile.parent / "raw")))
+
+
+@pytest.fixture
+def profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("INGEST_DATA_DIR", str(tmp_path / "state"))
+    path = tmp_path / "demo.toml"
+    path.write_text('name = "demo"\n[raw]\npath = "raw"\ncommit = false\n[limits]\nitem_bytes = 900\n')
+    return path
+
+
+_RUN = """
+import json, sys
+from ingest import tools
+who, profile = sys.argv[1:]
+sent = {"author": {"handle": "ada"}, "sent_at": "2031-03-04T10:00:00Z"}
+both = {"id": "both", "conversation": {"ref": "fake:x/both"}, "text": "The same to each", **sent}
+for i in range(6):
+    mine = {"id": f"{who}{i}", "conversation": {"ref": f"fake:x/{who}"}, "text": f"Daily note\\n{who}{i}", **sent}
+    assert tools.take(profile, payload=json.dumps({"messages": [mine, both]}))["ok"]
+"""
+
+
+def test_runs_at_the_same_time_keep_every_item(profile, tmp_path):
+    runs = [subprocess.Popen([sys.executable, "-c", _RUN, who, str(profile)]) for who in "abc"]
+    assert [run.wait(timeout=100) for run in runs] == [0, 0, 0]
+    filed = _records(profile)
+    texts = [(tmp_path / "raw" / r["id"] / r["files"][0]["name"]).read_text() for r in filed]
+    wanted = {f"{who}{i}" for who in "abc" for i in range(6)}
+    assert len(filed) == len(wanted) + 1 and all(any(w in text for text in texts) for w in wanted)
+    assert tools.verify(str(profile))["ok"]
+    assert tools.usage(str(profile))["total"]["received"] == len(wanted) + 1
+
+
+@pytest.mark.parametrize("spoilt", ["a: [unclosed", "schema: older/1\n", None])
+def test_a_folder_that_is_there_is_never_written_over(profile, spoilt):
+    first = _take(profile, _message("m1", "Menu notes\nfirst"))["records"][0]["id"]
+    folder = profile.parent / "raw" / first
+    if spoilt is None:
+        (folder / "record.yaml").unlink()
+    else:
+        (folder / "record.yaml").write_text(spoilt)
+    before = {f.name: f.read_bytes() for f in folder.iterdir()}
+    second = _take(profile, _message("m2", "Menu notes\nsecond"))["records"][0]["id"]
+    assert second == f"{first}-2"
+    assert {f.name: f.read_bytes() for f in folder.iterdir()} == before
+
+
+def test_nor_in_any_other_store():
+    item = Item(source="a:1", kind="document", title="Menu", parts={"a.md": "one"}, sent="2031-03-04")
+    store = {"20310304__menu/record.yaml": b"a: [unclosed", "20310304__menu-2/a.md": b"another"}
+    held = dict(store)
+    assert file_item(item, store=store).id == "20310304__menu-3"
+    assert {k: store[k] for k in held} == held
+
+
+class _Killed(BaseException):
+    """A run that dies: nothing of ours may catch it."""
+
+
+def _every_way_to_stop(tmp_path, monkeypatch, steps):
+    """Run ``steps(profile)`` once for each write in it, dying in the middle of that write."""
+    from dol import atomic
+
+    n_writes = [0]
+    real = atomic.os.replace
+    deadline = [None]
+
+    def replace(*args, **kwargs):
+        n_writes[0] += 1
+        if n_writes[0] == deadline[0]:
+            raise _Killed  # the new bytes are in a temporary file, the old ones in place
+        return real(*args, **kwargs)
+
+    real_part = record._write_part
+
+    def write_part(record_id, name, data, *, store):
+        n_writes[0] += 1
+        if n_writes[0] == deadline[0]:
+            real_part(record_id, name, data[: len(data) // 2], store=store)
+            raise _Killed
+        real_part(record_id, name, data, store=store)
+
+    monkeypatch.setattr(atomic.os, "replace", replace)
+    monkeypatch.setattr(record, "_write_part", write_part)
+    for at in range(1, 200):
+        folder = tmp_path / f"stop{at}"
+        folder.mkdir()
+        monkeypatch.setenv("INGEST_DATA_DIR", str(folder / "state"))
+        path = folder / "demo.toml"
+        path.write_text('name = "demo"\n[raw]\npath = "raw"\ncommit = false\n')
+        n_writes[0], deadline[0] = 0, at
+        try:
+            steps(path)
+        except _Killed:
+            deadline[0] = None
+            yield path
+        else:
+            return
+
+
+def _say(profile, text, day, source="doc:1"):
+    """File ``text`` as what ``source`` says on a day of March 2031; the id of its record."""
+    page = profile.parent / "prices.md"
+    page.write_text(text)
+    done = tools.file(str(page), str(profile), source=source, sent=f"2031-03-{day}")
+    return done["records"][0]["id"]
+
+
+def _state(profile):
+    """What a person sees of the records, whatever their ids: which wait, and what each one holds."""
+    store = folder_store(profile.parent / "raw")
+    waiting = {r["id"] for r in tools.pending(str(profile))["records"]}
+    return sorted(
+        (_text_of(store, r), r["id"] in waiting, bool(r.get("superseded_by")))
+        for r in iter_records(store=store)
+    )
+
+
+def _text_of(store, r):
+    return store[f"{r['id']}/{r['files'][0]['name']}"].decode()
+
+
+@pytest.mark.parametrize("days", [[4], [4, 5], [4, 5, 6], [4, 5, 4]], ids=str)
+def test_a_run_killed_at_any_write_is_finished_by_the_same_item(tmp_path, monkeypatch, days):
+    """The last of the items is sent again; for ``4, 5, 4`` the source goes back to its first text."""
+
+    def steps(profile):
+        for turn, day in enumerate(days):
+            _say(profile, f"Price is {day}", 10 + turn)
+
+    whole = tmp_path / "whole"
+    whole.mkdir()
+    (whole / "demo.toml").write_text('name = "demo"\n[raw]\npath = "raw"\ncommit = false\n')
+    steps(whole / "demo.toml")
+    n = 0
+    for n, stopped in enumerate(_every_way_to_stop(tmp_path, monkeypatch, steps), 1):
+        steps(stopped)  # what the sender did not see settled comes again
+        assert _state(stopped) == _state(whole / "demo.toml"), n
+        checked = tools.verify(str(stopped))
+        assert checked["ok"], checked["text"]
+        assert not list((stopped.parent / "raw").rglob(".ingest-filing"))
+    assert n >= 3 * len(days)  # the mark, the file, the record
+
+
+def test_what_a_source_says_again_waits_after_a_going_back_that_was_cut_short(profile, monkeypatch):
+    _say(profile, "Price is 10", 10)
+    held = _say(profile, "Price is 12", 11)
+    with monkeypatch.context() as m:
+        m.setattr(record, "_reopened", lambda *a: (_ for _ in ()).throw(_Killed()))
+        with pytest.raises(_Killed):
+            _say(profile, "Price is 10", 12)
+    assert tools.pending(str(profile))["records"] == []  # each says that the other replaced it
+    _say(profile, "Price is 12", 13)
+    assert [r["id"] for r in tools.pending(str(profile))["records"]] == [held]
+
+
+def test_an_older_change_cut_short_is_finished_though_another_came_since(profile, monkeypatch):
+    versions = [_message("m1", f"Price is {n}", edited_at=f"2031-03-{n}T10:00:00Z") for n in (10, 11, 12)]
+    _take(profile, versions[0])
+    with monkeypatch.context() as m:
+        m.setattr(record, "_supersede", lambda *a, **k: (_ for _ in ()).throw(_Killed()))
+        with pytest.raises(_Killed):
+            _take(profile, versions[1])
+    last = _take(profile, versions[2])["records"][0]["id"]
+    _take(profile, versions[1])
+    assert [r["id"] for r in tools.pending(str(profile))["records"]] == [last]
+
+
+def test_a_failed_write_deletes_nothing(profile, monkeypatch):
+    """Not even files with the same bytes, of a record whose ``record.yaml`` was lost."""
+    raw = profile.parent / "raw"
+    first = _take(profile, _message("m1", "Menu notes\nfirst"))["records"][0]["id"]
+    (raw / first / "record.yaml").unlink()
+
+    def full(record):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as m:
+        m.setattr(record, "_dump", full)
+        with pytest.raises(OSError, match="No space"):
+            _take(profile, _message("m1", "Menu notes\nfirst"))
+    assert [f.name for f in sorted((raw / first).iterdir())] == ["message.json", "message.md"]
+    checked = tools.verify(str(profile))
+    assert not checked["ok"] and set(checked["damaged"]) == {first, f"{first}-2"}
+    done = _take(profile, _message("m1", "Menu notes\nfirst"))
+    assert done["records"][0]["id"] == f"{first}-2"  # what the failed run began
+    assert set(tools.verify(str(profile))["damaged"]) == {first}
+
+
+@pytest.mark.parametrize("text", ["", "a: [unclosed", "- a list", b"\xff\xfe\x00"])
+def test_verify_names_a_record_that_cannot_be_read(profile, text):
+    filed = _take(profile, _message("m1", "short"))["records"][0]["id"]
+    path = profile.parent / "raw" / filed / "record.yaml"
+    path.write_bytes(text if isinstance(text, bytes) else text.encode())
+    for theirs in ("my notes", "my__notes", "__pycache__", "__MACOSX"):
+        (profile.parent / "raw" / theirs).mkdir()
+        (profile.parent / "raw" / theirs / "a.md").write_text("not a record")
+    checked = tools.verify(str(profile))
+    assert not checked["ok"] and checked["error_kind"] == "damaged"
+    assert list(checked["damaged"]) == [filed]
+    assert tools.pending(str(profile))["records"] == []
+
+
+def test_a_store_that_names_records_otherwise_is_asked_itself(tmp_path):
+    from dol import wrap_kvs
+
+    inner = folder_store(tmp_path)
+    store = wrap_kvs(inner, key_encoder=lambda k: f"mine/{k}", key_decoder=lambda k: k.removeprefix("mine/"))
+    item = Item(source="a:1", kind="document", title="Menu", parts={"a.md": "one"}, sent="2031-03-04")
+    store["20310304__menu/record.yaml"] = b"a: [unclosed"
+    assert file_item(item, store=store).id == "20310304__menu-2"
+    assert store["20310304__menu/record.yaml"] == b"a: [unclosed"
+
+
+@pytest.mark.parametrize("name", ["../x/a.md", "/a.md", "a//b.md", "sub/record.yaml", ".ingest-filing"])
+def test_a_part_cannot_leave_its_folder_or_pass_for_a_record(name):
+    item = Item(source="a:1", kind="document", title="Menu", parts={name: "one"}, sent="2031-03-04")
+    store = {}
+    with pytest.raises(ValueError, match="may not carry"):
+        file_item(item, store=store)
+    assert not store
+
+
+def test_a_date_written_otherwise_makes_a_plain_id(profile, tmp_path):
+    (tmp_path / "a.md").write_text("x")
+    done = tools.file(str(tmp_path / "a.md"), str(profile), sent="03/04/2031")
+    assert done["records"][0]["id"] == "03042031__a"
+
+
+def test_what_stays_out_of_git_is_said_before_it_is_there(tmp_path):
+    seen = []
+
+    class Store(dict):
+        def __setitem__(self, key, value):
+            seen.append(key.split("/")[1])
+            super().__setitem__(key, value)
+
+    item = Item(source="a:1", kind="document", title="Menu", parts={"a.md": "one"}, sent="2031-03-04")
+    file_item(item, store=Store(), beside={".gitignore": b"a.md\n"})
+    assert seen == [".ingest-filing", ".gitignore", "a.md", "record.yaml"]
+    item = Item(source="a:2", kind="document", title="Menu", parts={".gitignore": "x"}, sent="2031-03-04")
+    with pytest.raises(ValueError, match="of its own"):
+        file_item(item, store={}, beside={".gitignore": b"a.md\n"})
+
+
+VERBS = {
+    "take": lambda p, rid, key: _take(p, _message("m7", "another")),
+    "file": lambda p, rid, key: tools.file(str(p), str(p)),
+    "index": lambda p, rid, key: tools.index(str(p)),
+    "status": lambda p, rid, key: tools.status(rid, "partial", str(p)),
+    "verify": lambda p, rid, key: tools.verify(str(p)),
+    "edit": lambda p, rid, key: tools.edit(rid, "a name taken out", str(p)),
+    "gate": lambda p, rid, key: tools.gate("[]", str(p)),
+    "asks": lambda p, rid, key: tools.asks(str(p)),
+    "answer": lambda p, rid, key: tools.answer(key, "no", str(p)),
+}
+
+
+@pytest.mark.parametrize("verb", VERBS)
+def test_each_verb_that_writes_waits_for_the_one_at_work(profile, verb):
+    rid = _take(profile, _message("m1", "short"))["records"][0]["id"]
+    proposal = {"verb": "contradicts", "target": "d.md", "summary": "x", "target_kind": "decision"}
+    gated = tools.gate(json.dumps([proposal]), str(profile))
+    [key] = tools.asks(str(profile))["asks"]
+    assert gated["ok"]
+    done = []
+    other = threading.Thread(target=lambda: done.append(VERBS[verb](profile, rid, key)))
+    with state.one_at_a_time(profile.parent / "raw"):
+        other.start()
+        other.join(0.3)
+        assert not done and other.is_alive()
+    other.join(20)
+    assert done and done[0]["ok"], done
+
+
+def test_a_change_of_the_asks_waits_for_the_one_at_work(tmp_path):
+    from dol import FileLock
+
+    asks = state.JsonFile(tmp_path / "asks.json")
+    other = threading.Thread(target=asks.__setitem__, args=("a", 1))
+    with FileLock(tmp_path / "asks.json"):
+        other.start()
+        other.join(0.3)
+        assert other.is_alive() and not (tmp_path / "asks.json").exists()
+    other.join(20)
+    assert dict(state.JsonFile(tmp_path / "asks.json")) == {"a": 1}
+
+
+def test_the_same_bytes_from_another_place_settle_a_refusal(profile, tmp_path):
+    page = tmp_path / "long.md"
+    page.write_text("long " * 400)
+
+    def file(source):
+        return tools.file(str(page), str(profile), source=source, authors="ada")
+
+    log = tools._events(tools.load_profile(str(profile)))
+    assert not file("drive:1")["ok"]
+    profile.write_text(profile.read_text().replace("900", "9000"))
+    file("drive:2")
+    assert len(tools.usage(str(profile))["refused"]) == 1
+    file("drive:1")  # held already, from drive:2
+    assert [e["event"] for e in log][-1] == "duplicate"
+    assert tools.usage(str(profile))["refused"] == []
+
+
+@pytest.mark.parametrize("others", [False, True])
+def test_a_run_stopped_before_it_marked_the_old_record_is_finished(profile, tmp_path, monkeypatch, others):
+    page = tmp_path / "price.md"
+
+    def file(text, source, sent):
+        page.write_text(text)
+        return tools.file(str(page), str(profile), source=source, sent=sent)["records"][0]["id"]
+
+    old = file("Price is 10", "drive:1", "2031-03-04")
+    if others:  # another source said it too, so it stays to be integrated
+        assert file("Price is 10", "drive:2", "2031-03-04") == old
+
+    def stopped(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m:
+        m.setattr(record, "_supersede", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            file("Price is 12", "drive:1", "2031-03-05")
+    for _ in range(2):  # and once only
+        new = file("Price is 12", "drive:1", "2031-03-05")
+    held = read_record(old, store=folder_store(profile.parent / "raw"))
+    assert held.get("superseded_by") == (None if others else new)
+    assert sum(new in h["event"] for h in held["history"]) == 1
+    waiting = [r["id"] for r in tools.pending(str(profile))["records"]]
+    assert waiting == ([old, new] if others else [new])
+
+
+def test_a_source_that_went_back_is_not_marked_again(profile):
+    old = _take(profile, _message("m1", "Price is 10"))["records"][0]["id"]
+    new = _message("m1", "Price is 12", edited_at=LATER)
+    _take(profile, new)
+    _take(profile, _message("m1", "Price is 10", edited_at="2031-03-06T10:00:00Z"))
+    _take(profile, {**new, "edited_at": "2031-03-07T10:00:00Z"})
+    held = read_record(old, store=folder_store(profile.parent / "raw"))
+    before = len(held["history"])
+    _take(profile, {**new, "edited_at": "2031-03-07T10:00:00Z"})
+    held = read_record(old, store=folder_store(profile.parent / "raw"))
+    assert len(held["history"]) == before
+
+
+def test_a_refusal_that_nobody_could_hear_of_is_not_settled(profile, tmp_path):
+    (tmp_path / "state" / "demo" / "events.jsonl").mkdir(parents=True)
+    small, large = _message("m1", "short"), _message("m2", "z" * 2000)
+    assert _take(profile, small)["ok"]  # it is filed: the log never costs the work
+    done = _take(profile, small, large)
+    assert not done["ok"] and done["error_kind"] == "refused_unlogged"
+    assert "not noted in the event log" in done["text"] and "refused: " in done["text"]
+
+
+def test_an_older_text_delivered_again_does_not_settle_a_refusal(profile):
+    _take(profile, _message("m1", "short"))
+    _take(profile, _message("m1", "long " * 400, edited_at=LATER))
+    _take(profile, _message("m1", "short"))
+    assert "1 item(s) refused" in tools.pending(str(profile))["summary"]
+    _take(profile, _message("m1", "shorter", edited_at="2031-03-06T10:00:00Z"))  # but a new one does
+    assert "refused" not in tools.pending(str(profile))["summary"]
+
+
+def test_filing_goes_on_without_a_state_folder(profile, tmp_path):
+    (tmp_path / "state").write_text("a file, so no folder can be made here")
+    with state.one_at_a_time(tmp_path / "raw"):
+        pass
+    assert _take(profile, _message("m1", "short"))["records"]
+
+
+def test_one_place_has_one_lock_however_it_is_named(profile, tmp_path):
+    (tmp_path / "raw").mkdir()
+    os.makedirs(tmp_path / "other")
+    for place in (tmp_path / "raw", tmp_path / "other" / ".." / "raw"):
+        with state.one_at_a_time(place):
+            pass
+    assert len(list((tmp_path / "state" / "locks").iterdir())) == 1
+
+
+def test_a_part_kept_out_of_git_is_never_under_another_name(tmp_path, monkeypatch):
+    """A run that is killed leaves no copy of it that the record's ``.gitignore`` does not name."""
+    from dol import atomic
+
+    moved = []
+    real = atomic.os.replace
+    monkeypatch.setattr(atomic.os, "replace", lambda a, b, **k: (moved.append(str(b)), real(a, b, **k)))
+    item = Item(
+        source="a:1", kind="document", title="Menu", parts={"sub/a.md": "one"}, sent="2031-03-04"
+    )
+    file_item(item, store=folder_store(tmp_path), beside={".gitignore": b"/sub/a.md\n"})
+    assert (tmp_path / "20310304__menu" / "sub" / "a.md").read_text() == "one"
+    assert {Path(m).name for m in moved} == {".ingest-filing", "record.yaml"}
+
+
+def test_a_store_that_does_not_delete_files_all_the_same():
+    class Kept(dict):
+        def __delitem__(self, key):
+            raise PermissionError("kept")
+
+        pop = None
+
+    item = Item(source="a:1", kind="document", title="Menu", parts={"a.md": "one"}, sent="2031-03-04")
+    store = Kept()
+    assert file_item(item, store=store).created
+    assert file_item(item, store=store).created is False
+
+
+def test_a_mark_that_goes_while_it_is_read_is_no_error(tmp_path, monkeypatch):
+    store = folder_store(tmp_path)
+    (tmp_path / "20310304__menu").mkdir()
+    (tmp_path / "20310304__menu" / ".ingest-filing").write_bytes(b"x")
+
+    def gone(self):
+        raise FileNotFoundError(self)
+
+    monkeypatch.setattr(Path, "read_bytes", gone)
+    assert record._claim("20310304__menu", "x", store=store) is False
