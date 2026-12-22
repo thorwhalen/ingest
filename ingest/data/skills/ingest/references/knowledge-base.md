@@ -41,16 +41,19 @@ The verbs are ingest's (`new`, `confirms`, `refines`, `extends`, `contradicts`, 
 
 ## Lint
 
-Run after each absorption and before any meeting or deliverable:
+Run `ingest lint <profile>` after each absorption and before any meeting or deliverable. The profile names the registers as `[[knowledge]]` targets of kind `facts` and `questions`, and the generic research folder as `research`. It looks for:
 
-- the old wording of every superseded fact, still stated as current in a derived page;
-- an estimate stated as a fact (no "estimate" or equivalent beside it);
-- a question in a derived page's "to ask" list that the register marks answered;
-- a client or personal fact in the generic research folder;
-- a fact in a derived page that is not in the register (add it, or cite the row);
-- registers with no change for a long time while the raw layer grew (integration is behind: `ingest pending`).
+- `superseded`: the old wording of a superseded fact, still stated as current in a derived page;
+- `estimate`: an estimate stated as a fact (no "estimate" or equivalent beside it);
+- `answered`: a question in a derived page's "to ask" list that the register marks answered;
+- `specific`: a fact of this project, or one of the profile's `[lint] private_terms`, in the generic research folder;
+- `unregistered`: a cited id that no register has, or a figure that no fact row holds (add it, or cite the row);
+- `unsourced`: a fact row with no source that is not marked an estimate;
+- `behind`: registers with no change for a long time while the raw layer grew (then: `ingest pending`).
 
-Most of these are `rg` checks; an agent runs them by hand until `ingest` grows a `lint` command.
+Every finding about a sentence carries `"candidate": true`, because code cannot tell what a sentence means: wording is matched by shared words, so some findings are wrong (`specific` most often), and a paraphrase that shares few words is missed (`rg` the old numbers and names too). Pages that cite ids get the surest check. **Read each candidate before acting on it:** `ingest lint <profile> --json > findings.json`, delete the wrong ones from `proposals`, remove `candidate` from the right ones, then `ingest gate findings.json <profile>`, which only tells the candidates left. Headings, code, block quotes and struck-out text are not read as claims.
+
+A private term is certain, and is looked for in every text file of the `research` folder and in every file's name; only Markdown there is read for facts. A register with no `Source` column is noted once, not row by row.
 
 ## Converting an existing pile of notes
 

@@ -117,6 +117,8 @@ def render_digest(
             lines.append(
                 f"- {d.proposal.summary} ({d.proposal.verb} `{d.proposal.target}`): {d.reason}{note}"
             )
+            if d.proposal.candidate:  # to be read: say where, and what it says
+                lines.append(f"  - {d.proposal.place}: {d.proposal.current}")
     if expired:
         lines += ["", "## Expired asks (their default applied)", ""]
         lines += [f"- {e['proposal']['summary']}: {e.get('resolved_to', '')}" for e in expired]

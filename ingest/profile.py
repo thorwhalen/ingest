@@ -25,7 +25,8 @@ file's own folder).
 
     [[knowledge]]                         # behaviour 3: what to tie back to, firmest first
     path = "docs/decisions"
-    kind = "decision"                     # decision | spec | kb | plan | focus | questions | skill | notes
+    kind = "decision"                     # decision | spec | facts | questions | kb | plan | focus | research
+                                          # | skill | notes
     audience = "private"                  # private | shared | public
     entrenched = true                     # only a proposal to the owner may change it
 
@@ -35,6 +36,9 @@ file's own folder).
     [gate]                                # behaviour 4: overrides of the default policy
     max_asks = 5
     ask_expiry_days = 7
+
+    [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
+    private_terms = ["Example Client"]    # names that must never appear in kind = "research"
 
     [watch]                               # behaviour 5: what correspond follows for it
     refs = ["github:example/demo"]
@@ -67,7 +71,18 @@ __all__ = [
 ]
 
 AUDIENCES = ("private", "shared", "public")
-KNOWLEDGE_KINDS = ("decision", "spec", "kb", "plan", "focus", "questions", "skill", "notes")
+KNOWLEDGE_KINDS = (
+    "decision",
+    "spec",
+    "facts",  # the facts register: one row per fact
+    "questions",  # the question register
+    "kb",
+    "plan",
+    "focus",
+    "research",  # generic: reusable, with nothing about this project
+    "skill",
+    "notes",
+)
 
 
 def profiles_dir() -> Path:
@@ -120,6 +135,7 @@ class Profile:
     acquaint_project: str = ""
     gate: Mapping[str, Any] = field(default_factory=dict)
     watch: Mapping[str, Any] = field(default_factory=dict)
+    lint: Mapping[str, Any] = field(default_factory=dict)
     description: str = ""
     source_file: Path | None = None
 
@@ -188,11 +204,19 @@ class Profile:
             template=distil.get("template", ""),
             knowledge=tuple(Knowledge(**k) for k in data.get("knowledge", ())),
             acquaint_project=people.get("acquaint_project", ""),
-            gate=dict(data.get("gate") or {}),
-            watch=dict(data.get("watch") or {}),
+            gate=_table(data, "gate"),
+            watch=_table(data, "watch"),
+            lint=_table(data, "lint"),
             description=data.get("description", ""),
             source_file=source_file,
         )
+
+
+def _table(data: Mapping[str, Any], name: str) -> dict[str, Any]:
+    table = data.get(name) or {}
+    if not isinstance(table, Mapping):
+        raise ValueError(f"[{name}] must be a table, not {table!r}")
+    return dict(table)
 
 
 def find_profile(name_or_path: str) -> Path:

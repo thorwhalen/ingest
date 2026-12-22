@@ -7,8 +7,9 @@ wants objects uses :mod:`ingest.record`, :mod:`ingest.gate` and :mod:`ingest.rep
 
 The deterministic half of ingesting lives here: filing (``file``, ``take``), the guide
 (``index``, ``pending``, ``status``, ``verify``), the gate (``gate``, ``asks``,
-``answer``) and the plan for watching channels (``watch_plan``). The other half, reading
-the material and tying it back, is an agent's, following the shipped ``ingest`` skill.
+``answer``), the knowledge base's lint (``lint``) and the plan for watching channels
+(``watch_plan``). The other half, reading the material and tying it back, is an agent's,
+following the shipped ``ingest`` skill.
 """
 
 from __future__ import annotations
@@ -16,15 +17,18 @@ from __future__ import annotations
 import dataclasses
 import json
 import shlex
+from collections import Counter
 from collections.abc import MutableMapping
 from pathlib import Path
 from typing import Any
 
 from ingest import guard
+from ingest import kb as _kb
+from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Proposal, decide
 from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
-from ingest.profile import Profile, load_profile, profiles_dir
+from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import pending as _pending
 from ingest.report import render_digest, render_index
 from ingest.state import JsonFile, data_root, expire_asks, open_ask, open_keys
@@ -38,6 +42,7 @@ __all__ = [
     "file",
     "gate",
     "index",
+    "lint",
     "pending",
     "profiles",
     "show",
@@ -387,6 +392,138 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
     return out
 
 
+#: Places that are not pages written from the registers: the registers themselves, a history, instructions.
+_NOT_DERIVED = ("facts", "questions", "decision", "skill")
+_NAMES_SHOWN = 3  # files named in a one-line summary
+_LOG_FILE = "log.md"  # the third register: one line per absorption, so it names what was superseded
+
+
+def _knowledge_files(profile: Profile) -> dict[Path, Knowledge]:
+    """The files to lint, each with its most specific knowledge target.
+
+    Markdown everywhere, and every file of a ``research`` target, where a private term may be
+    in anything. The raw and curated records are left out, unless a target names a place in them.
+    """
+    found = {}
+    for target in profile.knowledge:
+        place = profile.resolve(target.path)
+        for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
+            k = profile.knowledge_of(str(f))
+            wanted = f.suffix.lower() in _kb.PAGE_SUFFIXES or k.kind == "research"
+            hidden = any(part.startswith(".") for part in f.relative_to(place).parts)
+            records = any(
+                f.is_relative_to(d) and not profile.resolve(k.path).is_relative_to(d)
+                for d in (profile.raw_path, profile.distil_dir)
+            )
+            if wanted and not hidden and not records and f.is_file():
+                found[f] = k
+    return found
+
+
+def _some(names: list[str]) -> str:
+    """The first few names, for a one-line summary."""
+    return ", ".join(names[:_NAMES_SHOWN]) + (", ..." if len(names) > _NAMES_SHOWN else "")
+
+
+def _text_of(path: Path) -> str | None:
+    """A file's text, or ``None`` when it is not text."""
+    data = path.read_bytes()
+    encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        return data.decode("latin-1") if path.suffix.lower() in _kb.PAGE_SUFFIXES else None
+    return None if "\0" in text else text.replace("\r\n", "\n")
+
+
+def lint(profile: str) -> dict[str, Any]:
+    """Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.
+
+    Reads the profile's ``facts`` and ``questions`` targets, and compares every other page with
+    them (see :mod:`ingest.lint`). Nothing is written. The result has the shape ``gate`` takes;
+    a proposal about a sentence is a ``candidate``, to be read before it is acted on. A register
+    or research folder that is missing or cannot be read is an error, never a clean result.
+    """
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    try:
+        settings = _lint.lint_settings(p.lint)
+    except ValueError as e:
+        return _fail("invalid", f"the profile's [lint] table: {e}")
+    targets = {kind: [k for k in p.knowledge if k.kind == kind] for kind in ("facts", "questions", "research")}
+    if missing := [k.path for ks in targets.values() for k in ks if not p.resolve(k.path).exists()]:
+        return _fail("not_found", f"{p.name}: the profile names a place that is not there: {', '.join(missing)}")
+    if settings["private_terms"] and not targets["research"]:
+        return _fail("invalid", f'{p.name}: private_terms needs a [[knowledge]] of kind "research" to look in')
+    if not any(targets.values()):
+        return _fail(
+            "no_register",
+            f'{p.name}: nothing to lint against. Give the profile a [[knowledge]] of kind "facts" or '
+            '"questions": a table with Id, Fact (or Question) and Status columns',
+        )
+    files = _knowledge_files(p)
+    show = {f: _display_path(p, str(f)) for f in files}
+    texts = {f: _text_of(f) for f in files}
+    rows: dict[str, list[_kb.Row]] = {"facts": [], "questions": []}
+    read, registers = set(), set()
+    for f, k in files.items():
+        if k.kind in rows and texts[f] is not None:
+            record = _kb.parse_question_record(texts[f], place=show[f]) if k.kind == "questions" else None
+            for row in [record] if record else _kb.parse_register(texts[f], place=show[f]):
+                kind = "questions" if row.is_question else k.kind
+                rows[kind].append(row)
+                read |= {k.path} if kind == k.kind else set()
+            registers |= {k.path} if _kb.holds_facts(texts[f]) else set()
+    if unread := [k.path for k in targets["facts"] if k.path not in registers]:
+        return _fail(
+            "no_register", f"{p.name}: no fact read from {', '.join(unread)}: a register has Id, Fact and Status columns"
+        )
+    facts, questions = rows["facts"], rows["questions"]
+    pages = [
+        _kb.Page(
+            show[f],
+            texts[f] or "",
+            kind=k.kind,
+            audience=p.audience_of(str(f)),
+            name=f.relative_to(p.resolve(k.path)).as_posix() if f != p.resolve(k.path) else f.name,
+        )
+        for f, k in files.items()
+        if (texts[f] is not None or k.kind == "research")
+        and k.kind not in _NOT_DERIVED
+        and (k.kind == "research" or f.name.lower() != _LOG_FILE)
+    ]
+    repeated = [ref for ref, n in Counter(r.ref for r in (*facts, *questions)).items() if n > 1]
+    notes = [f"no {kind[:-1]} read from {k.path}" for kind in rows for k in targets[kind] if k.path not in read]
+    notes += [f"not there: {k.path}" for k in p.knowledge if not p.resolve(k.path).exists()]
+    if no_source := dict.fromkeys(r.place for r in facts if r.source is None):
+        notes.append(f"no Source column, so sources were not checked: {_some(list(no_source))}")
+    if not_text := [show[f] for f in files if texts[f] is None]:
+        notes.append(f"{len(not_text)} file(s) are not text, so only their names were checked: {_some(not_text)}")
+    notes += [f"more than one row has the id {ref}" for ref in repeated]
+    waiting = _pending(_records(p, _store(p))) if p.raw_path.is_dir() else []
+    found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=settings)
+    counts = {c: n for c in _lint.CHECKS if (n := sum(f.check == c for f in found))}
+    return {
+        "ok": True,
+        "summary": (
+            f"{p.name}: {len(found)} finding(s) in {len(pages)} page(s) against {len(facts)} fact(s) and "
+            f"{len(questions)} question(s)"
+            + (f" ({', '.join(f'{c} {n}' for c, n in counts.items())})" if counts else "")
+            + "".join(f"; {note}" for note in notes)
+        ),
+        "text": "\n".join(
+            f"{f.check:<12} {'candidate' if f.proposal.candidate else 'exact':<9} {f.proposal.target} {f.proposal.place}".rstrip()
+            + f": {f.proposal.summary}"
+            + (f"\n    > {f.proposal.current}" if f.proposal.current else "")
+            for f in found
+        ),
+        "counts": counts,
+        "proposals": [f.to_dict() for f in found],
+    }
+
+
 def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
     """The asks waiting for the owner (with ``all``, every ask, answered and expired included)."""
     try:
@@ -497,6 +634,7 @@ def show(profile: str) -> dict[str, Any]:
         "knowledge": knowledge,
         "gate": dict(p.gate),
         "watch": dict(p.watch),
+        "lint": dict(p.lint),
     }
 
 
@@ -513,4 +651,4 @@ def profiles() -> dict[str, Any]:
 
 
 #: Every operation, in the order the CLI lists them.
-TOOLS = (file, take, index, pending, status, edit, verify, gate, asks, answer, watch_plan, show, profiles)
+TOOLS = (file, take, index, pending, status, edit, verify, lint, gate, asks, answer, watch_plan, show, profiles)
