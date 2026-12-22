@@ -7,8 +7,9 @@ wants objects uses :mod:`ingest.record`, :mod:`ingest.gate` and :mod:`ingest.rep
 
 The deterministic half of ingesting lives here: filing (``file``, ``take``), the guide
 (``index``, ``pending``, ``status``, ``verify``), the gate (``gate``, ``asks``,
-``answer``) and the plan for watching channels (``watch_plan``). The other half, reading
-the material and tying it back, is an agent's, following the shipped ``ingest`` skill.
+``answer``), the knowledge base's lint (``lint``) and the plan for watching channels
+(``watch_plan``). The other half, reading the material and tying it back, is an agent's,
+following the shipped ``ingest`` skill.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from ingest import guard
+from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Proposal, decide
 from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
@@ -38,6 +40,7 @@ __all__ = [
     "file",
     "gate",
     "index",
+    "lint",
     "pending",
     "profiles",
     "show",
@@ -387,6 +390,80 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
     return out
 
 
+#: Places that are not pages written from the registers: the registers themselves, a history, instructions.
+_NOT_DERIVED = ("facts", "questions", "decision", "skill")
+_LOG_FILE = "log.md"  # the third register: one line per absorption, so it names what was superseded
+
+
+def _markdown(profile: Profile) -> dict[Path, str]:
+    """The Markdown files under the knowledge targets, each with the kind of its most specific target."""
+    found: dict[Path, str] = {}
+    for k in profile.knowledge:
+        place = profile.resolve(k.path)
+        files = [place] if place.is_file() else sorted(place.rglob("*.md")) if place.is_dir() else []
+        found |= {f: profile.knowledge_of(str(f)).kind for f in files if f.suffix == ".md"}
+    return found
+
+
+def lint(profile: str) -> dict[str, Any]:
+    """Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.
+
+    Reads the profile's ``facts`` and ``questions`` targets, and compares every other page with
+    them (see :mod:`ingest.lint`). Nothing is written. The result has the shape ``gate`` takes;
+    each proposal is a candidate, to be read (and dropped when wrong) before it is gated.
+    """
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    kinds = _markdown(p)
+    show = {f: _display_path(p, str(f)) for f in kinds}
+    texts = {f: f.read_text(encoding="utf-8", errors="replace") for f in kinds}
+    facts, questions = [], []
+    for f, kind in kinds.items():
+        if kind == "facts":
+            facts += _lint.parse_register(texts[f], place=show[f])
+        elif kind == "questions":
+            record = _lint.parse_question_record(texts[f], place=show[f])
+            questions += [record] if record else _lint.parse_register(texts[f], place=show[f])
+    if not facts and not questions and not p.lint.get("private_terms"):
+        return _fail(
+            "no_register",
+            f"{p.name}: nothing to lint against. Give the profile a [[knowledge]] of kind \"facts\" or "
+            '"questions": a table with Id, Fact (or Question) and Status columns',
+        )
+    raw, distil = p.raw_path, p.distil_dir
+    pages = [
+        _lint.Page(show[f], texts[f], kind=kind, audience=p.audience_of(str(f)))
+        for f, kind in kinds.items()
+        if kind not in _NOT_DERIVED
+        and f.name.lower() != _LOG_FILE
+        and not (f.is_relative_to(raw) or f.is_relative_to(distil))
+    ]
+    waiting = _pending(_records(p, _store(p))) if raw.is_dir() else []
+    try:
+        found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=p.lint)
+    except (TypeError, ValueError) as e:
+        return _fail("invalid", f"the profile's [lint] table: {e}")
+    counts = {c: n for c in _lint.CHECKS if (n := sum(f.check == c for f in found))}
+    return {
+        "ok": True,
+        "summary": (
+            f"{p.name}: {len(found)} candidate(s) in {len(pages)} page(s) against {len(facts)} fact(s) and "
+            f"{len(questions)} question(s)"
+            + (f" ({', '.join(f'{c} {n}' for c, n in counts.items())})" if counts else "")
+        ),
+        "text": "\n".join(
+            f"{f.check:<12} {f.proposal.confidence:.2f}  {f.proposal.target} {f.proposal.place}".rstrip()
+            + f": {f.proposal.summary}"
+            + (f"\n    > {f.proposal.current}" if f.proposal.current else "")
+            for f in found
+        ),
+        "counts": counts,
+        "proposals": [f.to_dict() for f in found],
+    }
+
+
 def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
     """The asks waiting for the owner (with ``all``, every ask, answered and expired included)."""
     try:
@@ -497,6 +574,7 @@ def show(profile: str) -> dict[str, Any]:
         "knowledge": knowledge,
         "gate": dict(p.gate),
         "watch": dict(p.watch),
+        "lint": dict(p.lint),
     }
 
 
@@ -513,4 +591,4 @@ def profiles() -> dict[str, Any]:
 
 
 #: Every operation, in the order the CLI lists them.
-TOOLS = (file, take, index, pending, status, edit, verify, gate, asks, answer, watch_plan, show, profiles)
+TOOLS = (file, take, index, pending, status, edit, verify, lint, gate, asks, answer, watch_plan, show, profiles)

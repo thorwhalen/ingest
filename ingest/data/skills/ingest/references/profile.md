@@ -16,7 +16,9 @@ never_commit = ["transcript*"]        # kept out of git even so (.gitignore per 
 path = ""
 template = ""                         # a template the agent follows (e.g. a conversations TEMPLATE.md)
 
-# What to tie back to, firmest first. kind: decision | spec | kb | plan | focus | questions | skill | notes
+# What to tie back to, firmest first.
+# kind: decision | spec | facts | questions | kb | plan | focus | research | skill | notes
+# (facts: the facts register; research: generic, with nothing about this project; see knowledge-base.md)
 # audience: private | shared | public. entrenched: only a proposal to the owner may change it.
 [[knowledge]]
 path = "docs/decisions"
@@ -46,6 +48,11 @@ ask_confidence = 0.5
 entrenched_kinds = ["decision", "spec"]
 digest_kinds = ["skill"]
 ask_audiences = ["shared", "public"]
+
+[lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS (`ingest lint example`)
+private_terms = ["Example Client"]    # names that must never appear in a kind = "research" target
+min_overlap = 0.6                     # share of a row's words a sentence must hold to count as stating it
+stale_days = 14                       # how much newer the waiting material may be than the facts register
 
 [watch]                               # `ingest watch-plan example` prints the wiring
 refs = ["github:example/demo", "email:?folder=Clients"]

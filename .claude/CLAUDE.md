@@ -9,7 +9,7 @@ The deterministic half of absorbing what arrives: accession (verbatim filing wit
 One-command test (the definition of v0.1, offline):
 
 ```bash
-python -m pytest -q   # 25 tests: take/file idempotent, supersedes, never-commit, private-place guard, fixity, status, gate (profile completion, caps, settled asks), other schemas, threads, watch plan, CLI over stdin
+python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-place guard, fixity, status, gate (profile completion, caps, settled asks), other schemas, threads, watch plan, CLI over stdin
 ```
 
 ## Modules
@@ -21,6 +21,7 @@ python -m pytest -q   # 25 tests: take/file idempotent, supersedes, never-commit
 | `record.py` | `file_item` (idempotent accession, `record.yaml`, sha256, supersession), `set_status`, `add_edit`, `verify`, `iter_records` (plus the profile's `also_read_schemas`) |
 | `guard.py` | the private-place check (fails closed) and `.gitignore` lines |
 | `gate.py` | `Proposal` (closed verbs), `decide` (modes, cap, dedupe, priority), `DEFAULT_POLICY` |
+| `lint.py` | the knowledge-base checks (pure): registers parsed to `Row`s, pages to sentences, each `check_*` returns `Finding`s (a check name and a `Proposal`) |
 | `state.py` | the asks ledger: open, answer, expire into the default |
 | `report.py` | `render_index`, `render_digest`, `pending` |
 | `tools.py` | the SSOT of operations for every surface |

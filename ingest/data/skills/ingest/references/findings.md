@@ -25,7 +25,7 @@
 | Field | Meaning |
 |---|---|
 | `verb` | `new` (not held anywhere), `confirms`, `refines` (a nuance, a difference of scope), `extends` (an enhancement), `contradicts` (a real disagreement), `supersedes` (staleness: the world changed), `noop` |
-| `target`, `target_kind` | the file, issue or skill concerned; its kind as in the profile (`decision`, `spec`, `kb`, `plan`, `focus`, `questions`, `skill`, `notes`) |
+| `target`, `target_kind` | the file, issue or skill concerned; its kind as in the profile (`decision`, `spec`, `facts`, `questions`, `kb`, `plan`, `focus`, `research`, `skill`, `notes`) |
 | `current`, `proposed`, `why` | what it says now, what it should say, and your recommendation |
 | `evidence` | short quotes or references into the record's raw parts |
 | `confidence` | 0 to 1: how sure you are the claim and the classification are right |

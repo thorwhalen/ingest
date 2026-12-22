@@ -29,6 +29,7 @@ HELP = {
     "pending": {"profile": _PROFILE},
     "status": {"profile": _PROFILE, "state": {"help": "none, partial or integrated"}},
     "verify": {"profile": _PROFILE},
+    "lint": {"profile": _PROFILE},
     "gate": {"findings": {"help": "a JSON file of proposals"}, "profile": _PROFILE},
     "asks": {"profile": _PROFILE},
     "answer": {"profile": _PROFILE},

@@ -41,16 +41,17 @@ The verbs are ingest's (`new`, `confirms`, `refines`, `extends`, `contradicts`, 
 
 ## Lint
 
-Run after each absorption and before any meeting or deliverable:
+Run `ingest lint <profile>` after each absorption and before any meeting or deliverable. The profile names the registers as `[[knowledge]]` targets of kind `facts` and `questions`, and the generic research folder as `research`. It looks for:
 
-- the old wording of every superseded fact, still stated as current in a derived page;
-- an estimate stated as a fact (no "estimate" or equivalent beside it);
-- a question in a derived page's "to ask" list that the register marks answered;
-- a client or personal fact in the generic research folder;
-- a fact in a derived page that is not in the register (add it, or cite the row);
-- registers with no change for a long time while the raw layer grew (integration is behind: `ingest pending`).
+- `superseded`: the old wording of a superseded fact, still stated as current in a derived page;
+- `estimate`: an estimate stated as a fact (no "estimate" or equivalent beside it);
+- `answered`: a question in a derived page's "to ask" list that the register marks answered;
+- `specific`: a fact of this project, or one of the profile's `[lint] private_terms`, in the generic research folder;
+- `unregistered`: a cited id that no register has, or a figure that no fact row holds (add it, or cite the row);
+- `unsourced`: a fact row with no source that is not marked an estimate;
+- `behind`: registers with no change for a long time while the raw layer grew (then: `ingest pending`).
 
-Most of these are `rg` checks; an agent runs them by hand until `ingest` grows a `lint` command.
+**Read each finding before acting on it.** A cited id is matched exactly, but wording is matched by shared words: some findings are wrong, and a paraphrase that shares few words is missed (`rg` the old numbers and names too). Drop the wrong ones, then gate the rest: `ingest lint <profile> --json > findings.json`, edit `proposals`, `ingest gate findings.json <profile>`. Pages that cite ids get the surest check.
 
 ## Converting an existing pile of notes
 
