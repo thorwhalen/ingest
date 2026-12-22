@@ -232,7 +232,9 @@ def _receive_again(
             event = f"still to integrate: {item.source} sent it too (it was superseded by {was})"
             r.setdefault("history", []).append({"at": now_iso(), "event": event})
 
-    record.update(_update(record["id"], note, store=store))
+    updated = _update(record["id"], note, store=store)
+    record.clear()  # an update alone would leave a key that was taken out
+    record.update(updated)
     return entry
 
 

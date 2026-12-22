@@ -657,8 +657,10 @@ def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
     }
 
 
-#: "no, thanks" and "**No**." are a no; "no problem, go ahead" is not.
-_YES_OR_NO = re.compile(r"\W*(yes|y|no|n)(?=[*_\x22')]*(?:\s*[,.;:!(]|\s+[-\u2013\u2014]|\s*$))", re.I)
+#: "no, thanks" and "**No**." are a no; "no problem, go ahead" and "No. 2 is new" are not.
+_YES_OR_NO = re.compile(
+    r"\W*(yes|y|no|n)(?=[*_\x22')]*(?:\s*[,;:!(]|\s*\.(?!\w|\s*\d)|\s+[-\u2013\u2014]|\s*$))", re.I
+)
 
 
 def answer(key: str, reply: str, profile: str) -> dict[str, Any]:

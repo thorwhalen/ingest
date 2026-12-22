@@ -329,7 +329,8 @@ def test_what_was_superseded_before_anybody_integrated_it_waits_again(hub):
     new = _file(hub / "a", "p.csv", "rye,5", source="doc:1")["records"][0]["id"]
     assert _pending_ids(hub) == [new]
     for _ in range(2):  # and a retry changes nothing
-        assert "decisions" not in _file(hub / "b", "p.csv", "rye,4", source="email:9")
+        out = _file(hub / "b", "p.csv", "rye,4", source="email:9")
+        assert "decisions" not in out and "superseded_by" not in out["records"][0]
         assert set(_pending_ids(hub)) == {old, new} and not tools.asks("demo")["asks"]
     assert "email:9 sent it too" in str(_history(hub, old))
 
@@ -453,7 +454,7 @@ def test_the_reply_about_a_duplicate_is_yes_or_no_and_a_no_can_be_corrected(hub)
     record = _integrated(hub)
     _file(hub / "b", "p.csv", "rye,4", source="upload:2")
     [key] = tools.asks("demo")["asks"]
-    for other in ("go ahead", "No problem, integrate it again", "no objection", "y'all decide", "", "not now"):
+    for other in ("go ahead", "No problem, integrate it again", "no objection", "y'all decide", "", "not now", "No. 2 is new", "N.B. ask Ada"):
         assert not tools.answer(key, other, "demo")["ok"] and list(tools.asks("demo")["asks"]) == [key]
     assert tools.answer(key, "no", "demo")["ok"] and not _pending_ids(hub)
     assert tools.answer(key, "**Y**, sorry", "demo")["ok"] and _pending_ids(hub) == [record]
