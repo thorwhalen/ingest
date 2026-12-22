@@ -51,7 +51,7 @@ Run `ingest lint <profile>` after each absorption and before any meeting or deli
 - `unsourced`: a fact row with no source that is not marked an estimate;
 - `behind`: registers with no change for a long time while the raw layer grew (then: `ingest pending`).
 
-**Read each finding before acting on it.** A cited id is matched exactly, but wording is matched by shared words: some findings are wrong, and a paraphrase that shares few words is missed (`rg` the old numbers and names too). Drop the wrong ones, then gate the rest: `ingest lint <profile> --json > findings.json`, edit `proposals`, `ingest gate findings.json <profile>`. Pages that cite ids get the surest check.
+A cited id and a private term are matched exactly. Wording is matched by shared words, so those findings carry `"candidate": true`: some are wrong (`specific` most often), and a paraphrase that shares few words is missed, so `rg` the old numbers and names too. **Read each candidate before acting on it:** `ingest lint <profile> --json > findings.json`, delete the wrong ones from `proposals`, remove `candidate` from the right ones, then `ingest gate findings.json <profile>`, which only tells the candidates left. Pages that cite ids get the surest check. Headings, code, block quotes and struck-out text are not read as claims, but a private term is found anywhere in the file.
 
 ## Converting an existing pile of notes
 

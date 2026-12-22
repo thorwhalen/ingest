@@ -50,7 +50,7 @@ digest_kinds = ["skill"]
 ask_audiences = ["shared", "public"]
 
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS (`ingest lint example`)
-private_terms = ["Example Client"]    # names that must never appear in a kind = "research" target
+private_terms = ["Example Client"]    # names that must never appear in a kind = "research" target: each form on its own
 min_overlap = 0.6                     # share of a row's words a sentence must hold to count as stating it
 stale_days = 14                       # how much newer the waiting material may be than the facts register
 

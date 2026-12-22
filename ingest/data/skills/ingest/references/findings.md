@@ -32,6 +32,7 @@
 | `weight` | `low`, `medium`, `high`: how much it matters if this is wrong |
 | `audience` | `private`, `shared`, `public`: who reads the target. The gate also looks the target up in the profile and keeps the stricter of the two, so leaving it out is safe |
 | `entrenched`, `sends`, `deletes`, `money` | flags that force an `ask` |
+| `candidate` | `true` when code matched it and nobody has read it yet (`ingest lint`): the gate puts it in the digest and nothing is changed or asked. Read it, then drop the finding or remove the flag |
 | `default` | what happens if the owner never answers (the ask expires into it) |
 | `place` | where in the target the change goes (a heading, a line, a claim id) |
 | `may_be_shown_to` | who may see this finding (the source's own limit, e.g. `owner` for a third party's private figures) |

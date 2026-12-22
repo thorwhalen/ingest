@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from ingest import guard
+from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Proposal, decide
@@ -400,8 +401,8 @@ def _markdown(profile: Profile) -> dict[Path, str]:
     found: dict[Path, str] = {}
     for k in profile.knowledge:
         place = profile.resolve(k.path)
-        files = [place] if place.is_file() else sorted(place.rglob("*.md")) if place.is_dir() else []
-        found |= {f: profile.knowledge_of(str(f)).kind for f in files if f.suffix == ".md"}
+        files = sorted(place.rglob("*.md")) if place.is_dir() else [place]
+        found |= {f: profile.knowledge_of(str(f)).kind for f in files if f.suffix == ".md" and f.is_file()}
     return found
 
 
@@ -410,23 +411,33 @@ def lint(profile: str) -> dict[str, Any]:
 
     Reads the profile's ``facts`` and ``questions`` targets, and compares every other page with
     them (see :mod:`ingest.lint`). Nothing is written. The result has the shape ``gate`` takes;
-    each proposal is a candidate, to be read (and dropped when wrong) before it is gated.
+    a proposal that rests on shared words is a ``candidate``, to be read before it is acted on.
+    A register the profile names but that is missing or empty is an error, never a clean result.
     """
     try:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
+    try:
+        settings = _lint.lint_settings(p.lint)
+    except ValueError as e:
+        return _fail("invalid", f"the profile's [lint] table: {e}")
+    registers = {kind: [k.path for k in p.knowledge if k.kind == kind] for kind in ("facts", "questions")}
+    if missing := [path for paths in registers.values() for path in paths if not p.resolve(path).exists()]:
+        return _fail("no_register", f"{p.name}: the profile names a register that is not there: {', '.join(missing)}")
     kinds = _markdown(p)
     show = {f: _display_path(p, str(f)) for f in kinds}
-    texts = {f: f.read_text(encoding="utf-8", errors="replace") for f in kinds}
+    texts = {f: f.read_text(encoding="utf-8-sig", errors="replace") for f in kinds}
     facts, questions = [], []
     for f, kind in kinds.items():
         if kind == "facts":
-            facts += _lint.parse_register(texts[f], place=show[f])
+            facts += _kb.parse_register(texts[f], place=show[f])
         elif kind == "questions":
-            record = _lint.parse_question_record(texts[f], place=show[f])
-            questions += [record] if record else _lint.parse_register(texts[f], place=show[f])
-    if not facts and not questions and not p.lint.get("private_terms"):
+            record = _kb.parse_question_record(texts[f], place=show[f])
+            questions += [record] if record else _kb.parse_register(texts[f], place=show[f])
+    if registers["facts"] and not facts:
+        return _fail("no_register", f"{p.name}: no fact read from the facts register: it needs Id, Fact, Status columns")
+    if not facts and not questions and not settings["private_terms"]:
         return _fail(
             "no_register",
             f"{p.name}: nothing to lint against. Give the profile a [[knowledge]] of kind \"facts\" or "
@@ -434,27 +445,25 @@ def lint(profile: str) -> dict[str, Any]:
         )
     raw, distil = p.raw_path, p.distil_dir
     pages = [
-        _lint.Page(show[f], texts[f], kind=kind, audience=p.audience_of(str(f)))
+        _kb.Page(show[f], texts[f], kind=kind, audience=p.audience_of(str(f)))
         for f, kind in kinds.items()
         if kind not in _NOT_DERIVED
         and f.name.lower() != _LOG_FILE
         and not (f.is_relative_to(raw) or f.is_relative_to(distil))
     ]
     waiting = _pending(_records(p, _store(p))) if raw.is_dir() else []
-    try:
-        found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=p.lint)
-    except (TypeError, ValueError) as e:
-        return _fail("invalid", f"the profile's [lint] table: {e}")
+    found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=settings)
     counts = {c: n for c in _lint.CHECKS if (n := sum(f.check == c for f in found))}
     return {
         "ok": True,
         "summary": (
-            f"{p.name}: {len(found)} candidate(s) in {len(pages)} page(s) against {len(facts)} fact(s) and "
+            f"{p.name}: {len(found)} finding(s) in {len(pages)} page(s) against {len(facts)} fact(s) and "
             f"{len(questions)} question(s)"
             + (f" ({', '.join(f'{c} {n}' for c, n in counts.items())})" if counts else "")
+            + ("; no question read from the question register" if registers.get("questions") and not questions else "")
         ),
         "text": "\n".join(
-            f"{f.check:<12} {f.proposal.confidence:.2f}  {f.proposal.target} {f.proposal.place}".rstrip()
+            f"{f.check:<12} {'candidate' if f.proposal.candidate else 'exact':<9} {f.proposal.target} {f.proposal.place}".rstrip()
             + f": {f.proposal.summary}"
             + (f"\n    > {f.proposal.current}" if f.proposal.current else "")
             for f in found

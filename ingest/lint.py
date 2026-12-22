@@ -1,15 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.
 
-A knowledge base laid out as the skill's ``references/knowledge-base.md`` says keeps one
-row per fact in a **facts register** (a Markdown table with ``Id``, ``Fact``, ``Status``,
-``Source`` and ``Date`` columns) and one row per question in a **question register** (the
-same, or a folder of qna records). The pages written from them are **derived**. This module
-compares the pages with the registers and returns :class:`~ingest.gate.Proposal` objects.
-
-A finding is a *candidate*. Code can match a cited id exactly, but it matches wording only
-by shared words, so each finding carries a confidence and the text it rests on, for an
-agent to read before anything is changed. The checks (:data:`CHECKS`):
+This module compares the pages of a knowledge base with its registers (:mod:`ingest.kb`
+reads both) and returns :class:`~ingest.gate.Proposal` objects. The checks (:data:`CHECKS`):
 
 - ``superseded``: a page states what the register has marked superseded;
 - ``estimate``: a page states an estimate with nothing that says it is one;
@@ -19,6 +12,10 @@ agent to read before anything is changed. The checks (:data:`CHECKS`):
 - ``unsourced``: a register row with no source that is not marked an estimate;
 - ``behind``: material kept arriving after the register's last change.
 
+Code can match a cited id or a name exactly, but it matches wording only by shared words. A
+finding that rests on wording is therefore a **candidate**: the gate tells it and changes
+nothing until someone has read it and cleared the flag.
+
 >>> facts = parse_register('''
 ... | Id | Fact | Status | Source | Date |
 ... |---|---|---|---|---|
@@ -26,38 +23,38 @@ agent to read before anything is changed. The checks (:data:`CHECKS`):
 ... | F02 | The oven arrives on Thursday | stated (ada) | b | 2031-03-05 |
 ... ''')
 >>> [f] = check_superseded(Page("plan.md", "Hire a van: the oven arrives on Monday."), facts=facts)
->>> f.check, f.proposal.verb, f.proposal.place, f.proposal.proposed
-('superseded', 'supersedes', 'line 1', 'The oven arrives on Thursday [F02]')
+>>> f.check, f.proposal.verb, f.proposal.place, f.proposal.proposed, f.rows
+('superseded', 'supersedes', 'line 1', 'The oven arrives on Thursday [F02]', ('F01', 'F02'))
+>>> f.proposal.candidate
+True
 """
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+import unicodedata
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import cached_property
 from typing import Any
 
 from ingest.gate import Proposal
+from ingest.kb import Page, Row, Sentence, content_words, current_rows, find_term, parse_day, parse_register
 
 __all__ = [
     "CHECKS",
     "DEFAULT_SETTINGS",
     "Finding",
-    "Page",
-    "Row",
     "check_answered",
     "check_behind",
     "check_estimates",
+    "check_private",
     "check_specific",
     "check_superseded",
     "check_unregistered",
     "check_unsourced",
     "lint_pages",
-    "parse_question_record",
-    "parse_register",
+    "lint_settings",
 ]
 
 CHECKS = ("superseded", "estimate", "answered", "specific", "unregistered", "unsourced", "behind")
@@ -72,46 +69,50 @@ DEFAULT_SETTINGS: Mapping[str, Any] = {
     "private_terms": [],
 }
 
-_CITED = 0.95  # confidence when the page names the id itself
-_FIGURE = 0.3  # a figure no row holds: often harmless, so told rather than asked
 
-_WORD = re.compile(r"\w+(?:[.,:]\d+)*")
-_STOP = frozenset(
-    "a an and are as at be been but by can did do does for from had has have how if in into is it its of on or "
-    "our should so that the their them then there they this to was we were what when where which who why will "
-    "with would you your".split()
-)
-_ID = re.compile(r"\b[A-Z]{1,3}\d{1,4}\b")
-_CITATION = re.compile(r"\[([^\[\]]*)\](?!\()")
-_STRUCK = re.compile(r"~~.*?~~")
-_PAST = re.compile(r"\b(superseded|no longer|formerly|previously|used to|originally|at first)\b", re.I)
+def lint_settings(overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The defaults with a profile's ``[lint]`` table over them; a wrong key or type is a ``ValueError``.
+
+    >>> lint_settings({"private_terms": "Ada"})
+    Traceback (most recent call last):
+    ...
+    ValueError: private_terms must be a list of names, not 'Ada'
+    """
+    given = dict(overrides or {})
+    if unknown := sorted(given.keys() - DEFAULT_SETTINGS.keys()):
+        raise ValueError(f"unknown key(s) {', '.join(unknown)}; it takes {', '.join(DEFAULT_SETTINGS)}")
+    s = {**DEFAULT_SETTINGS, **given}
+    terms = s["private_terms"]
+    if not isinstance(terms, (list, tuple)) or not all(isinstance(t, str) for t in terms):
+        raise ValueError(f"private_terms must be a list of names, not {terms!r}")
+    for key in ("min_overlap", "stale_days"):
+        if isinstance(s[key], bool) or not isinstance(s[key], (int, float)) or s[key] <= 0:
+            raise ValueError(f"{key} must be a number above 0, not {s[key]!r}")
+    return s
+
+
+_EXACT = 0.95  # confidence when the page names the id, or the name, itself
+_FIGURE = 0.3  # a figure no row holds: often harmless
+
+_AMOUNT = r"(?:[$€£~]?\s?\d|an?\b|half\b|one\b|two\b|three\b|four\b|five\b|six\b|ten\b)"
 _HEDGE = re.compile(
-    r"~\s?\d|\b(estimat\w*|about|around|roughly|approximately|approx|circa|likely|probably|perhaps|maybe|may|might"
-    r"|could|assum\w*|guess\w*|expect\w*|we think|we believe|up to|between|projected|forecast)\b",
+    rf"~\s?\d|\babout\s+{_AMOUNT}|(?<!\bin )(?<!\bfrom )(?<!\bsince )(?<!\buntil )(?<!\bby )\bmay\b(?!\s+\d)"
+    r"|\b(estimat\w*|around|roughly|approximately|approx|circa|likely|probably|perhaps|maybe|might|could|assum\w*"
+    r"|guess\w*|expect\w*|we think|we believe|up to|between|projected|forecast)\b",
     re.I,
 )
-_HISTORY = re.compile(r"\b(history|superseded|changelog|change log|log|archive)\b", re.I)
+_NEGATION = re.compile(r"not|never|cannot|\w+n['’]t|instead|rather")
+_REACH = 4  # how many words after a negation it may deny
 _TO_ASK = re.compile(r"\b(to ask|open questions?|questions? (?:for|to)|still open)\b", re.I)
+_SETTLED = re.compile(r"\b(answered|closed)\b", re.I)
 _FIGURES = re.compile(r"[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:%|percent\b|euros?\b|dollars?\b|pounds?\b)|\b\d[\d.,]*\d\b")
-_DATES = re.compile(r"\b(?:19|20)\d{2}(?:-\d{2}){0,2}\b|\b\d{1,2}[:h]\d{2}\b")
-_UNSAID = re.compile(r"`[^`\n]*`|<!--.*?-->|https?://\S+")
-
-
-def _tokens(text: str) -> frozenset[str]:
-    """The content words and numbers of a text, lower case, plural ``s`` and digit commas dropped.
-
-    >>> sorted(_tokens("The 2 ovens cost 1,200 euros."))
-    ['1200', '2', 'cost', 'euro', 'oven']
-    """
-    out = set()
-    for word in _WORD.findall(text.lower()):
-        if word[0].isdigit():
-            word = word.replace(",", "")
-        elif len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
-            word = word[:-1]
-        if word not in _STOP:
-            out.add(word)
-    return frozenset(out)
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+_NOT_FIGURES = re.compile(
+    rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s{_MONTH}(?:\s\d{{4}})?\b|\b{_MONTH}\s\d{{1,2}}(?:,?\s\d{{4}})?\b"
+    r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b(?:19|20)\d{2}(?:-\d{2}){0,2}\b|\b\d{1,2}[:h]\d{2}\b|\+\d[\d ]{6,}\d"
+    r"|(?:\b(?:iso|section|version|page|step|chapter|figure|table|room|line|no)\.?|§|#)\s?\d[\d.]*",
+    re.I,
+)
 
 
 def _overlap(words: frozenset[str], sentence: frozenset[str]) -> float:
@@ -121,197 +122,28 @@ def _overlap(words: frozenset[str], sentence: frozenset[str]) -> float:
 
 
 @dataclass(frozen=True)
-class Row:
-    """One register row: a fact or a question, with its status."""
-
-    id: str
-    text: str
-    status: str = ""
-    source: str = ""
-    date: str = ""
-    answer: str = ""
-    place: str = ""  # the register file it is in, as shown in evidence
-
-    @cached_property
-    def tokens(self) -> frozenset[str]:
-        """The content words of the row's text."""
-        return _tokens(self.text)
-
-    @property
-    def is_superseded(self) -> bool:
-        """Whether the row is kept only as history."""
-        return self.status.lower().startswith("superseded")
-
-    @property
-    def is_estimate(self) -> bool:
-        """Whether the row is our own reasoning: its status says so, or its id is an ``E`` one."""
-        return not self.is_superseded and (
-            self.status.lower().startswith("estimate") or bool(re.match(r"E\d", self.id))
-        )
-
-    @property
-    def is_general(self) -> bool:
-        """Whether the fact is about the world (public, researched), not about this project."""
-        return self.status.lower().startswith(("public", "research"))
-
-    @property
-    def is_answered(self) -> bool:
-        """Whether a question needs no more asking."""
-        return self.status.lower().startswith(("answered", "checked"))
-
-    @property
-    def replaced_by(self) -> list[str]:
-        """The ids named in a ``superseded by F02, F03 on <date> (why)`` status."""
-        return _ID.findall(re.split(r"\bon\b|\(", self.status)[0]) if self.is_superseded else []
-
-    def evidence(self) -> str:
-        """The row as a finding quotes it."""
-        return f"{self.place + ' ' if self.place else ''}{self.id}: {self.text} ({self.status or 'no status'})"
-
-
-_CELL = re.compile(r"(?<!\\)\|")
-_TEXT_COLUMNS = ("fact", "question", "claim")
-
-
-def _cells(line: str) -> list[str]:
-    line = line.strip()
-    line = line[1:] if line.startswith("|") else line
-    line = line[:-1] if line.endswith("|") and not line.endswith("\\|") else line
-    return [c.strip().replace("\\|", "|") for c in _CELL.split(line)]
-
-
-def parse_register(text: str, *, place: str = "") -> list[Row]:
-    """The rows of every table in ``text`` that has an ``Id``, a ``Status`` and a fact or question column.
-
-    >>> parse_register("| Id | Question | Status |\\n|---|---|---|\\n| **Q1** | Which day? | asked |")[0].text
-    'Which day?'
-    """
-    rows: list[Row] = []
-    header: list[str] = []
-    for line in text.splitlines():
-        if not line.lstrip().startswith("|"):
-            header = []
-            continue
-        cells = _cells(line)
-        if not header:
-            header = [c.lower().split("(")[0].strip() for c in cells]
-            continue
-        named = dict(zip(header, cells, strict=False))
-        column = next((c for c in _TEXT_COLUMNS if c in named), None)
-        rid = named.get("id", "").strip("*`~ ")
-        if column is None or "status" not in header or not rid or set(rid) <= set("-: "):
-            continue
-        rows.append(
-            Row(
-                id=rid,
-                text=named[column].replace("~~", "").strip(),
-                status=named.get("status", "").strip("*` "),
-                source=named.get("source", ""),
-                date=named.get("date", ""),
-                answer=named.get("answer", ""),
-                place=place,
-            )
-        )
-    return rows
-
-
-def parse_question_record(text: str, *, place: str = "") -> Row | None:
-    """A qna record (flat ``key: value`` front matter with a ``question``) as a row, or ``None``.
-
-    >>> parse_question_record("---\\nid: q-1\\nquestion: Which day?\\nstatus: answered\\n---\\n").is_answered
-    True
-    """
-    m = re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", text, re.S)
-    meta = dict(re.findall(r"^([A-Za-z_]\w*):[ \t]*(.*)$", m[1], re.M)) if m else {}
-    if not meta.get("question"):
-        return None
-    return Row(
-        id=meta.get("id", ""),
-        text=meta["question"],
-        status=meta.get("status", "open"),
-        answer=meta.get("working_answer", ""),
-        place=place,
-    )
-
-
-@dataclass(frozen=True)
-class Sentence:
-    """One sentence of a page: where it is, the headings above it, and the ids it cites."""
-
-    text: str
-    line: int
-    headings: tuple[str, ...] = ()
-
-    @cached_property
-    def said(self) -> str:
-        """The text as a claim: citations, struck-out words and link targets removed."""
-        text = _CITATION.sub(" ", _STRUCK.sub(" ", self.text))
-        return " ".join(re.sub(r"!?\[([^\[\]]*)\]\([^)]*\)", r"\1", text).split())
-
-    @cached_property
-    def tokens(self) -> frozenset[str]:
-        """The content words of the claim."""
-        return _tokens(self.said)
-
-    @cached_property
-    def cited(self) -> tuple[str, ...]:
-        """The ids in square brackets, outside struck-out text."""
-        return tuple(i for c in _CITATION.findall(_STRUCK.sub(" ", self.text)) for i in _ID.findall(c))
-
-    @property
-    def is_history(self) -> bool:
-        """Whether it says it is about the past, or sits under a history or log heading."""
-        return bool(_PAST.search(self.said)) or any(_HISTORY.search(h) for h in self.headings)
-
-
-@dataclass(frozen=True)
-class Page:
-    """One derived page: its path as shown, its text, and the kind its place has in the profile."""
-
-    path: str
-    text: str
-    kind: str = "notes"
-    audience: str = "private"
-
-    @cached_property
-    def sentences(self) -> tuple[Sentence, ...]:
-        """Its sentences, code blocks and front matter left out."""
-        return tuple(self._sentences())
-
-    def _sentences(self) -> Iterator[Sentence]:
-        text = re.sub(r"\A---\s*\n.*?\n---\s*(?=\n|\Z)", _blank, self.text, flags=re.S)
-        text = _UNSAID.sub(_blank, re.sub(r"^(```|~~~).*?^\1", _blank, text, flags=re.S | re.M))
-        headings: dict[int, str] = {}
-        for n, line in enumerate(text.splitlines(), 1):
-            if m := re.match(r"(#{1,6})\s+(.*)", line):
-                level = len(m[1])
-                headings = {k: v for k, v in headings.items() if k < level} | {level: m[2]}
-                continue
-            for part in re.split(r"(?<=[.!?])\s+(?=[^\s\[a-z])", line.strip()):
-                if part.strip("|-: "):
-                    yield Sentence(part, n, tuple(headings.values()))
-
-
-def _blank(m: re.Match) -> str:
-    """As many line breaks as the match held, so line numbers stay right."""
-    return "\n" * m[0].count("\n")
-
-
-@dataclass(frozen=True)
 class Finding:
-    """What a check found: its name and the change it proposes."""
+    """What a check found: its name, the change it proposes, and the register rows it rests on."""
 
     check: str
     proposal: Proposal
+    rows: tuple[str, ...] = ()  # the row concerned, then the rows that replace it
 
     def to_dict(self) -> dict[str, Any]:
-        """A proposal as ``findings.json`` holds it, with the check's name added."""
-        return {"check": self.check, **self.proposal.to_dict()}
+        """A proposal as ``findings.json`` holds it, with the check's name and the row ids added."""
+        return {"check": self.check, "rows": list(self.rows), **self.proposal.to_dict()}
 
 
-def _finding(check: str, page: Page, s: Sentence, about: str, **proposal: Any) -> Finding:
-    """A finding on one sentence. Its key names the claim, not its line, so an edit above does not reopen it."""
-    basis = "|".join((check, page.path, about, " ".join(sorted(s.tokens))))
+def _finding(
+    check: str, page: Page, s: Sentence, *, about: str, proposed: str, rows: Iterable[Row] = (), **proposal: Any
+) -> Finding:
+    """A finding on one sentence.
+
+    Its key names the claim and the change proposed: an edit above the line does not reopen a
+    settled ask, and an answer never settles a proposal the owner has not seen.
+    """
+    claim = " ".join(re.findall(r"\w+", s.said.lower()))
+    basis = "|".join((check, page.path, about, proposed, claim, str(s.nth)))
     return Finding(
         check,
         Proposal(
@@ -320,58 +152,82 @@ def _finding(check: str, page: Page, s: Sentence, about: str, **proposal: Any) -
             audience=page.audience,
             place=f"line {s.line}",
             current=s.text,
+            proposed=proposed,
             key=hashlib.sha256(basis.encode("utf-8")).hexdigest()[:16],
             **proposal,
         ),
+        rows=tuple(r.id for r in rows),
     )
 
 
 def _states(s: Sentence, row: Row, *, min_overlap: float) -> float:
     """How sure it is that the sentence states the row: cited, or enough of its words; else 0."""
-    if row.id in s.cited:
-        return _CITED
-    share = _overlap(row.tokens, s.tokens)
+    if row.ref in s.cited:
+        return _EXACT
+    share = _overlap(row.words, s.words)
     return round(share * 0.9, 2) if share >= min_overlap else 0.0
+
+
+def _is_closer_to(others: Iterable[Row], s: Sentence, row: Row, words: frozenset[str]) -> bool:
+    """Whether another row says ``words`` of the sentence too, and at least as much of the rest."""
+    share = _overlap(row.words, s.words)
+    said = words & s.words
+    return any(said <= r.words and _overlap(r.words, s.words) >= share for r in others)
+
+
+def _denies(s: Sentence, words: frozenset[str]) -> bool:
+    """Whether a negation comes shortly before one of ``words`` ("not April", "won't arrive on Monday")."""
+    said = re.findall(r"[\w'’.,:]+", s.said.lower())
+    return any(
+        _NEGATION.fullmatch(word) and not words.isdisjoint(content_words(" ".join(said[n + 1 : n + 1 + _REACH])))
+        for n, word in enumerate(said)
+    )
 
 
 def check_superseded(
     page: Page, *, facts: Sequence[Row], min_overlap: float = DEFAULT_SETTINGS["min_overlap"]
 ) -> list[Finding]:
     """Sentences that cite a superseded row, or still say what its replacement changed."""
-    by_id = {r.id: r for r in facts}
+    by_ref = {r.ref: r for r in facts}
+    holds = [r for r in facts if not r.is_superseded]
     out = []
     for row in (r for r in facts if r.is_superseded):
-        new = [by_id[i] for i in row.replaced_by if i in by_id]
-        new_tokens = frozenset().union(*(r.tokens for r in new))
-        dropped = row.tokens - new_tokens
+        new = current_rows(row, by_ref)
+        # The old wording is stale only in what changed.
+        dropped = row.words.difference(*(r.words for r in new))
+        proposed = "; ".join(f"{r.text} [{r.id}]" for r in new)
         for s in page.sentences:
-            if s.is_history:
-                continue
             sure = _states(s, row, min_overlap=min_overlap)
-            if row.id not in s.cited:
-                # The old wording is stale only in what changed: a sentence with none of that is
-                # true of both rows, and one closer to a new row already states it.
-                if not (dropped & s.tokens) or any(
-                    _overlap(r.tokens, s.tokens) >= _overlap(row.tokens, s.tokens) for r in new
-                ):
+            if not sure or s.is_history:
+                continue
+            cited = row.ref in s.cited
+            if cited:
+                if any(r.ref in s.cited for r in new):  # it tells the change itself
                     continue
-            if sure:
-                proposed = "; ".join(f"{r.text} [{r.id}]" for r in new)
-                out.append(
-                    _finding(
-                        "superseded",
-                        page,
-                        s,
-                        row.id,
-                        verb="supersedes",
-                        summary=f"states {row.id}, which is superseded",
-                        proposed=proposed or f"remove it, or say it is no longer so ({row.status})",
-                        why="the facts register marks it superseded",
-                        evidence=(row.evidence(),),
-                        confidence=sure,
-                        weight="high",
-                    )
+            elif (
+                dropped.isdisjoint(s.words)
+                or _is_closer_to(new, s, row, frozenset())
+                or _is_closer_to(holds, s, row, dropped)
+                or _denies(s, dropped)
+            ):
+                continue
+            out.append(
+                _finding(
+                    "superseded",
+                    page,
+                    s,
+                    about=row.id,
+                    rows=(row, *new),
+                    verb="supersedes",
+                    summary=f"states {row.id}, which is superseded",
+                    proposed=proposed or f"remove it, or say it is no longer so ({row.status})",
+                    why="the facts register marks it superseded",
+                    evidence=(row.evidence(),),
+                    confidence=sure,
+                    candidate=not cited,
+                    weight="high",
                 )
+            )
     return out
 
 
@@ -379,25 +235,32 @@ def check_estimates(
     page: Page, *, facts: Sequence[Row], min_overlap: float = DEFAULT_SETTINGS["min_overlap"]
 ) -> list[Finding]:
     """Sentences that state an estimate as if it were known."""
+    known = [r for r in facts if not r.is_estimate and not r.is_superseded]
     out = []
     for row in (r for r in facts if r.is_estimate):
         for s in page.sentences:
             sure = _states(s, row, min_overlap=min_overlap)
-            if sure and not s.is_history and not _HEDGE.search(s.said + " " + " ".join(_CITATION.findall(s.text))):
-                out.append(
-                    _finding(
-                        "estimate",
-                        page,
-                        s,
-                        row.id,
-                        verb="refines",
-                        summary=f"states {row.id}, an estimate, as a fact",
-                        proposed=f"say it is an estimate, and cite [{row.id}]",
-                        why="a reader cannot tell it from something we were told",
-                        evidence=(row.evidence(),),
-                        confidence=sure,
-                    )
+            if not sure or s.is_history or _HEDGE.search(" ".join((s.said, s.citations, *s.headings))):
+                continue
+            cited = row.ref in s.cited
+            if not cited and _is_closer_to(known, s, row, row.words):
+                continue
+            out.append(
+                _finding(
+                    "estimate",
+                    page,
+                    s,
+                    about=row.id,
+                    rows=(row,),
+                    verb="refines",
+                    summary=f"states {row.id}, an estimate, as a fact",
+                    proposed=f"say it is an estimate, and cite [{row.id}]",
+                    why="a reader cannot tell it from something we were told",
+                    evidence=(row.evidence(),),
+                    confidence=sure,
+                    candidate=not cited,
                 )
+            )
     return out
 
 
@@ -405,134 +268,158 @@ def check_answered(
     page: Page, *, questions: Sequence[Row], min_overlap: float = DEFAULT_SETTINGS["min_overlap"]
 ) -> list[Finding]:
     """Items of a "to ask" or "open questions" list that the question register marks answered."""
-    out = []
-    asked = [
-        s
-        for s in page.sentences
-        if any(_TO_ASK.search(h) for h in s.headings) and not re.search(r"\[x\]", s.text, re.I) and s.tokens
-    ]
-    for s in asked:
-        # The best match only, over every question: an open one worded alike must win over an answered one.
-        def closeness(row: Row, s: Sentence = s) -> float:
-            if row.id and re.search(rf"(?<![\w-]){re.escape(row.id)}(?![\w-])", s.text):
-                return _CITED
-            return round(min(_overlap(row.tokens, s.tokens), _overlap(s.tokens, row.tokens)) * 0.9, 2)
 
-        best = max(questions, key=closeness, default=None)
-        if best is None or not best.is_answered or closeness(best) < min_overlap * 0.9:
+    def leads(row: Row, s: Sentence) -> bool:
+        """Whether the item is headed by the question's id, as in ``Q1: which day?``."""
+        lead = rf"[\W_]*{re.escape(row.id)}(?:[*_`\]]|\s*(?:$|[:.)–—]|-\s))"
+        return bool(row.id) and bool(re.match(lead, s.text, re.I)) and bool(s.words)
+
+    def closeness(row: Row, s: Sentence) -> float:
+        if leads(row, s) or row.ref in s.cited:
+            return _EXACT
+        return round(min(_overlap(row.words, s.words), _overlap(s.words, row.words)) * 0.9, 2)
+
+    out = []
+    for s in page.sentences:
+        listed = any(_TO_ASK.search(h) for h in s.headings) and not any(_SETTLED.search(h) for h in s.headings)
+        if not listed or re.match(r"\W*\[x\]", s.text, re.I):
+            continue
+        # The best match only, over every question: an open one worded alike must win over an answered one.
+        best = max(questions, key=lambda row: closeness(row, s), default=None)
+        if best is None or not best.is_answered or closeness(best, s) < min_overlap * 0.9:
             continue
         out.append(
             _finding(
                 "answered",
                 page,
                 s,
-                best.id,
+                about=best.id,
+                rows=(best,),
                 verb="supersedes",
                 summary=f"lists {best.id} as to ask, but it is answered",
                 proposed=f"drop it from the list: {best.answer or 'see ' + best.id}",
                 why="asking again what someone answered costs their goodwill",
                 evidence=(best.evidence(),),
-                confidence=closeness(best),
+                confidence=closeness(best, s),
+                candidate=not leads(best, s),
                 weight="high",
             )
         )
     return out
+
+
+def _misplaced(page: Page, s: Sentence, what: str, **proposal: Any) -> Finding:
+    return _finding(
+        "specific",
+        page,
+        s,
+        about=what,
+        verb="refines",
+        summary=f"generic research holds {what}",
+        proposed="move it to a page about this project, or word it so that it names nobody",
+        why="this folder may be reused or published",
+        weight="high",
+        **proposal,
+    )
 
 
 def check_specific(
-    page: Page,
-    *,
-    facts: Sequence[Row] = (),
-    private_terms: Iterable[str] = (),
-    min_overlap: float = DEFAULT_SETTINGS["min_overlap"],
+    page: Page, *, facts: Sequence[Row], min_overlap: float = DEFAULT_SETTINGS["min_overlap"]
 ) -> list[Finding]:
-    """Sentences of a generic research page that hold a fact of this project, or one of its names."""
-    terms = [(t, re.compile(rf"(?<!\w){re.escape(t)}(?!\w)", re.I)) for t in private_terms if t.strip()]
-    ours = [r for r in facts if not r.is_general]
+    """Sentences of a generic research page that hold a fact of this project."""
+    by_ref = {r.ref: r for r in facts}
+    ours = [r for r in facts if not any(x.is_general for x in (r, *current_rows(r, by_ref)))]
     out = []
     for s in page.sentences:
-        found = next(((f"the private term {t!r}", t, _CITED) for t, rx in terms if rx.search(s.text)), None)
-        if found is None:
-            sure, row = max(
-                ((_states(s, r, min_overlap=min_overlap), r) for r in ours), key=lambda x: x[0], default=(0, None)
-            )
-            if not sure:
-                continue
-            found = (f"{row.id}, a fact of this project", row.evidence(), sure)
-        what, evidence, sure = found
+        row = max(ours, key=lambda r: _states(s, r, min_overlap=min_overlap), default=None)
+        if row is None or not (sure := _states(s, row, min_overlap=min_overlap)):
+            continue
+        what = f"{row.id}, a fact of this project"
+        cited = row.ref in s.cited
         out.append(
-            _finding(
-                "specific",
-                page,
-                s,
-                what,
-                verb="refines",
-                summary=f"generic research holds {what}",
-                proposed="move it to a page about this project, or word it so that it names nobody",
-                why="this folder may be reused or published",
-                evidence=(evidence,),
-                confidence=sure,
-                weight="high",
-            )
+            _misplaced(page, s, what, rows=(row,), evidence=(row.evidence(),), confidence=sure, candidate=not cited)
         )
     return out
 
 
+def check_private(page: Page, *, private_terms: Iterable[str]) -> list[Finding]:
+    """Every line of a generic research page, or its path, that holds a private term.
+
+    It reads the raw text, headings, comments, code and links included: whatever is in the
+    file is published with it.
+    """
+    text = unicodedata.normalize("NFC", page.text)
+    lines = text.splitlines() or [""]
+    out = []
+    for term in (unicodedata.normalize("NFC", t) for t in private_terms):
+        what = f"the private term {term!r}"
+        at = dict.fromkeys(text.count("\n", 0, start) + 1 for start in find_term(term, text))
+        for nth, n in enumerate(at, 1):
+            s = Sentence(lines[n - 1].strip(), n, nth=nth)
+            out.append(_misplaced(page, s, what, evidence=(term,), confidence=_EXACT))
+        if find_term(term, unicodedata.normalize("NFC", page.path.rsplit("/", 1)[-1])):
+            out.append(_misplaced(page, Sentence(page.path, 0), what, evidence=(term,), confidence=_EXACT))
+    return out
+
+
+def _figures(text: str) -> frozenset[str]:
+    """The figures of a text (money, shares, numbers of two digits or more), without dates, times or references.
+
+    >>> sorted(_figures("On 4 March 2031 at 9:30 we paid €1,200, or 5%, for 3 trays of 24 (see page 118)."))
+    ['1200', '24', '5']
+    """
+    found = _FIGURES.findall(_NOT_FIGURES.sub(" ", text))
+    return frozenset(re.sub(r"[^\d.]", "", f).strip(".") for f in found) - {""}
+
+
 def check_unregistered(page: Page, *, facts: Sequence[Row], questions: Sequence[Row] = ()) -> list[Finding]:
-    """Cited ids no register has, and uncited figures that no fact row holds."""
-    known = {r.id for r in (*facts, *questions)}
-    prefixes = {re.match(r"[A-Z]*", i)[0] for i in known} - {""}
-    held = frozenset().union(*(_tokens(_figures_text(r.text)) for r in facts))
+    """Cited ids no register has, and figures that no row holds."""
+    known = {r.ref for r in (*facts, *questions)}
+    prefixes = {_prefix(ref) for ref in known} - {""}
+    held = frozenset().union(*(_figures(f"{r.text} {r.answer}") for r in (*facts, *questions)))
     out = []
     for s in page.sentences:
-        for i in dict.fromkeys(s.cited):
-            if i not in known and re.match(r"[A-Z]*", i)[0] in prefixes:
-                out.append(
-                    _finding(
-                        "unregistered",
-                        page,
-                        s,
-                        i,
-                        verb="refines",
-                        summary=f"cites {i}, which no register has",
-                        proposed="cite the right row, or add the missing one",
-                        why="a reader cannot check it",
-                        confidence=_CITED,
-                    )
-                )
-        if s.cited or s.is_history:
-            continue
-        missing = sorted(_tokens(_figures_text(s.said)) - held)
-        if missing:
+        unknown = [i for i in s.cited if i not in known and _prefix(i) in prefixes]
+        for i in unknown:
             out.append(
                 _finding(
                     "unregistered",
                     page,
                     s,
-                    "figure",
-                    verb="contradicts",  # with this confidence the gate tells it: nothing is written
-                    summary=f"gives a figure no fact row holds ({', '.join(missing)})",
+                    about=i,
+                    verb="refines",
+                    summary=f"cites {i}, which no register has",
+                    proposed="cite the right row, or add the missing one",
+                    why="a reader cannot check it",
+                    confidence=_EXACT,
+                )
+            )
+        missing = sorted(_figures(s.said) - held)
+        if missing and not unknown and not s.is_history:
+            out.append(
+                _finding(
+                    "unregistered",
+                    page,
+                    s,
+                    about="figure",
+                    verb="refines",
+                    summary=f"gives a figure no register row holds ({', '.join(missing)})",
                     proposed="add the fact to the register with its source, and cite the row",
                     why="a figure in a page alone has no source and is missed when it changes",
                     confidence=_FIGURE,
+                    candidate=True,
                     weight="low",
                 )
             )
     return out
 
 
-def _figures_text(text: str) -> str:
-    """The figures of a text (money, shares, numbers of two digits or more), without dates, times or units.
-
-    >>> _figures_text("On 2031-03-04 at 9:30 we paid €1,200, or 5%, for 3 trays of 24.")
-    '1,200 5 24'
-    """
-    found = _FIGURES.findall(_DATES.sub(" ", text))
-    return " ".join(re.sub(r"[^\d.,]", "", f).strip(".,") for f in found)
+def _prefix(ref: str) -> str:
+    return re.match(r"[A-Z]*", ref)[0]
 
 
 def check_unsourced(facts: Iterable[Row]) -> list[Finding]:
-    """Fact rows with an empty source that nothing marks as our own estimate."""
+    """Fact rows with no source that nothing marks as our own estimate."""
     return [
         Finding(
             "unsourced",
@@ -546,21 +433,13 @@ def check_unsourced(facts: Iterable[Row]) -> list[Finding]:
                 proposed=f"{r.id}: name its source, or mark it an estimate",
                 why="a fact with no source is an estimate",
                 evidence=(r.evidence(),),
-                confidence=_CITED,
+                confidence=_EXACT,
             ),
+            rows=(r.id,),
         )
         for r in facts
-        if not r.source.strip(" -–—?") and not r.is_estimate and not r.is_superseded
+        if not r.is_sourced and not r.is_estimate and not r.is_superseded
     ]
-
-
-def _day(text: str) -> dt.date | None:
-    """The first ISO date (or ``YYYYMMDD``) in a text."""
-    m = re.search(r"(?<!\d)(\d{4})-?(\d{2})-?(\d{2})(?!\d)", text or "")
-    try:
-        return dt.date(*map(int, m.groups())) if m else None
-    except ValueError:
-        return None
 
 
 def check_behind(
@@ -569,27 +448,30 @@ def check_behind(
     pending: Iterable[Mapping[str, Any]],
     stale_days: float = DEFAULT_SETTINGS["stale_days"],
 ) -> list[Finding]:
-    """One finding when unintegrated records are ``stale_days`` newer than the register's newest row.
+    """One finding when unintegrated records came in ``stale_days`` or more after the register's newest row.
 
     ``pending`` is what :func:`ingest.report.pending` returns: the records not yet integrated.
     """
-    changed = max(filter(None, (_day(r.date) for r in facts)), default=None)
+    changed = max(filter(None, (parse_day(r.date) for r in facts)), default=None)
     if changed is None:
         return []
-    late = {r["id"]: d for r in pending if (d := _day(str(r.get("sent") or r.get("captured") or ""))) and d > changed}
+    arrived = {r["id"]: parse_day(str(r.get("captured") or r.get("sent") or "")) for r in pending}
+    late = {rid: day for rid, day in arrived.items() if day and day > changed}
     if not late or (max(late.values()) - changed).days < stale_days:
         return []
+    place = facts[0].place
     return [
         Finding(
             "behind",
             Proposal(
                 verb="extends",
-                target=facts[0].place,
+                target=place,
                 target_kind="facts",
                 summary=f"{len(late)} record(s) arrived since the register last changed ({changed})",
                 proposed="integrate them: " + ", ".join(sorted(late)),
                 why="the register may no longer say what we know",
-                confidence=_CITED,
+                confidence=_EXACT,
+                key=hashlib.sha256(f"behind|{place}|{changed}".encode()).hexdigest()[:16],
             ),
         )
     ]
@@ -602,26 +484,23 @@ def lint_pages(
     questions: Sequence[Row] = (),
     pending: Iterable[Mapping[str, Any]] = (),
     settings: Mapping[str, Any] | None = None,
-    skip: Callable[[Finding], bool] | None = None,
 ) -> list[Finding]:
     """Every check over the registers and pages, in :data:`CHECKS` order, surest first within a check.
 
     A page of kind ``research`` is generic: it is checked for what does not belong there, and
-    not for what a derived page owes the registers. ``skip`` drops a finding (one already settled).
+    not for what a derived page owes the registers. ``settings`` is as :func:`lint_settings` takes.
     """
-    s = {**DEFAULT_SETTINGS, **(settings or {})}
-    share = {"min_overlap": float(s["min_overlap"])}
-    found = check_unsourced(facts) + check_behind(facts, pending=pending, stale_days=float(s["stale_days"]))
+    s = lint_settings(settings)
+    share = {"min_overlap": s["min_overlap"]}
+    found = check_unsourced(facts) + check_behind(facts, pending=pending, stale_days=s["stale_days"])
     for page in pages:
         if page.kind == "research":
-            found += check_specific(page, facts=facts, private_terms=s["private_terms"], **share)
+            found += check_private(page, private_terms=s["private_terms"])
+            found += check_specific(page, facts=facts, **share)
             continue
         found += check_superseded(page, facts=facts, **share)
         found += check_estimates(page, facts=facts, **share)
         found += check_answered(page, questions=questions, **share)
         if facts:
             found += check_unregistered(page, facts=facts, questions=questions)
-    return sorted(
-        (f for f in found if not (skip and skip(f))),
-        key=lambda f: (CHECKS.index(f.check), -f.proposal.confidence),
-    )
+    return sorted(found, key=lambda f: (CHECKS.index(f.check), -f.proposal.confidence))

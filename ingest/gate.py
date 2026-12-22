@@ -96,6 +96,7 @@ class Proposal:
     sends: bool = False
     deletes: bool = False
     money: bool = False
+    candidate: bool = False  # code matched it and nobody has read it yet: told, never applied or asked
     default: str = "leave as a proposal"
     place: str = ""
     may_be_shown_to: str = ""
@@ -156,6 +157,8 @@ def default_rule(p: Proposal, policy: Mapping[str, Any]) -> tuple[str, str]:
         return "ask", "it deletes something"
     if p.money:
         return "ask", "it touches money or a commitment"
+    if p.candidate:
+        return "digest", "a candidate nobody has read yet: told, nothing changed"
     if p.audience in policy["ask_audiences"]:
         # never written without the owner's yes: a confirmation there is told, not recorded in place
         if p.verb in ("noop", "confirms"):
