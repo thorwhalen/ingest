@@ -14,8 +14,9 @@ skill), what it says now, what it should say, why, and the quote it rests on.
   already proposed, a skill proposal, a low-confidence contradiction). Told, not asked.
 - ``ask``: consequential. Contradicts or supersedes something entrenched (a decision, an
   ADR, a standing instruction), changes anything a client, partner or the public reads,
-  sends anything, deletes anything, or touches money or a commitment. Asked once, in one
-  digest, with a recommendation and a default that applies when the ask expires.
+  sends anything, deletes anything, or touches money or a commitment; or would integrate
+  the same bytes a second time. Asked once, in one digest, with a recommendation and a
+  default that applies when the ask expires.
 
 Following the owner's standing rule (reversible and routine writes run without asking;
 gates only on the irreversible, costly, outward-facing or secret-bearing) and Horvitz's
@@ -96,6 +97,7 @@ class Proposal:
     sends: bool = False
     deletes: bool = False
     money: bool = False
+    duplicate: bool = False  # the same bytes came again: integrated a second time only on a yes
     candidate: bool = False  # code matched it and nobody has read it yet: told, never applied or asked
     default: str = "leave as a proposal"
     place: str = ""
@@ -157,6 +159,8 @@ def default_rule(p: Proposal, policy: Mapping[str, Any]) -> tuple[str, str]:
         return "ask", "it deletes something"
     if p.money:
         return "ask", "it touches money or a commitment"
+    if p.duplicate:
+        return "ask", "it is byte-identical to material already received"
     if p.candidate:
         return "digest", "a candidate nobody has read yet: told, nothing changed"
     if p.audience in policy["ask_audiences"]:

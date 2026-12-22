@@ -15,7 +15,9 @@ following the shipped ``ingest`` skill.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
+import re
 import shlex
 from collections import Counter
 from collections.abc import MutableMapping
@@ -26,7 +28,7 @@ from ingest import guard
 from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
-from ingest.gate import Proposal, decide
+from ingest.gate import Decision, Proposal, decide
 from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import pending as _pending
@@ -140,6 +142,72 @@ def _completer(profile: Profile):
     return complete
 
 
+def _again_proposal(record: dict[str, Any], again: dict[str, Any]) -> Proposal:
+    """Whether to integrate, a second time, material that came again. One question per round.
+
+    The key holds how often the record was reopened: a no stands for later copies too, and a
+    yes, once done, does not answer for the next copy.
+    """
+    rounds = sum(str(h.get("event", "")).startswith(_record.REOPENED) for h in record.get("history") or ())
+    first = str(record.get("sent") or record.get("received") or "")[:10]
+    status = (record.get("integration") or {}).get("status", "none")
+    return Proposal(
+        verb="noop",
+        target=record["id"],
+        target_kind="record",
+        summary=(
+            f'{again["source"]["ref"]} is identical to "{record.get("title") or record["id"]}" '
+            f"of {first}: integrate it again?"
+        ),
+        proposed="integrate the same material a second time",
+        why=(
+            f"no: nothing in it is new, and the first copy was superseded by {record['superseded_by']}"
+            if record.get("superseded_by")
+            else f"no: nothing in it is new, and the first copy is {status}"
+        ),
+        default="do not integrate it again",
+        duplicate=True,
+        key=hashlib.sha256(f"duplicate|{record['id']}|{rounds}".encode()).hexdigest()[:16],
+    )
+
+
+def _ask_of_duplicates(filed: list[_record.Filed], profile: Profile) -> list[Decision]:
+    """Gate the copies received again, except those whose record is still to be integrated anyway."""
+    proposals = {}
+    for f in filed:
+        if f.again and not _pending([f.record]):
+            p = _again_proposal(f.record, f.again)
+            proposals.setdefault(p.key, p)
+    if not proposals:
+        return []
+    ledger = _asks(profile)
+    decisions = decide(proposals.values(), overrides=profile.gate, asked=dict(ledger))
+    _open_asks(decisions, ledger, profile)
+    return decisions
+
+
+def _open_asks(
+    decisions: list[Decision], ledger: MutableMapping[str, Any], profile: Profile, *, record: str = ""
+) -> None:
+    for d in decisions:
+        if d.mode == "ask" and d.proposal.key not in ledger:
+            open_ask(
+                d.proposal,
+                record_id=record or d.proposal.target,
+                asks=ledger,
+                expiry_days=float(profile.gate.get("ask_expiry_days", 7)),
+            )
+
+
+def _save_digest(digest: str, profile: Profile, *, when: str, record: str = "") -> Path:
+    name = f"{when.replace(':', '')}{'-' + slugify(record) if record else ''}.md"
+    path = _state_dir(profile) / "digests" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch(mode=0o600)
+    path.write_text(digest, encoding="utf-8")
+    return path
+
+
 def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[str, Any]:
     try:
         _guard_place(profile)
@@ -147,7 +215,7 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[s
         return _fail("unsafe_place", str(e))
     store = _store(profile)
     existing = list(_records(profile, store))  # read once per batch
-    results, kept_out = [], {}
+    results, kept_out, all_filed = [], {}, []
     for item in items:
         names = _excluded(item, profile)
         filed = _record.file_item(
@@ -160,25 +228,47 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[s
             also_read=profile.raw.also_read_schemas,
             existing=existing,
         )
-        _guard_record(filed.id, names, store)
-        if names:
-            kept_out[filed.id] = names
-        results.append({**filed.record, "_created": filed.created, "_superseded": filed.superseded})
+        all_filed.append(filed)
+        if not filed.again:  # a copy received again adds no file: the record's own guard stands
+            _guard_record(filed.id, names, store)
+            if names:
+                kept_out[filed.id] = names
+        results.append(
+            {
+                **filed.record,
+                "_created": filed.created,
+                "_superseded": filed.superseded,
+                "_again": filed.again,
+            }
+        )
+    decisions = _ask_of_duplicates(all_filed, profile)
     index_path = _write_index(profile, store)
     new = sum(r["_created"] for r in results)
     lines = [
-        f"{'new' if r['_created'] else 'already filed'}: {profile.raw_path / r['id']}"
+        f"{'new' if r['_created'] else 'received again' if r['_again'] else 'already filed'}: "
+        f"{profile.raw_path / r['id']}"
         + (f" (supersedes {r['_superseded']})" if r["_superseded"] else "")
+        + (f" (identical, from {r['_again']['source']['ref']})" if r["_again"] else "")
         for r in results
     ]
     lines += [f"kept out of git in {rid}: {', '.join(n)} (and the title)" for rid, n in kept_out.items()]
-    return {
+    out = {
         "ok": True,
         "summary": f"{profile.name}: {new} new record(s), {len(results) - new} already filed; index {index_path}",
-        "text": "\n".join(lines),
         "records": results,
         "index": str(index_path),
     }
+    if decisions:
+        lines += [
+            f"{d.mode}: {d.proposal.summary} (ask {d.proposal.key}; {'; '.join(d.notes) or 'default: ' + d.proposal.default})"
+            for d in decisions
+        ]
+        out["decisions"] = [d.to_dict() for d in decisions]
+    if any(d.mode == "ask" for d in decisions):
+        when = now_iso()
+        digest = render_digest(profile=profile.name, filed=results, decisions=decisions, when=when)
+        out["digest"] = str(_save_digest(digest, profile, when=when, record="received-again"))
+    return {**out, "text": "\n".join(lines)}
 
 
 def file(
@@ -194,6 +284,9 @@ def file(
     absorbed_by: str = "",
 ) -> dict[str, Any]:
     """File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
+
+    Files that one record already holds are not filed again: the record notes that they came
+    again, and an ask says so (integrate them a second time? by default, no).
 
     ``source`` is where it came from (a correspond reference, a URL, a Drive id); ``sent``
     when it was sent or held (ISO 8601); ``authors`` comma-separated handles.
@@ -359,11 +452,8 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
         decisions = decide(proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p))
     except (TypeError, ValueError) as e:
         return _fail("invalid", f"a proposal is malformed: {e}")
-    for d in decisions:
-        if d.mode == "ask" and write and d.proposal.key not in ledger:
-            open_ask(
-                d.proposal, record_id=record, asks=ledger, expiry_days=float(p.gate.get("ask_expiry_days", 7))
-            )
+    if write:
+        _open_asks(decisions, ledger, p, record=record)
     filed = []
     if record:
         try:
@@ -382,13 +472,7 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
         "decisions": [d.to_dict() for d in decisions],
     }
     if write:
-        path = (
-            _state_dir(p) / "digests" / f"{when.replace(':', '')}{'-' + slugify(record) if record else ''}.md"
-        )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch(mode=0o600)
-        path.write_text(digest, encoding="utf-8")
-        out["digest"] = str(path)
+        out["digest"] = str(_save_digest(digest, p, when=when, record=record))
     return out
 
 
@@ -557,15 +641,34 @@ def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
 
 
 def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
-    """Close an ask with the owner's answer (the agent then acts on it)."""
+    """Close an ask with the owner's answer (the agent then acts on it).
+
+    Whether to integrate a copy again is acted on here: a reply that starts with "yes" puts
+    the record back among those to integrate, and any other leaves it as it is.
+    """
     try:
         p = load_profile(profile)
-        entry = _answer_ask(key, reply, asks=_asks(p))
+        ledger = _asks(p)
+        asked = ledger[key]
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     except KeyError:
         return _fail("not_found", f"no ask {key!r}")
-    return {"ok": True, "summary": f"ask {key} answered", "ask": dict(entry)}
+    done = ""
+    if asked["proposal"].get("duplicate"):
+        record, done = asked["proposal"]["target"], ": not integrated again"
+        if re.match(r"\s*yes\b", reply, re.I):
+            if asked["state"] == "answered":
+                return _fail("invalid", f"ask {key} was answered already: {asked.get('answer')!r}")
+            store = _store(p)
+            try:
+                _record.reopen(record, "integrate again: the same material came again", store=store)
+            except KeyError:
+                return _fail("not_found", f"no record {record!r}")
+            _write_index(p, store)
+            done = f": {record} is to integrate again"
+    entry = _answer_ask(key, reply, asks=ledger)
+    return {"ok": True, "summary": f"ask {key} answered{done}", "ask": dict(entry)}
 
 
 def watch_plan(profile: str) -> dict[str, Any]:

@@ -18,7 +18,7 @@ python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-
 |---|---|
 | `items.py` | `Item` (one incoming object, parts verbatim); from a correspond work item, a message, a path; `one_item` for a thread |
 | `profile.py` | `Profile` from TOML: raw place, knowledge targets with audience and entrenchment, gate overrides, watch refs |
-| `record.py` | `file_item` (idempotent accession, `record.yaml`, sha256, supersession), `set_status`, `add_edit`, `verify`, `iter_records` (plus the profile's `also_read_schemas`) |
+| `record.py` | `file_item` (idempotent accession, `record.yaml`, sha256, supersession, one copy of the same bytes per place), `set_status`, `reopen`, `add_edit`, `verify`, `iter_records` (plus the profile's `also_read_schemas`) |
 | `guard.py` | the private-place check (fails closed) and `.gitignore` lines |
 | `gate.py` | `Proposal` (closed verbs), `decide` (modes, cap, dedupe, priority), `DEFAULT_POLICY` |
 | `kb.py` | reads a knowledge base (pure): register tables and qna records to `Row`s, pages to `Sentence`s with their line, headings and cited ids |
@@ -32,7 +32,7 @@ python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-
 - **Public repository: mechanism only.** No project, client, person or private path in code, tests, docs, issues or commits. Examples are invented and unrelated to any real material (a bakery, `example/demo`, `ada`).
 - Profiles name private places: they live in `~/.config/ingest/profiles/` or a project's private hub, never here.
 - People are acquaint's; channels are correspond's; schedules are whenthen's. Add none of those here.
-- Records are never rewritten after filing except their integration status, edits list, history and `superseded_by`.
+- Records are never rewritten after filing except their integration status, edits list, history, `received_again` and `superseded_by`.
 - Known limits (issues to file when they bite): no lock around concurrent runs; listing records walks the whole raw tree; attachments are filed as correspond's references, not bytes.
 
 ## Where it came from
