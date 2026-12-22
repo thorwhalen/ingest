@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=bbaf98b3"></script>
+    <script src="../../_static/documentation_options.js?v=53b53b71"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.7" />
+  <meta name="docsearch:version" content="0.0.8" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -737,7 +737,19 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"pending"</span><span class="p">,</span> <span class="s2">"render_digest"</span><span class="p">,</span> <span class="s2">"render_index"</span><span class="p">]</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"filing_state"</span><span class="p">,</span> <span class="s2">"pending"</span><span class="p">,</span> <span class="s2">"render_digest"</span><span class="p">,</span> <span class="s2">"render_index"</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="filing_state">
+<a class="viewcode-back" href="../../_autosummary/ingest.report.html#ingest.filing_state">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">filing_state</span><span class="p">(</span><span class="n">filed</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What filing one item did, in the words of the digest and of the command's output."""</span>
+    <span class="k">if</span> <span class="n">filed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_created"</span><span class="p">,</span> <span class="kc">True</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"new"</span>
+    <span class="k">if</span> <span class="n">filed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_again"</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"received again"</span>
+    <span class="k">return</span> <span class="s2">"back to integrate"</span> <span class="k">if</span> <span class="n">filed</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_superseded"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"already filed"</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_cell</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -827,10 +839,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">filed</span><span class="p">:</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"## Filed"</span><span class="p">,</span> <span class="s2">""</span><span class="p">]</span>
         <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">filed</span><span class="p">:</span>
-            <span class="n">state</span> <span class="o">=</span> <span class="p">(</span>
-                <span class="s2">"new"</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_created"</span><span class="p">,</span> <span class="kc">True</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"received again"</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"_again"</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"already filed"</span>
-            <span class="p">)</span>
-            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"- `</span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'id'</span><span class="p">]</span><span class="si">}</span><span class="s2">`: </span><span class="si">{</span><span class="n">_cell</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">))</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'kind'</span><span class="p">)</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">state</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"- `</span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'id'</span><span class="p">]</span><span class="si">}</span><span class="s2">`: </span><span class="si">{</span><span class="n">_cell</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'title'</span><span class="p">))</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'kind'</span><span class="p">)</span><span class="si">}</span><span class="s2">, </span><span class="si">{</span><span class="n">filing_state</span><span class="p">(</span><span class="n">r</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">by_mode</span><span class="p">[</span><span class="s2">"act"</span><span class="p">]:</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"## Done"</span><span class="p">,</span> <span class="s2">""</span><span class="p">]</span>
         <span class="n">lines</span> <span class="o">+=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"- </span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">proposal</span><span class="o">.</span><span class="n">summary</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">proposal</span><span class="o">.</span><span class="n">verb</span><span class="si">}</span><span class="s2"> `</span><span class="si">{</span><span class="n">d</span><span class="o">.</span><span class="n">proposal</span><span class="o">.</span><span class="n">target</span><span class="si">}</span><span class="s2">`)"</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">by_mode</span><span class="p">[</span><span class="s2">"act"</span><span class="p">]]</span>

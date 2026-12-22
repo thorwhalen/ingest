@@ -43,9 +43,9 @@ Every operation, in the order the CLI lists them.
 
 Close an ask with the owner’s answer (the agent then acts on it).
 
-Whether to integrate a copy again is acted on here, so the reply is “yes” (the record goes
-back among those to integrate) or “no”, alone or before a comma, a stop or a dash; any
-other leaves the ask open. A yes may correct an earlier no.
+Whether to integrate a copy again, or whether a source changed back, is acted on here, so
+the reply is “yes” (the record goes back among those to integrate) or “no”, alone or before
+a comma, a stop or a dash; any other leaves the ask open. A yes may correct an earlier no.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

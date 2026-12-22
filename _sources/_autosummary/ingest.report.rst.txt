@@ -8,6 +8,7 @@ ingest.report
 
    .. autosummary::
    
+      filing_state
       pending
       render_digest
       render_index

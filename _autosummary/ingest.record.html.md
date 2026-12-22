@@ -19,9 +19,19 @@ fuller transcript) becomes a new record that `supersedes` the old one. The recor
 never edited after the fact except through [`set_status()`](#ingest.record.set_status), [`add_edit()`](#ingest.record.add_edit),
 [`reopen()`](#ingest.record.reopen) and a second arrival, which keep a dated trail.
 
+A source may also **go back** to what it said before. The record of that content is then
+put back among those to integrate, with a line in its `returned` (when, and `over`
+which record), and the other one is superseded. An old payload sent again looks the same,
+so only a date later than what the source said last decides it; when the dates cannot
+tell, `Filed.in_doubt` is set and nothing changes ([`go_back()`](#ingest.record.go_back) acts on a yes).
+`last_said` keeps the dates of the last time the source said what a record holds, when
+that was not the first time.
+
 The same bytes are filed once per place. An item from another source whose every file is
 already held by one record adds a line to that record’s `received_again` and creates
-nothing: whether to integrate it a second time is a question for the gate. Records of another schema are read too when the profile lists it
+nothing: whether to integrate it a second time is a question for the gate.
+
+Records of another schema are read too when the profile lists it
 (`[raw] also_read_schemas`), so a project’s older records share the index.
 
 The store is a `MutableMapping` of `"<record id>/<file name>"` to bytes (seam
@@ -52,18 +62,20 @@ False
 |--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
 | [`file_item`](#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.       |
 | [`folder_store`](#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
+| [`go_back`](#ingest.record.go_back)(record_id, \*, store)                   | Take it that the source of a record says again what that record holds, whatever it said last.      |
 | [`iter_records`](#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`. |
 | [`read_record`](#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                            |
 | [`reopen`](#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                 |
+| [`said_last`](#ingest.record.said_last)(ref, records)                         | Which of `records` holds what the source `ref` said last (`None` for an unknown source).           |
 | [`set_status`](#ingest.record.set_status)(record_id, status, \*, store[, ...]) | Move a record's integration status, adding where it went and what is still outstanding.            |
 | [`verify`](#ingest.record.verify)(record_id, \*, store)                    | Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).     |
 
 ### Classes
 
-| [`Filed`](#ingest.record.Filed)(record, created[, superseded, again])   | The result of filing one item: the record, and whether this call created it.   |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| [`Filed`](#ingest.record.Filed)(record, created[, superseded, again, ...])   | The result of filing one item: the record, and whether this call created it.   |
+|-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
-### *class* ingest.record.Filed(record, created, superseded=None, again=None)
+### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -71,6 +83,10 @@ The result of filing one item: the record, and whether this call created it.
 
 `again` is set when the item is a second copy of what `record` already holds: the
 line of the record’s `received_again` that says where and when it came.
+
+`superseded` is the record this one took the place of: with `created`, a change; without,
+the source went back to what `record` holds. `in_doubt` is the record the source said
+last, when the dates cannot tell going back from an old payload sent again.
 
 #### *property* id *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
@@ -109,6 +125,10 @@ An item from another source whose files one record already holds is not filed ag
 record is returned, with `Filed.again` set. (A known source that now holds what
 another one does is a change to that source, so it is filed.)
 
+An item that holds what its source said before, and not what it said last, is the source
+going back when it is dated later, an old payload when it is dated earlier, and in doubt
+otherwise (see [`Filed`](#ingest.record.Filed)).
+
 * **Return type:**
   [`Filed`](#ingest.record.Filed)
 
@@ -118,6 +138,15 @@ The default store: files under `path`, keys `"<record id>/<file>"`, folders made
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+### ingest.record.go_back(record_id, `*`, store)
+
+Take it that the source of a record says again what that record holds, whatever it said last.
+
+When it did is not known, only that it was after what it said before: that date is kept.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
 ### ingest.record.iter_records(`*`, store, also_read=())
 
@@ -141,6 +170,13 @@ Where it went and what was outstanding are kept; `why` goes in its history.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.record.said_last(ref, records)
+
+Which of `records` holds what the source `ref` said last (`None` for an unknown source).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### ingest.record.set_status(record_id, status, `*`, store, into=(), outstanding=None)
 

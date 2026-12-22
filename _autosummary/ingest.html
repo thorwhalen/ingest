@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=bbaf98b3"></script>
+    <script src="../_static/documentation_options.js?v=53b53b71"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.7" />
+  <meta name="docsearch:version" content="0.0.8" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -657,6 +657,9 @@ only a file name (<code class="docutils literal notranslate"><span class="pre">f
 <p>An item from another source whose files one record already holds is not filed again: that
 record is returned, with <code class="xref py py-attr docutils literal notranslate"><span class="pre">Filed.again</span></code> set. (A known source that now holds what
 another one does is a change to that source, so it is filed.)</p>
+<p>An item that holds what its source said before, and not what it said last, is the source
+going back when it is dated later, an old payload when it is dated earlier, and in doubt
+otherwise (see <code class="xref py py-class docutils literal notranslate"><span class="pre">Filed</span></code>).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="ingest.record.html#ingest.record.Filed" title="ingest.record.Filed"><code class="xref py py-class docutils literal notranslate"><span class="pre">Filed</span></code></a></span></p>

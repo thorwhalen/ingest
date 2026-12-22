@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=bbaf98b3"></script>
+    <script src="../_static/documentation_options.js?v=53b53b71"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.7" />
+  <meta name="docsearch:version" content="0.0.8" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -416,18 +416,32 @@ done, what was told, and the asks that expired into their defaults.</p></li>
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.report.pending" title="ingest.report.pending"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pending</span></code></a>(records, *[, schema])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.report.filing_state" title="ingest.report.filing_state"><code class="xref py py-obj docutils literal notranslate"><span class="pre">filing_state</span></code></a>(filed)</p></td>
+<td><p>What filing one item did, in the words of the digest and of the command's output.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.report.pending" title="ingest.report.pending"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pending</span></code></a>(records, *[, schema])</p></td>
 <td><p>Records of this schema not yet integrated and not superseded, oldest first.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.report.render_digest" title="ingest.report.render_digest"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_digest</span></code></a>(*, profile[, filed, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.report.render_digest" title="ingest.report.render_digest"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_digest</span></code></a>(*, profile[, filed, ...])</p></td>
 <td><p>The owner's digest of one run, as markdown: asks first, then what was done and told.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.report.render_index" title="ingest.report.render_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_index</span></code></a>(records, *, profile)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.report.render_index" title="ingest.report.render_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">render_index</span></code></a>(records, *, profile)</p></td>
 <td><p>The guide to the raw material of one profile, as markdown.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.report.filing_state">
+<span class="sig-prename descclassname"><span class="pre">ingest.report.</span></span><span class="sig-name descname"><span class="pre">filing_state</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filed</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/report.html#filing_state"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.report.filing_state" title="Link to this definition">#</a></dt>
+<dd><p>What filing one item did, in the words of the digest and of the command’s output.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="ingest.report.pending">
 <span class="sig-prename descclassname"><span class="pre">ingest.report.</span></span><span class="sig-name descname"><span class="pre">pending</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">records</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">schema</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'ingest.record/1'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/report.html#pending"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.report.pending" title="Link to this definition">#</a></dt>
@@ -510,6 +524,7 @@ done, what was told, and the asks that expired into their defaults.</p></li>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.report.filing_state"><code class="docutils literal notranslate"><span class="pre">filing_state()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.report.pending"><code class="docutils literal notranslate"><span class="pre">pending()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.report.render_digest"><code class="docutils literal notranslate"><span class="pre">render_digest()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.report.render_index"><code class="docutils literal notranslate"><span class="pre">render_index()</span></code></a></li>

@@ -178,6 +178,10 @@ An item from another source whose files one record already holds is not filed ag
 record is returned, with `Filed.again` set. (A known source that now holds what
 another one does is a change to that source, so it is filed.)
 
+An item that holds what its source said before, and not what it said last, is the source
+going back when it is dated later, an old payload when it is dated earlier, and in doubt
+otherwise (see `Filed`).
+
 * **Return type:**
   [`Filed`](ingest.record.html.md#ingest.record.Filed)
 
