@@ -186,6 +186,9 @@ def test_a_log_that_cannot_be_written_costs_nothing(hub):
     (hub / "state" / "demo" / "events.jsonl").mkdir(parents=True)  # a folder where the log goes
     done = tools.file(_document(hub, 5), "demo")
     assert done["ok"] and "not noted in the event log" in done["text"] and len(_filed(hub)) == 1
+    marked = tools.status(done["records"][0]["id"], "integrated", "demo")
+    assert marked["ok"] and "not noted in the event log" in marked["text"]
+    assert tools.usage("demo")["error_kind"] == "unreadable"
 
 
 def test_a_line_cut_short_costs_only_itself(tmp_path):

@@ -89,6 +89,15 @@ def _sender(item: Item, who: str) -> str:
     return who or ", ".join(item.authors)
 
 
+def _sender_of(record: dict[str, Any], profile: Profile) -> str:
+    """Who sent a record in, as the log has it, else its authors."""
+    try:
+        came = [e for e in _events(profile) if e.get("record") == record["id"] and e["event"] == "received"]
+    except OSError:
+        came = []
+    return came[-1].get("who", "") if came else ", ".join(record.get("authors") or ())
+
+
 def _fail(kind: str, message: str) -> dict[str, Any]:
     return {"ok": False, "error_kind": kind, "summary": message}
 
@@ -519,11 +528,7 @@ def status(
     _write_index(p, store)
     unlogged = ""
     if state == "integrated" != before:
-        senders = [
-            e.get("who", "") for e in _events(p) if e.get("record") == record and e["event"] == "received"
-        ]
-        who = senders[-1] if senders else ", ".join(updated.get("authors") or ())
-        unlogged = _log(p, "integrated", who=who, record=record)
+        unlogged = _log(p, "integrated", who=_sender_of(updated, p), record=record)
     return {
         "ok": True,
         "summary": f"{record}: {state}",
@@ -542,7 +547,10 @@ def usage(profile: str, *, since: str = "") -> dict[str, Any]:
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     log = _events(p)
-    counts = _usage(log, since=since)
+    try:
+        counts = _usage(log, since=since)
+    except OSError as e:
+        return _fail("unreadable", f"the event log cannot be read: {e}")
 
     def said(row: dict[str, int]) -> str:
         return ", ".join(f"{n:,} {'bytes' if what == 'bytes' else what}" for what, n in row.items())

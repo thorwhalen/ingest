@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -104,6 +105,9 @@ def event(
     return {"at": now or now_iso(), "event": what, **{k: v for k, v in said.items() if v not in ("", None)}}
 
 
+_APPENDING = threading.Lock()  # threads; two processes are kept apart by the append mode
+
+
 class JsonLines:
     """An append-only log in one file, a JSON object a line, readable by its owner only.
 
@@ -118,7 +122,10 @@ class JsonLines:
         """Add one event."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         line = json.dumps(entry).encode("ascii") + b"\n"
-        with open(self.path, "a+b", buffering=0, opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+        with (
+            _APPENDING,
+            open(self.path, "a+b", buffering=0, opener=lambda p, flags: os.open(p, flags, 0o600)) as f,
+        ):
             if f.seek(0, os.SEEK_END):
                 f.seek(-1, os.SEEK_END)
                 line = line if f.read(1) == b"\n" else b"\n" + line
