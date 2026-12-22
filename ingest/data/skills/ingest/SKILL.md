@@ -26,6 +26,7 @@ Two stages: **accession** (the `ingest` CLI files the item verbatim; automatic, 
 - Messages: `correspond read <ref> --since 7d --json | ingest take <profile>` (one record per message), or `... | ingest take <profile> --one --title "..."` for one thread or a multi-part message as one record. A correspond rule runs `ingest take <profile>` itself, payload on stdin.
 - The original reached you only through a copy (a session's capture, a pasted text, a reformatted file): file the copy, and say what it is with `ingest edit`, so nobody takes it for the original.
 - If you clean anything in the copy (a display name, a redaction), file the cleaned version as its own part and run `ingest edit <record> "<what and why>" <profile>`. Never edit a filed file in place: `ingest verify` would flag it.
+- `error_kind: refused_unlogged` means an item was refused and the event log could not be written, so `ingest pending` will not count it: make the state folder writable and file the items again.
 - `refused:` in the result, or a number of refused items in `ingest pending` (`ingest usage <profile>` names them), means an item is over the profile's cap (`[limits] item_bytes`) and was not filed this time. Tell the owner: raise the cap and file it again, or file a smaller part and then `ingest usage <profile> --dismiss <its source>`; never drop it silently.
 - Parts the profile marks `never_commit` (transcripts, for example) are kept out of git by a `.gitignore` that ingest writes. Check `git status` before committing.
 

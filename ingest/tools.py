@@ -35,7 +35,7 @@ from ingest.items import Item, TooLarge, items_from_payload, now_iso, one_item, 
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import filing_state, render_digest, render_index
 from ingest.report import pending as _pending
-from ingest.state import JsonFile, data_root, expire_asks, open_ask, open_keys
+from ingest.state import JsonFile, data_root, expire_asks, one_at_a_time, open_ask, open_keys
 from ingest.state import answer_ask as _answer_ask
 
 __all__ = [
@@ -292,14 +292,20 @@ def _save_digest(digest: str, profile: Profile, *, when: str, record: str = "") 
 
 
 def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str = "") -> dict[str, Any]:
+    with one_at_a_time(profile.raw_path):
+        return _file_items_alone(items, profile, absorbed_by, who)
+
+
+def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who: str) -> dict[str, Any]:
     unlogged, refused = [], []
 
-    def note(what: str, item: Item, **said: Any) -> None:
+    def note(what: str, item: Item, **said: Any) -> str:
         sizes = (
             len(p) if isinstance(p, bytes) else len(p.encode("utf-8", "replace")) for p in item.parts.values()
         )
         said = {"author": _names(item.authors), "source": item.source, "bytes": sum(sizes), **said}
         unlogged.append(_log(profile, what, who=who, **said))
+        return unlogged[-1]
 
     try:
         _guard_place(profile)
@@ -330,8 +336,8 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str 
             if not filed.again:  # a copy received again adds no file: the record's own guard stands
                 _guard_record(filed.id, names, store)
         except TooLarge as e:
-            note("refused", item, why=str(e))
-            refused.append({"source": item.source, "bytes": e.size, "why": str(e)})
+            is_unknown = bool(note("refused", item, why=str(e)))
+            refused.append({"source": item.source, "bytes": e.size, "why": str(e), "logged": not is_unknown})
             continue
         except Exception as e:
             note("failed", item, why=type(e).__name__)
@@ -372,6 +378,9 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str 
     }
     if refused:
         out["refused"] = refused
+    if not all(r["logged"] for r in refused):
+        # settled now, nobody would ever hear of it: the items are to be sent again
+        out.update(ok=False, error_kind="refused_unlogged")
     if decisions:
         lines += [
             f"{d.mode}: {d.proposal.summary} (ask {d.proposal.key}; {'; '.join(d.notes) or 'default: ' + d.proposal.default})"
@@ -466,7 +475,8 @@ def take(
     <name> ... --command "ingest take <profile>"``. Exit status 0 settles the items. One over
     the profile's ``[limits] item_bytes`` is refused, and settled too: it would be refused each
     time. A rule's runner shows nothing of a run that ends well, so ``pending`` counts what was
-    refused and ``usage`` names it. ``who`` sent them in, for the event log.
+    refused and ``usage`` names it; when that log cannot be written the run fails instead.
+    ``who`` sent them in, for the event log.
     """
     try:
         p = load_profile(profile)
@@ -490,9 +500,10 @@ def index(profile: str) -> dict[str, Any]:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
-    store = _store(p)
-    path = _write_index(p, store)
-    n = sum(1 for _ in _records(p, store))
+    with one_at_a_time(p.raw_path):
+        store = _store(p)
+        path = _write_index(p, store)
+        n = sum(1 for _ in _records(p, store))
     return {"ok": True, "summary": f"{p.name}: {n} record(s) indexed in {path}", "index": str(path)}
 
 
@@ -537,20 +548,21 @@ def status(
     """
     try:
         p = load_profile(profile)
-        store = _store(p)
-        before = (_record.read_record(record, store=store).get("integration") or {}).get("status")
-        updated = _record.set_status(
-            record,
-            state,
-            store=store,
-            into=[i.strip() for i in into.split(",") if i.strip()],
-            outstanding=outstanding,
-        )
+        with one_at_a_time(p.raw_path):
+            store = _store(p)
+            before = (_record.read_record(record, store=store).get("integration") or {}).get("status")
+            updated = _record.set_status(
+                record,
+                state,
+                store=store,
+                into=[i.strip() for i in into.split(",") if i.strip()],
+                outstanding=outstanding,
+            )
+            _write_index(p, store)
     except (FileNotFoundError, KeyError) as e:
         return _fail("not_found", f"no record {record!r}: {e}")
     except ValueError as e:
         return _fail("invalid", str(e))
-    _write_index(p, store)
     unlogged = ""
     if state == "integrated" != before:
         unlogged = _log(p, "integrated", **_sender_of(updated, p), record=record)
@@ -607,7 +619,8 @@ def edit(record: str, what: str, profile: str) -> dict[str, Any]:
     """Record a deviation of the filed copy from what was captured (a redaction, a display-name fix), with its reason."""
     try:
         p = load_profile(profile)
-        updated = _record.add_edit(record, what, store=_store(p))
+        with one_at_a_time(p.raw_path):
+            updated = _record.add_edit(record, what, store=_store(p))
     except (FileNotFoundError, KeyError) as e:
         return _fail("not_found", f"no record {record!r}: {e}")
     except ValueError as e:
@@ -659,14 +672,15 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
         return _fail("invalid", str(e))
     proposals = data.get("proposals", []) if isinstance(data, dict) else data
     record = record or (data.get("record", "") if isinstance(data, dict) else "")
-    ledger = _asks(p)
-    expired = expire_asks(asks=ledger)
-    try:
-        decisions = decide(proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p))
-    except (TypeError, ValueError) as e:
-        return _fail("invalid", f"a proposal is malformed: {e}")
-    if write:
-        _open_asks(decisions, ledger, p, record=record)
+    with one_at_a_time(p.raw_path):
+        ledger = _asks(p)
+        expired = expire_asks(asks=ledger)
+        try:
+            decisions = decide(proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p))
+        except (TypeError, ValueError) as e:
+            return _fail("invalid", f"a proposal is malformed: {e}")
+        if write:
+            _open_asks(decisions, ledger, p, record=record)
     filed = []
     if record:
         try:
@@ -838,8 +852,9 @@ def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
-    ledger = _asks(p)
-    expire_asks(asks=ledger)
+    with one_at_a_time(p.raw_path):
+        ledger = _asks(p)
+        expire_asks(asks=ledger)
     rows = {k: v for k, v in ledger.items() if all or v.get("state") == "open"}
     text = "\n".join(
         f"{k}  {v['state']:<8} until {v['expires'][:10]}  {v['proposal']['summary']}  (default: {v.get('default')})"
@@ -875,9 +890,17 @@ def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
     """
     try:
         p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    with one_at_a_time(p.raw_path):
+        return _answer(key, reply, p)
+
+
+def _answer(key: str, reply: str, p: Profile) -> dict[str, Any]:
+    try:
         ledger = _asks(p)
         asked = ledger[key]
-    except (FileNotFoundError, ValueError) as e:
+    except ValueError as e:
         return _fail("invalid", str(e))
     except KeyError:
         return _fail("not_found", f"no ask {key!r}")
