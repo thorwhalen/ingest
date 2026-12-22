@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -93,7 +94,7 @@ class _Killed(BaseException):
 
 
 def _every_way_to_stop(tmp_path, monkeypatch, steps):
-    """Run ``steps(profile)`` once for each write in it, dying just before or in the middle of that write."""
+    """Run ``steps(profile)`` once for each write in it, dying in the middle of that write."""
     from dol import atomic
 
     n_writes = [0]
@@ -106,7 +107,17 @@ def _every_way_to_stop(tmp_path, monkeypatch, steps):
             raise _Killed  # the new bytes are in a temporary file, the old ones in place
         return real(*args, **kwargs)
 
+    real_part = record._write_part
+
+    def write_part(record_id, name, data, *, store):
+        n_writes[0] += 1
+        if n_writes[0] == deadline[0]:
+            real_part(record_id, name, data[: len(data) // 2], store=store)
+            raise _Killed
+        real_part(record_id, name, data, store=store)
+
     monkeypatch.setattr(atomic.os, "replace", replace)
+    monkeypatch.setattr(record, "_write_part", write_part)
     for at in range(1, 200):
         folder = tmp_path / f"stop{at}"
         folder.mkdir()
@@ -217,8 +228,9 @@ def test_verify_names_a_record_that_cannot_be_read(profile, text):
     filed = _take(profile, _message("m1", "short"))["records"][0]["id"]
     path = profile.parent / "raw" / filed / "record.yaml"
     path.write_bytes(text if isinstance(text, bytes) else text.encode())
-    (profile.parent / "raw" / "my notes").mkdir()
-    (profile.parent / "raw" / "my notes" / "a.md").write_text("not a record")
+    for theirs in ("my notes", "my__notes", "__pycache__", "__MACOSX"):
+        (profile.parent / "raw" / theirs).mkdir()
+        (profile.parent / "raw" / theirs / "a.md").write_text("not a record")
     checked = tools.verify(str(profile))
     assert not checked["ok"] and checked["error_kind"] == "damaged"
     assert list(checked["damaged"]) == [filed]
@@ -272,6 +284,7 @@ VERBS = {
     "file": lambda p, rid, key: tools.file(str(p), str(p)),
     "index": lambda p, rid, key: tools.index(str(p)),
     "status": lambda p, rid, key: tools.status(rid, "partial", str(p)),
+    "verify": lambda p, rid, key: tools.verify(str(p)),
     "edit": lambda p, rid, key: tools.edit(rid, "a name taken out", str(p)),
     "gate": lambda p, rid, key: tools.gate("[]", str(p)),
     "asks": lambda p, rid, key: tools.asks(str(p)),
@@ -399,3 +412,43 @@ def test_one_place_has_one_lock_however_it_is_named(profile, tmp_path):
         with state.one_at_a_time(place):
             pass
     assert len(list((tmp_path / "state" / "locks").iterdir())) == 1
+
+
+def test_a_part_kept_out_of_git_is_never_under_another_name(tmp_path, monkeypatch):
+    """A run that is killed leaves no copy of it that the record's ``.gitignore`` does not name."""
+    from dol import atomic
+
+    moved = []
+    real = atomic.os.replace
+    monkeypatch.setattr(atomic.os, "replace", lambda a, b, **k: (moved.append(str(b)), real(a, b, **k)))
+    item = Item(
+        source="a:1", kind="document", title="Menu", parts={"sub/a.md": "one"}, sent="2031-03-04"
+    )
+    file_item(item, store=folder_store(tmp_path), beside={".gitignore": b"/sub/a.md\n"})
+    assert (tmp_path / "20310304__menu" / "sub" / "a.md").read_text() == "one"
+    assert {Path(m).name for m in moved} == {".ingest-filing", "record.yaml"}
+
+
+def test_a_store_that_does_not_delete_files_all_the_same():
+    class Kept(dict):
+        def __delitem__(self, key):
+            raise PermissionError("kept")
+
+        pop = None
+
+    item = Item(source="a:1", kind="document", title="Menu", parts={"a.md": "one"}, sent="2031-03-04")
+    store = Kept()
+    assert file_item(item, store=store).created
+    assert file_item(item, store=store).created is False
+
+
+def test_a_mark_that_goes_while_it_is_read_is_no_error(tmp_path, monkeypatch):
+    store = folder_store(tmp_path)
+    (tmp_path / "20310304__menu").mkdir()
+    (tmp_path / "20310304__menu" / ".ingest-filing").write_bytes(b"x")
+
+    def gone(self):
+        raise FileNotFoundError(self)
+
+    monkeypatch.setattr(Path, "read_bytes", gone)
+    assert record._claim("20310304__menu", "x", store=store) is False

@@ -640,12 +640,13 @@ def verify(profile: str) -> dict[str, Any]:
     store = _store(p)
     bad = {}
     n = 0
-    for r in _records(p, store):
-        n += 1
-        mismatched = _record.verify(r["id"], store=store)
-        if mismatched:
-            bad[r["id"]] = mismatched
-    damaged = _record.damaged(store=store)
+    with one_at_a_time(p.raw_path):  # what a run is filing now has no record yet
+        for r in _records(p, store):
+            n += 1
+            mismatched = _record.verify(r["id"], store=store)
+            if mismatched:
+                bad[r["id"]] = mismatched
+        damaged = _record.damaged(store=store)
     lines = [f"{rid}: {', '.join(names)}" for rid, names in bad.items()]
     lines += [f"{rid}: {why}" for rid, why in damaged.items()]
     return {

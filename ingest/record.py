@@ -56,6 +56,7 @@ import os
 import re
 import weakref
 from collections.abc import Iterator, Mapping, MutableMapping
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -163,7 +164,8 @@ def damaged(*, store: Mapping[str, bytes]) -> dict[str, str]:
                 wrong[record_id] = f"its {RECORD_FILE} is no record"
     has_one = {record_id.split("/")[0] for record_id in _record_ids(store)}
     for folder in {k.split("/")[0] for k in store if "/" in k} - has_one:
-        if re.match(r"\w*__", folder):  # as a record's is named; any other is not ours
+        # named as a record's is, or marked as one: any other is not ours
+        if re.match(r"\d\w*?__\w", folder) or f"{folder}/{_FILING}" in store:
             wrong[folder] = f"it has no {RECORD_FILE}"
     return dict(sorted(wrong.items()))
 
@@ -419,8 +421,10 @@ def _claim(record_id: str, key: str, *, store: MutableMapping[str, bytes]) -> bo
             folder.mkdir()
         except FileExistsError:
             # by the folder, not by the store's keys: on some systems two spellings are one folder
-            there = folder / _FILING
-            is_mine = there.is_file() and there.read_bytes() == begun
+            try:
+                is_mine = (folder / _FILING).read_bytes() == begun
+            except OSError:  # no mark, or its run has just filed it
+                return False
             return is_mine and not (folder / RECORD_FILE).exists()
     elif any(k.startswith(f"{record_id}/") for k in store):
         return store.get(mark) == begun and f"{record_id}/{RECORD_FILE}" not in store
@@ -429,11 +433,32 @@ def _claim(record_id: str, key: str, *, store: MutableMapping[str, bytes]) -> bo
 
 
 def _is_filed(record_id: str, *, store: MutableMapping[str, bytes]) -> None:
-    """Take away the mark that ``record_id`` is being filed. Nothing else is ever deleted here."""
+    """Take away the mark that ``record_id`` is being filed. Nothing else is ever deleted here.
+
+    A mark that cannot be taken away does no harm beside a record.
+    """
     if (root := _folder_of(store)) is not None:
-        (root / record_id / _FILING).unlink(missing_ok=True)
+        from dol.atomic import atomic_delete
+
+        with suppress(OSError):
+            atomic_delete(root / record_id / _FILING)
     else:
-        store.pop(f"{record_id}/{_FILING}", None)
+        with suppress(Exception):  # a store may refuse to delete, in its own words
+            del store[f"{record_id}/{_FILING}"]
+
+
+def _write_part(record_id: str, name: str, data: bytes, *, store: MutableMapping[str, bytes]) -> None:
+    """Write a file of a record that is being filed, under its own name from the first byte.
+
+    An atomic write would do nothing for it, since the record comes last, and one that is
+    killed leaves the text under a name that the record's ``.gitignore`` does not have.
+    """
+    if (root := _folder_of(store)) is not None:
+        path = root / record_id / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    else:
+        store[f"{record_id}/{name}"] = data
 
 
 def _new_id(item: Item, key: str, *, taken: set[str], title: str, store: MutableMapping[str, bytes]) -> str:
@@ -641,7 +666,7 @@ def file_item(
     if native:
         record["native"] = native
     for name, data in {**(beside or {}), **parts}.items():
-        store[f"{record_id}/{name}"] = data
+        _write_part(record_id, name, data, store=store)
     store[f"{record_id}/{RECORD_FILE}"] = _dump(record)  # last: a record exists only once its files do
     _is_filed(record_id, store=store)
     existing.append(record)
