@@ -351,6 +351,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
                 **filed.record,
                 "_created": filed.created,
                 "_superseded": filed.superseded,
+                "_older_than": filed.older_than,
                 "_again": filed.again,
             }
         )
@@ -361,6 +362,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     lines = [
         f"{filing_state(r)}: {profile.raw_path / r['id']}"
         + (f" (supersedes {r['_superseded']})" if r["_superseded"] else "")
+        + (f" (dated before {r['_older_than']}, which stands)" if r["_older_than"] else "")
         + (f" (identical, from {r['_again']['source']['ref']})" if r["_again"] else "")
         for r in results
     ]

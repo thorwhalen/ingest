@@ -180,6 +180,9 @@ class Filed:
     ``superseded`` is the record this one took the place of: with ``created``, a change; without,
     the source went back to what ``record`` holds. ``in_doubt`` is the record the source said
     last, when the dates cannot tell going back from an old payload sent again.
+
+    ``older_than`` is the record that stands, when this one was created from an older version
+    that came after it: it is superseded from the start.
     """
 
     record: Mapping[str, Any]
@@ -187,6 +190,7 @@ class Filed:
     superseded: str | None = None
     again: Mapping[str, Any] | None = None
     in_doubt: Mapping[str, Any] | None = None
+    older_than: str | None = None
 
     @property
     def id(self) -> str:
@@ -224,6 +228,7 @@ def _latest(records: list[dict[str, Any]]) -> dict[str, Any]:
     """
     left = [r.get("supersedes") for r in records]
     left += [line.get("over") for r in records for line in r.get("returned") or ()]
+    left += [r["id"] for r in records if r.get("older_than")]  # it had moved on when this one came
     live = [r for r in records if 1 + len(r.get("returned") or ()) > left.count(r["id"])]
     return max(live or records, key=_arrived)
 
@@ -590,6 +595,10 @@ def file_item(
     A changed item supersedes the earlier record of the same source, unless the source is
     only a file name (``file:...``), which says nothing about identity.
 
+    Unless it is dated before what the source said last: an older version that came late is
+    filed as superseded already (:attr:`Filed.older_than`). When the dates cannot tell, what
+    came last is what the source says now.
+
     An item from another source whose files one record already holds is not filed again: that
     record is returned, with :attr:`Filed.again` set. (A known source that now holds what
     another one does is a change to that source, so it is filed.)
@@ -636,7 +645,12 @@ def file_item(
         shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
         again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
         return Filed(record=held, created=False, again=again)
-    supersedes = latest["id"] if latest else None
+    is_older = bool(latest) and _is_newer(dates, latest) is False
+    if is_older and (held := next((r for r in existing if _line_of(r, key)), None)):
+        # its source once sent what another one's record holds, and has moved on: noted then
+        return Filed(record=held, created=False)
+    stands = latest["id"] if is_older else None
+    supersedes = latest["id"] if latest and not is_older else None
     title = item.title if title_visible else _plain_title(item.kind, key)
     record_id = _new_id(item, key, taken={r["id"] for r in existing}, title=title, store=store)
     record = {
@@ -662,6 +676,9 @@ def file_item(
         "retention": retention,
         "history": [{"at": now_iso(), "event": "filed"}],
     }
+    if stands:
+        record.update(older_than=stands, superseded_by=stands)
+        record["history"][0]["event"] = f"filed; {item.source} had said {stands} since"
     native = {k: v for k, v in (item.native or {}).items() if v not in (None, "")}
     if native:
         record["native"] = native
@@ -670,9 +687,9 @@ def file_item(
     store[f"{record_id}/{RECORD_FILE}"] = _dump(record)  # last: a record exists only once its files do
     _is_filed(record_id, store=store)
     existing.append(record)
-    if latest:
+    if supersedes:
         _supersede(latest, record_id, source=item.source, store=store)
-    return Filed(record=record, created=True, superseded=supersedes)
+    return Filed(record=record, created=True, superseded=supersedes, older_than=stands)
 
 
 def _update(record_id: str, change, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:

@@ -452,3 +452,70 @@ def test_a_mark_that_goes_while_it_is_read_is_no_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "read_bytes", gone)
     assert record._claim("20310304__menu", "x", store=store) is False
+
+
+@pytest.fixture
+def send(profile, tmp_path):
+    """Send ``text`` as what ``source`` says, dated a day of March 2031 (``None``: undated)."""
+
+    def send(text, day, source="doc:1"):
+        page = tmp_path / "prices.csv"
+        page.write_text(text)
+        sent = f"2031-03-{day:02}" if day else ""
+        done = tools.file(str(page), str(profile), source=source, sent=sent)
+        return done["records"][0]["id"], done
+
+    return send
+
+
+def _waiting(profile):
+    return [r["id"] for r in tools.pending(str(profile))["records"]]
+
+
+def test_an_older_version_that_comes_late_does_not_take_over(profile, send):
+    new, _ = send("rye,5", 7)
+    old, done = send("rye,4", 1)
+    assert _waiting(profile) == [new] and old != new
+    assert f"older version: {profile.parent / 'raw' / old} (dated before {new}, which stands)" in done["text"]
+    held = read_record(old, store=folder_store(profile.parent / "raw"))
+    assert held["superseded_by"] == held["older_than"] == new and held["supersedes"] is None
+    between, _ = send("rye,4.5", 3)  # nor do the next ones, of whatever age
+    assert _waiting(profile) == [new]
+    assert send("rye,4", 1)[1]["records"][0]["_created"] is False
+    newest, _ = send("rye,6", 9)  # and what comes after replaces the one that stood
+    assert _waiting(profile) == [newest]
+    assert read_record(new, store=folder_store(profile.parent / "raw"))["superseded_by"] == newest
+
+
+def test_a_source_can_go_back_to_a_version_that_came_late(profile, send):
+    new, _ = send("rye,5", 7)
+    old, _ = send("rye,4", 1)
+    assert send("rye,4", 9)[0] == old
+    assert _waiting(profile) == [old]
+    assert send("rye,5", 11)[0] == new
+    assert _waiting(profile) == [new]
+
+
+@pytest.mark.parametrize("first, second", [(None, 1), (7, None), (7, 7), (None, None)])
+def test_when_the_dates_cannot_tell_the_last_to_come_stands(profile, send, first, second):
+    send("rye,5", first)
+    last, done = send("rye,4", second)
+    assert _waiting(profile) == [last] and done["records"][0]["_older_than"] is None
+
+
+def test_the_first_words_of_a_second_source_sent_again_change_nothing(profile, send):
+    first, _ = send("rye,4", 1)
+    assert send("rye,4", 2, "mail:9")[0] == first
+    moved, _ = send("rye,5", 7, "mail:9")
+    folders = sorted(f.name for f in (profile.parent / "raw").iterdir())
+    again, done = send("rye,4", 2, "mail:9")
+    assert again == first and done["records"][0]["_created"] is False and "decisions" not in done
+    assert _waiting(profile) == [first, moved]
+    assert sorted(f.name for f in (profile.parent / "raw").iterdir()) == folders
+
+
+def test_an_older_version_that_another_source_sends_too_waits(profile, send):
+    new, _ = send("rye,5", 7)
+    old, _ = send("rye,4", 1)
+    assert send("rye,4", 8, "mail:9")[0] == old
+    assert _waiting(profile) == [old, new]
