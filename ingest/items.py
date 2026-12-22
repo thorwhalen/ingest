@@ -41,6 +41,9 @@ __all__ = ["KINDS", "Item", "TooLarge", "items_from_payload", "now_iso", "one_it
 KINDS = ("message", "thread", "email", "meeting", "document", "issue", "other")
 
 
+_READ_AT_ONCE = 1 << 20
+
+
 class TooLarge(ValueError):
     """An item over a cap. ``size`` is what it weighs, in bytes (at least, when it was not read to its end)."""
 
@@ -158,11 +161,16 @@ class Item:
             raise TooLarge(size, max_bytes)
         for p in files:
             with p.open("rb") as f:
-                parts[p.name] = f.read(-1 if left is None else left + 1)
-            if left is not None:
-                left -= len(parts[p.name])
-                if left < 0:
-                    raise TooLarge(max_bytes - left, max_bytes)
+                if left is None:
+                    parts[p.name] = f.read()
+                    continue
+                read = bytearray()
+                while more := f.read(min(_READ_AT_ONCE, left + 1)):
+                    read += more
+                    left -= len(more)
+                    if left < 0:
+                        raise TooLarge(max_bytes - left, max_bytes)
+                parts[p.name] = bytes(read)
         return cls(
             source=source or f"file:{path.name}",
             parts=parts,

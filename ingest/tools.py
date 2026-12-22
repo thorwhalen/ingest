@@ -303,12 +303,15 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str 
 
     try:
         _guard_place(profile)
-    except guard.UnsafePlace as e:
+        store = _store(profile)
+        existing = list(_records(profile, store))  # read once per batch
+    except Exception as e:
+        is_unsafe = isinstance(e, guard.UnsafePlace)
         for item in items:
-            note("failed", item, why="unsafe_place")
-        return _fail("unsafe_place", str(e))
-    store = _store(profile)
-    existing = list(_records(profile, store))  # read once per batch
+            note("failed", item, why="unsafe_place" if is_unsafe else type(e).__name__)
+        if is_unsafe:
+            return _fail("unsafe_place", str(e))
+        raise
     results, kept_out, all_filed = [], {}, []
     for item in items:
         names = _excluded(item, profile)
@@ -462,8 +465,8 @@ def take(
     This is the ``command`` of a correspond processing rule: ``correspond set-rule
     <name> ... --command "ingest take <profile>"``. Exit status 0 settles the items. One over
     the profile's ``[limits] item_bytes`` is refused, and settled too: it would be refused each
-    time. A rule's runner shows nothing of a run that ends well, so ``pending`` and ``usage``
-    name what was refused. ``who`` sent them in, for the event log.
+    time. A rule's runner shows nothing of a run that ends well, so ``pending`` counts what was
+    refused and ``usage`` names it. ``who`` sent them in, for the event log.
     """
     try:
         p = load_profile(profile)
@@ -502,16 +505,16 @@ def pending(profile: str) -> dict[str, Any]:
     rows = _pending(_records(p, _store(p)))
     try:
         refused = len(_usage(_events(p))["refused"])
-    except OSError:
-        refused = 0
+        also = f"; {refused} item(s) refused, see `ingest usage {p.name}`" if refused else ""
+    except OSError as e:
+        also = f"; the event log cannot be read, so whether items were refused is not known: {e}"
     text = "\n".join(
         f"{r['id']}  {(r.get('integration') or {}).get('status', 'none'):<10} {r.get('title', '')}"
         for r in rows
     )
     return {
         "ok": True,
-        "summary": f"{p.name}: {len(rows)} record(s) to integrate"
-        + (f"; {refused} item(s) refused, see `ingest usage`" if refused else ""),
+        "summary": f"{p.name}: {len(rows)} record(s) to integrate{also}",
         "text": text,
         "records": [
             {
@@ -559,30 +562,37 @@ def status(
     }
 
 
-def usage(profile: str, *, since: str = "") -> dict[str, Any]:
+def usage(profile: str, *, since: str = "", dismiss: str = "") -> dict[str, Any]:
     """Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.
 
     ``since`` is a date or a time (``2031-03-04``, ``2031-03-04T09:30:00Z``). Names what was
-    refused and has not come in since.
+    refused until it comes in from the same sender, or ``dismiss`` names its source, once it is
+    settled otherwise.
     """
     try:
         p = load_profile(profile)
         log = _events(p)
+        if dismiss:
+            if not any(str(e.get("source", "")) == dismiss for e in _usage(log)["refused"]):
+                return _fail("not_found", f"{p.name}: nothing refused is from {dismiss!r}")
+            log.append(event("dismissed", source=dismiss))
         counts = _usage(log, since=since)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     except OSError as e:
-        return _fail("unreadable", f"the event log cannot be read: {e}")
+        return _fail("unreadable", f"the event log cannot be read or written: {e}")
 
     def said(row: dict[str, int]) -> str:
         return ", ".join(f"{n:,} {_plain(what)}" for what, n in row.items())
 
-    lines = [f"{_plain(who)}: {said(row)}" for who, row in counts["by_who"].items()]
+    lines = [f"who {_plain(who)}: {said(row)}" for who, row in counts["by_who"].items()]
     lines += [f"author {_plain(who) or '(unknown)'}: {said(row)}" for who, row in counts["by_author"].items()]
     lines += [
         f"refused {e.get('at', '')}: {_plain(str(e.get('source', '')))}: {_plain(str(e.get('why', '')))}"
         for e in counts["refused"][-_MOST_REFUSED:]
     ]
+    if (earlier := len(counts["refused"]) - _MOST_REFUSED) > 0:
+        lines.append(f"and {earlier} refused earlier (`--json` has them all)")
     return {
         "ok": True,
         "summary": f"{p.name}: {said(counts['total']) or 'nothing came in'}"

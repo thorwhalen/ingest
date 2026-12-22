@@ -32,6 +32,7 @@ import json
 import os
 import threading
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import suppress
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timezone
 from pathlib import Path
@@ -43,8 +44,9 @@ __all__ = ["EVENTS", "JsonLines", "Limits", "TooLarge", "check_size", "event", "
 
 #: What can happen to an item. ``received``: a new record. ``duplicate``: what it holds was
 #: filed already, by the same source or another. ``refused``: over a cap, nothing filed.
-#: ``failed``: an error kept it out. ``integrated``: its record was marked so.
-EVENTS = ("received", "duplicate", "refused", "failed", "integrated")
+#: ``failed``: an error kept it out. ``integrated``: its record was marked so. ``dismissed``:
+#: somebody saw that it was refused, and settled it otherwise.
+EVENTS = ("received", "duplicate", "refused", "failed", "integrated", "dismissed")
 
 
 @dataclass(frozen=True)
@@ -114,7 +116,8 @@ def _open_private(path: str, flags: int) -> int:
     """Open a file that its owner alone may read, also one that was there already."""
     fd = os.open(path, flags, 0o600)
     if hasattr(os, "fchmod"):
-        os.fchmod(fd, 0o600)
+        with suppress(OSError):  # not every file system has modes
+            os.fchmod(fd, 0o600)
     return fd
 
 
@@ -160,11 +163,11 @@ def _utc(when: str) -> str:
     """
     try:
         at = datetime.fromisoformat(when)
-    except ValueError:
+        at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         raise ValueError(
             f"since is a date or a time (2031-03-04, 2031-03-04T09:30:00Z), not {when!r}"
         ) from None
-    at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at.astimezone(timezone.utc)
     return at.replace(microsecond=0, tzinfo=None).isoformat() + "Z"
 
 
@@ -172,15 +175,18 @@ def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, 
     """How many events of each kind, and the bytes received, since a date or a time.
 
     In all (``total``), ``by_who`` sent them, and ``by_author`` for those whose caller did not
-    say who. ``refused`` are the last refusals whose source has not come in since.
+    say who. ``refused`` are the last refusals that are not settled: neither has that source
+    come in since from the same sender, nor was it ``dismissed``.
     """
     since = _utc(since) if since else ""
     counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}
-    refused: dict[str, Mapping[str, Any]] = {}
+    refused: dict[tuple[str, ...], Mapping[str, Any]] = {}
     for e in events:
         if str(e.get("at", "")) < since:
             continue
-        what, source = e["event"], str(e.get("source", ""))
+        what = e["event"]
+        # A file's name is no identity: two people send a `report.pdf` each
+        sent = tuple(str(e.get(k, "")) for k in ("source", "who", "author"))
         whose = ("by_who", str(e["who"])) if e.get("who") else ("by_author", str(e.get("author", "")))
         for row in (counts["total"].setdefault("", {}), counts[whose[0]].setdefault(whose[1], {})):
             row[what] = row.get(what, 0) + 1
@@ -188,9 +194,11 @@ def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, 
                 size = e.get("bytes")
                 row["bytes"] = row.get("bytes", 0) + (size if type(size) is int else 0)
         if what in ("refused", "received", "duplicate"):
-            refused.pop(source, None)
+            refused.pop(sent, None)
         if what == "refused":
-            refused[source] = e
+            refused[sent] = e
+        if what == "dismissed":
+            refused = {k: v for k, v in refused.items() if k[0] != sent[0]}
 
     def ordered(row: dict[str, int]) -> dict[str, int]:
         others = sorted(set(row) - {*EVENTS, "bytes"})

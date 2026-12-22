@@ -87,7 +87,10 @@ def test_an_item_at_its_cap_is_filed_and_one_byte_more_is_not(hub):
 def test_a_file_over_the_cap_is_not_even_read(hub, monkeypatch):
     _set_limits(hub, "[limits]\nitem_bytes = 5")
     path = _document(hub, 9)
-    monkeypatch.setattr(Path, "read_bytes", lambda self: pytest.fail("read"))
+    real = Path.open
+    monkeypatch.setattr(
+        Path, "open", lambda self, *a, **kw: pytest.fail("read") if str(self) == path else real(self, *a, **kw)
+    )
     assert tools.file(path, "demo")["error_kind"] == "too_large"
 
 
@@ -255,6 +258,75 @@ def test_what_was_refused_is_named_until_it_comes_in(hub):
     assert "#m1" not in tools.usage("demo")["text"]
 
 
+def test_a_refusal_is_settled_for_its_sender_only_or_by_hand(hub):
+    _set_limits(hub, "[limits]\nitem_bytes = 10")
+    for who in ("bob", "zoe"):
+        tools.file(_document(hub, 50, "report.txt"), "demo", who=who)
+    tools.file(_document(hub, 5, "report.txt"), "demo", who="ada")
+    assert [e["who"] for e in tools.usage("demo")["refused"]] == ["bob", "zoe"]
+    tools.file(_document(hub, 6, "report.txt"), "demo", who="bob")
+    assert [e["who"] for e in tools.usage("demo")["refused"]] == ["zoe"]
+    assert tools.usage("demo", dismiss="file:other.txt")["error_kind"] == "not_found"
+    done = tools.usage("demo", dismiss="file:report.txt")
+    assert done["ok"] and done["refused"] == [] and "refused" not in tools.pending("demo")["summary"]
+    tools.file(_document(hub, 50, "report.txt"), "demo", who="zoe")
+    assert len(tools.usage("demo")["refused"]) == 1
+
+
+def test_usage_says_how_many_refusals_it_leaves_out(hub):
+    _set_limits(hub, "[limits]\nitem_bytes = 10")
+    _take(*(_message(f"m{n}", "x" * 50) for n in range(25)))
+    text = tools.usage("demo")["text"]
+    assert text.count("\nrefused ") == 20 and "and 5 refused earlier" in text
+
+
+def test_pending_says_when_the_log_cannot_be_read(hub):
+    (hub / "state" / "demo" / "events.jsonl").mkdir(parents=True)
+    assert "is not known" in tools.pending("demo")["summary"]
+
+
+def test_a_huge_cap_takes_no_memory(hub):
+    _set_limits(hub, "[limits]\nitem_bytes = 10_000_000_000_000_000_000")
+    assert tools.file(_document(hub, 5), "demo")["ok"]
+
+
+def test_a_folder_whose_files_grow_is_read_no_further_than_the_cap(hub, monkeypatch):
+    _set_limits(hub, "[limits]\nitem_bytes = 10")
+    folder = hub / "grows"
+    folder.mkdir()
+    for name in ("a.txt", "b.txt"):
+        (folder / name).write_text("123456", encoding="utf-8")
+    real = Path.stat
+
+    def small(self, **kw):
+        found = real(self, **kw)
+        return os.stat_result([*found[:6], 1, *found[7:]]) if self.suffix == ".txt" else found
+
+    monkeypatch.setattr(Path, "stat", small)
+    assert tools.file(str(folder), "demo")["error_kind"] == "too_large"
+
+
+def test_a_place_that_cannot_be_made_is_noted_as_failed(hub, monkeypatch):
+    def broken(profile):
+        raise FileExistsError("raw")
+
+    monkeypatch.setattr(tools, "_guard_place", broken)
+    with pytest.raises(FileExistsError):
+        _take(_message("m1", "Hello."))
+    assert [e["why"] for e in _log(hub)] == ["FileExistsError"]
+
+
+@pytest.mark.skipif(not hasattr(os, "fchmod"), reason="no modes here")
+def test_a_file_system_without_modes_still_has_a_log(tmp_path, monkeypatch):
+    def denied(fd, mode):
+        raise PermissionError("no modes")
+
+    monkeypatch.setattr(os, "fchmod", denied)
+    log = JsonLines(tmp_path / "events.jsonl")
+    log.append(event("received"))
+    assert len(list(log)) == 1
+
+
 def test_no_cap_is_not_a_cap_of_nothing(hub):
     _set_limits(hub, "[limits]\nitem_bytes = 0")
     assert tools.file(_document(hub, 1), "demo")["error_kind"] == "too_large"
@@ -341,7 +413,7 @@ def test_usage_counts_by_who_and_since():
     assert usage(log, since="2031-03-06")["total"] == {"received": 1, "refused": 1, "bytes": 5}
     for since in ("2031-03-06T10:00:00Z", "2031-03-06T12:00:00+02:00", "2031-03-06T10:00"):
         assert usage(log, since=since)["total"] == {"refused": 1}
-    for since in ("7d", "yesterday", "04/03/2031"):
+    for since in ("7d", "yesterday", "04/03/2031", "0001-01-01T00:00:00+02:00"):
         with pytest.raises(ValueError, match="since is a date"):
             usage(log, since=since)
 
@@ -357,7 +429,7 @@ def test_odd_events_are_counted_and_cost_nothing():
 def test_a_name_cannot_forge_a_row(hub):
     tools.file(_document(hub, 5), "demo", who="zoe\nada: 900 received\x1b[2J")
     [line] = tools.usage("demo")["text"].splitlines()
-    assert line == "zoe\\nada: 900 received\\x1b[2J: 1 received, 5 bytes"
+    assert line == "who zoe\\nada: 900 received\\x1b[2J: 1 received, 5 bytes"
 
 
 def test_usage_on_the_command_line(hub, capsys):
@@ -365,6 +437,6 @@ def test_usage_on_the_command_line(hub, capsys):
     with pytest.raises(SystemExit) as done:
         cli.main(["usage", "demo"])
     assert not done.value.code
-    assert capsys.readouterr().out.splitlines() == ["demo: 1 received, 5 bytes", "ada: 1 received, 5 bytes"]
+    assert capsys.readouterr().out.splitlines() == ["demo: 1 received, 5 bytes", "who ada: 1 received, 5 bytes"]
     assert tools.usage("demo", since="2999-01-01")["summary"] == "demo: nothing came in since 2999-01-01"
     assert tools.usage("demo", since="7d")["error_kind"] == "invalid"
