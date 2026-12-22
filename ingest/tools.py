@@ -31,8 +31,8 @@ from ingest import record as _record
 from ingest.gate import Decision, Proposal, decide
 from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
+from ingest.report import filing_state, render_digest, render_index
 from ingest.report import pending as _pending
-from ingest.report import render_digest, render_index
 from ingest.state import JsonFile, data_root, expire_asks, open_ask, open_keys
 from ingest.state import answer_ask as _answer_ask
 
@@ -171,10 +171,38 @@ def _again_proposal(record: dict[str, Any], again: dict[str, Any]) -> Proposal:
     )
 
 
+def _back_proposal(record: dict[str, Any], over: str) -> Proposal:
+    """Whether a source went back to what ``record`` holds. One question per turn the source took.
+
+    ``place`` names the record it would replace: :func:`answer` acts on a yes only while the
+    source still stands there.
+    """
+    said = str(record.get("sent") or record.get("received") or "")[:10]
+    turn = len(record.get("returned") or ())
+    return Proposal(
+        verb="noop",
+        target=record["id"],
+        target_kind="record",
+        summary=(
+            f'{record["source"]["ref"]} sent "{record.get("title") or record["id"]}" of {said} again, '
+            f"after {over} had replaced it: did it change back?"
+        ),
+        proposed=f"integrate {record['id']} again, in place of {over}",
+        why="no: the dates cannot tell a change back from an old copy sent again",
+        default=f"{over} stands",
+        duplicate=True,
+        place=over,
+        key=hashlib.sha256(f"back|{record['id']}|{over}|{turn}".encode()).hexdigest()[:16],
+    )
+
+
 def _ask_of_duplicates(filed: list[_record.Filed], profile: Profile) -> list[Decision]:
-    """Gate the copies received again, except those whose record is still to be integrated anyway."""
+    """Gate what came again: a source that may have gone back, and the copies already integrated."""
     proposals = {}
     for f in filed:
+        if f.in_doubt:
+            p = _back_proposal(f.record, f.in_doubt)
+            proposals.setdefault(p.key, p)
         if f.again and "round" in f.again and not _pending([f.record]):
             p = _again_proposal(f.record, f.again)
             proposals.setdefault(p.key, p)
@@ -244,9 +272,9 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[s
     decisions = _ask_of_duplicates(all_filed, profile)
     index_path = _write_index(profile, store)
     new = sum(r["_created"] for r in results)
+    back = sum(filing_state(r) == "back to integrate" for r in results)
     lines = [
-        f"{'new' if r['_created'] else 'received again' if r['_again'] else 'already filed'}: "
-        f"{profile.raw_path / r['id']}"
+        f"{filing_state(r)}: {profile.raw_path / r['id']}"
         + (f" (supersedes {r['_superseded']})" if r["_superseded"] else "")
         + (f" (identical, from {r['_again']['source']['ref']})" if r["_again"] else "")
         for r in results
@@ -254,7 +282,9 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[s
     lines += [f"kept out of git in {rid}: {', '.join(n)} (and the title)" for rid, n in kept_out.items()]
     out = {
         "ok": True,
-        "summary": f"{profile.name}: {new} new record(s), {len(results) - new} already filed; index {index_path}",
+        "summary": f"{profile.name}: {new} new record(s), {len(results) - new} already filed"
+        + (f" ({back} back to integrate)" if back else "")
+        + f"; index {index_path}",
         "records": results,
         "index": str(index_path),
     }
@@ -666,9 +696,9 @@ _YES_OR_NO = re.compile(
 def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
     """Close an ask with the owner's answer (the agent then acts on it).
 
-    Whether to integrate a copy again is acted on here, so the reply is "yes" (the record goes
-    back among those to integrate) or "no", alone or before a comma, a stop or a dash; any
-    other leaves the ask open. A yes may correct an earlier no.
+    Whether to integrate a copy again, or whether a source changed back, is acted on here, so
+    the reply is "yes" (the record goes back among those to integrate) or "no", alone or before
+    a comma, a stop or a dash; any other leaves the ask open. A yes may correct an earlier no.
     """
     try:
         p = load_profile(profile)
@@ -691,13 +721,22 @@ def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
         done = ": not integrated again"
         if said[1].lower().startswith("y"):
             store = _store(p)
+            over = asked["proposal"].get("place")
             try:
-                _record.reopen(record, "integrate again: the same material came again", store=store)
+                if over:
+                    acted = _record.go_back(record, over=over, store=store)
+                else:
+                    acted = _record.reopen(
+                        record, "integrate again: the same material came again", store=store
+                    )
             except KeyError:
                 return _fail("not_found", f"no record {record!r}")
-            _write_index(p, store)
-            ledger[key] = {**asked, "reopened": now_iso()}
-            done = f": {record} is to integrate again"
+            if acted:
+                _write_index(p, store)
+                ledger[key] = {**asked, "reopened": now_iso()}
+                done = f": {record} is to integrate again"
+            else:
+                done = f": nothing changed, as the source no longer says what {over} holds"
     entry = _answer_ask(key, reply, asks=ledger)
     return {"ok": True, "summary": f"ask {key} answered{done}", "ask": dict(entry)}
 

@@ -114,6 +114,7 @@ class Item:
                 "subscription": work_item.get("subscription"),
                 "rule": work_item.get("rule"),
                 "work_item_key": work_item.get("key"),
+                "edited": message.get("edited_at"),
             },
         )
 

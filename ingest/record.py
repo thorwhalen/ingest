@@ -18,9 +18,17 @@ fuller transcript) becomes a new record that ``supersedes`` the old one. The rec
 never edited after the fact except through :func:`set_status`, :func:`add_edit`,
 :func:`reopen` and a second arrival, which keep a dated trail.
 
+A source may also **go back** to what it said before. The record of that content is then
+put back among those to integrate, with a line in its ``returned`` (when, and ``over``
+which record), and the other one is superseded. An old payload sent again looks the same,
+so only a date later than what the source said last decides it; when the dates cannot
+tell, :attr:`Filed.in_doubt` is set and nothing changes (:func:`go_back` acts on a yes).
+
 The same bytes are filed once per place. An item from another source whose every file is
 already held by one record adds a line to that record's ``received_again`` and creates
-nothing: whether to integrate it a second time is a question for the gate. Records of another schema are read too when the profile lists it
+nothing: whether to integrate it a second time is a question for the gate.
+
+Records of another schema are read too when the profile lists it
 (``[raw] also_read_schemas``), so a project's older records share the index.
 
 The store is a ``MutableMapping`` of ``"<record id>/<file name>"`` to bytes (seam
@@ -45,6 +53,7 @@ import hashlib
 import os
 from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +69,7 @@ __all__ = [
     "add_edit",
     "file_item",
     "folder_store",
+    "go_back",
     "iter_records",
     "read_record",
     "reopen",
@@ -127,12 +137,17 @@ class Filed:
 
     ``again`` is set when the item is a second copy of what ``record`` already holds: the
     line of the record's ``received_again`` that says where and when it came.
+
+    ``superseded`` is the record this one took the place of: with ``created``, a change; without,
+    the source went back to what ``record`` holds. ``in_doubt`` is the record the source said
+    last, when the dates cannot tell going back from an old payload sent again.
     """
 
     record: Mapping[str, Any]
     created: bool
     superseded: str | None = None
     again: Mapping[str, Any] | None = None
+    in_doubt: str | None = None
 
     @property
     def id(self) -> str:
@@ -153,6 +168,79 @@ def _integrated(record: Mapping[str, Any]) -> bool:
 
 def _to_integrate(record: Mapping[str, Any]) -> bool:
     return not _integrated(record) and not record.get("superseded_by")
+
+
+def _of_source(ref: str, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The records of one source (none when it is only a file name, which identifies nothing)."""
+    if ref.startswith("file:"):
+        return []
+    return [r for r in records if (r.get("source") or {}).get("ref") == ref and r.get("schema") == SCHEMA]
+
+
+def _latest(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Of the records of one source, the one that holds what it said last.
+
+    It is the one the source came to more often than it left. ``superseded_by`` does not say
+    it: a record that another source sent too loses that mark, to be integrated.
+    """
+    left = [r.get("supersedes") for r in records]
+    left += [line.get("over") for r in records for line in r.get("returned") or ()]
+    live = [r for r in records if 1 + len(r.get("returned") or ()) > left.count(r["id"])]
+    return max(live or records, key=lambda r: str(r.get("captured") or ""))
+
+
+def _dates(sent: Any, native: Mapping[str, Any] | None) -> dict[str, str]:
+    """The dates an item or a record carries of its own: sent, last edited, last message of a thread."""
+    native = native or {}
+    dates = {"sent": sent, "edited": native.get("edited"), "last_sent": native.get("last_sent")}
+    return {k: str(v) for k, v in dates.items() if v}
+
+
+def _dates_of(record: Mapping[str, Any]) -> dict[str, str]:
+    """The dates at which its source last said what ``record`` holds."""
+    if returned := record.get("returned"):
+        return returned[-1].get("dates") or {}
+    return _dates(record.get("sent"), record.get("native"))
+
+
+def _span(dates: Mapping[str, str]) -> tuple[datetime, datetime] | None:
+    """The first and last moment the latest of ``dates`` can mean; ``None`` when one is not a date.
+
+    >>> [str(t)[:19] for t in _span({"sent": "2031-03-05"})]
+    ['2031-03-05 00:00:00', '2031-03-05 23:59:59']
+    >>> _span({"sent": "last week"}) is _span({}) is None
+    True
+    """
+    spans = []
+    for text in dates.values():
+        try:
+            start = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        start = start if start.tzinfo else start.replace(tzinfo=timezone.utc)
+        whole_day = (
+            timedelta(days=1, microseconds=-1) if len(text.strip()) <= len("2031-03-05") else timedelta()
+        )
+        spans.append((start, start + whole_day))
+    return max(spans, default=None)
+
+
+def _is_later(dates: Mapping[str, str], than: Mapping[str, str]) -> bool | None:
+    """Whether the first dates come after the others; ``None`` when they cannot tell.
+
+    >>> _is_later({"sent": "2031-03-06"}, {"sent": "2031-03-05T09:00:00Z"})
+    True
+    >>> _is_later({"sent": "2031-03-05"}, {"sent": "2031-03-05T09:00:00Z"}) is None
+    True
+    """
+    a, b = _span(dates), _span(than)
+    if not a or not b:
+        return None
+    if a[1] < b[0]:
+        return False
+    if "edited" in dates and "edited" not in than:
+        return None  # a record filed before edit times were kept may have been edited later still
+    return True if a[0] > b[1] else None
 
 
 def _line_of(record: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
@@ -232,9 +320,7 @@ def _receive_again(
             event = f"still to integrate: {item.source} sent it too (it was superseded by {was})"
             r.setdefault("history", []).append({"at": now_iso(), "event": event})
 
-    updated = _update(record["id"], note, store=store)
-    record.clear()  # an update alone would leave a key that was taken out
-    record.update(updated)
+    _update_in_place(record, note, store=store)
     return entry
 
 
@@ -250,6 +336,52 @@ def _new_id(item: Item, taken: set[str], *, title: str) -> str:
     while candidate in taken:
         candidate, n = f"{base}-{n}", n + 1
     return candidate
+
+
+def _supersede(old: dict[str, Any], new_id: str, *, source: str, store: MutableMapping[str, bytes]) -> None:
+    """Note on ``old`` that ``source`` now says what ``new_id`` holds."""
+
+    def mark(old):
+        event = f"superseded by {new_id}"
+        if old.get("received_again") and _to_integrate(old):
+            # another source sent it too, and nobody has integrated what that one said
+            event = f"{source} now says {new_id}; still to integrate, as others sent it"
+        else:
+            old["superseded_by"] = new_id
+        old.setdefault("history", []).append({"at": now_iso(), "event": event})
+
+    _update_in_place(old, mark, store=store)
+
+
+def _go_back(
+    record: dict[str, Any],
+    over: dict[str, Any],
+    dates: Mapping[str, str],
+    *,
+    store: MutableMapping[str, bytes],
+) -> None:
+    source = record["source"]["ref"]
+
+    def back(r):
+        r.setdefault("returned", []).append({"at": now_iso(), "dates": dict(dates), "over": over["id"]})
+        _reopened(r, f"{source} says it again, in place of {over['id']}")
+
+    _supersede(over, record["id"], source=source, store=store)  # first: a run cut short here is done again
+    _update_in_place(record, back, store=store)
+
+
+def go_back(record_id: str, *, over: str, store: MutableMapping[str, bytes]) -> bool:
+    """Take it that the source of a record says again what that record holds, in place of ``over``.
+
+    ``False``, and nothing is changed, when ``over`` is no longer what the source said last.
+    """
+    record = read_record(record_id, store=store)
+    records = _of_source(record["source"]["ref"], list(iter_records(store=store)))
+    latest = _latest(records)
+    if latest["id"] != over:
+        return False
+    _go_back(record, latest, {}, store=store)
+    return True
 
 
 def file_item(
@@ -276,6 +408,10 @@ def file_item(
     An item from another source whose files one record already holds is not filed again: that
     record is returned, with :attr:`Filed.again` set. (A known source that now holds what
     another one does is a change to that source, so it is filed.)
+
+    An item that holds what its source said before, and not what it said last, is the source
+    going back when it is dated later, an old payload when it is dated earlier, and in doubt
+    otherwise (see :class:`Filed`).
     """
     parts = item.part_bytes()
     if RECORD_FILE in parts:
@@ -283,24 +419,28 @@ def file_item(
     key = _key(item, parts)
     if existing is None:
         existing = list(iter_records(store=store, also_read=also_read))
+    earlier = _of_source(item.source, existing)
+    latest = _latest(earlier) if earlier else None
     for record in existing:
         if record.get("key") == key:
-            return Filed(record=record, created=False)
-    earlier = (
-        []
-        if item.source.startswith("file:")
-        else [
-            r
-            for r in existing
-            if (r.get("source") or {}).get("ref") == item.source and r.get("schema") == SCHEMA
-        ]
-    )
+            if latest is None or latest["id"] == record["id"]:
+                return Filed(record=record, created=False)
+            dates = _dates(item.sent, item.native)
+            later = _is_later(dates, _dates_of(latest))
+            if later:
+                _go_back(record, latest, dates, store=store)
+            return Filed(
+                record=record,
+                created=False,
+                superseded=latest["id"] if later else None,
+                in_doubt=latest["id"] if later is None else None,
+            )
     if not earlier and (held := _holder(parts, key, existing, store=store)):
         # the same content under another name is as private as the copy already held
         shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
         again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
         return Filed(record=held, created=False, again=again)
-    supersedes = earlier[-1]["id"] if earlier else None
+    supersedes = latest["id"] if latest else None
     title = item.title if title_visible else _plain_title(item.kind, key)
     record_id = _new_id(item, {r["id"] for r in existing}, title=title)
     record = {
@@ -333,18 +473,8 @@ def file_item(
         store[f"{record_id}/{name}"] = data
     store[f"{record_id}/{RECORD_FILE}"] = _dump(record)  # last: a record exists only once its files do
     existing.append(record)
-    if supersedes:
-
-        def mark(old):
-            event = f"superseded by {record_id}"
-            if old.get("received_again") and _to_integrate(old):
-                # another source sent it too, and nobody has integrated what that one said
-                event = f"{item.source} now says {record_id}; still to integrate, as others sent it"
-            else:
-                old["superseded_by"] = record_id
-            old.setdefault("history", []).append({"at": now_iso(), "event": event})
-
-        earlier[-1].update(_update(supersedes, mark, store=store))
+    if latest:
+        _supersede(latest, record_id, source=item.source, store=store)
     return Filed(record=record, created=True, superseded=supersedes)
 
 
@@ -355,6 +485,13 @@ def _update(record_id: str, change, *, store: MutableMapping[str, bytes]) -> dic
     change(record)
     store[f"{record_id}/{RECORD_FILE}"] = _dump(record)
     return record
+
+
+def _update_in_place(record: dict[str, Any], change, *, store: MutableMapping[str, bytes]) -> None:
+    """Update a stored record, and the caller's copy of it with it."""
+    updated = _update(record["id"], change, store=store)
+    record.clear()  # an update alone would leave a key that was taken out
+    record.update(updated)
 
 
 def set_status(
@@ -380,19 +517,19 @@ def set_status(
     return _update(record_id, change, store=store)
 
 
+def _reopened(record: dict[str, Any], why: str) -> None:
+    record.setdefault("integration", {"into": []}).update(status="none")
+    was = record.pop("superseded_by", None)
+    event = f"{REOPENED}: {why}" + (f" (it was superseded by {was})" if was else "")
+    record.setdefault("history", []).append({"at": now_iso(), "event": event})
+
+
 def reopen(record_id: str, why: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
     """Put a record back among those to integrate, whatever became of it.
 
     Where it went and what was outstanding are kept; ``why`` goes in its history.
     """
-
-    def change(record):
-        record.setdefault("integration", {"into": []}).update(status="none")
-        was = record.pop("superseded_by", None)
-        event = f"{REOPENED}: {why}" + (f" (it was superseded by {was})" if was else "")
-        record.setdefault("history", []).append({"at": now_iso(), "event": event})
-
-    return _update(record_id, change, store=store)
+    return _update(record_id, lambda record: _reopened(record, why), store=store)
 
 
 def add_edit(record_id: str, what: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:

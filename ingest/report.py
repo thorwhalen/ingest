@@ -23,7 +23,16 @@ from typing import Any
 
 from ingest.gate import Decision
 
-__all__ = ["pending", "render_digest", "render_index"]
+__all__ = ["filing_state", "pending", "render_digest", "render_index"]
+
+
+def filing_state(filed: Mapping[str, Any]) -> str:
+    """What filing one item did, in the words of the digest and of the command's output."""
+    if filed.get("_created", True):
+        return "new"
+    if filed.get("_again"):
+        return "received again"
+    return "back to integrate" if filed.get("_superseded") else "already filed"
 
 
 def _cell(text: Any) -> str:
@@ -105,10 +114,7 @@ def render_digest(
     if filed:
         lines += ["", "## Filed", ""]
         for r in filed:
-            state = (
-                "new" if r.get("_created", True) else "received again" if r.get("_again") else "already filed"
-            )
-            lines.append(f"- `{r['id']}`: {_cell(r.get('title'))} ({r.get('kind')}, {state})")
+            lines.append(f"- `{r['id']}`: {_cell(r.get('title'))} ({r.get('kind')}, {filing_state(r)})")
     if by_mode["act"]:
         lines += ["", "## Done", ""]
         lines += [f"- {d.proposal.summary} ({d.proposal.verb} `{d.proposal.target}`)" for d in by_mode["act"]]
