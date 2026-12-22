@@ -463,7 +463,7 @@ def send(profile, tmp_path):
         page.write_text(text)
         sent = f"2031-03-{day:02}" if day else ""
         done = tools.file(str(page), str(profile), source=source, sent=sent)
-        return done["records"][0]["id"], done
+        return done["records"][0]["id"] if done["ok"] else None, done
 
     return send
 
@@ -519,3 +519,25 @@ def test_an_older_version_that_another_source_sends_too_waits(profile, send):
     old, _ = send("rye,4", 1)
     assert send("rye,4", 8, "mail:9")[0] == old
     assert _waiting(profile) == [old, new]
+
+
+def test_an_older_version_that_comes_late_does_not_settle_a_refusal(profile, send):
+    send("rye,5", 7)
+    assert send("rye,6 " * 400, 9)[1]["error_kind"] == "too_large"
+    old, _ = send("rye,4", 1)
+    assert len(tools.usage(str(profile))["refused"]) == 1
+    send("rye,7", 11)
+    assert tools.usage(str(profile))["refused"] == []
+
+
+def test_a_run_killed_at_any_write_leaves_the_newer_text_standing(tmp_path, monkeypatch):
+    def steps(profile):
+        for text, day in [("Price is 5", 17), ("Price is 4", 11), ("Price is 6", 19), ("Price is 4.5", 13)]:
+            _say(profile, text, day)
+
+    n = 0
+    for n, stopped in enumerate(_every_way_to_stop(tmp_path, monkeypatch, steps), 1):
+        steps(stopped)
+        assert [t for t, waits, _ in _state(stopped) if waits] == ["Price is 6"], n
+        assert tools.verify(str(stopped))["ok"]
+    assert n >= 13

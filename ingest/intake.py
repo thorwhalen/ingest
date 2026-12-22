@@ -177,7 +177,8 @@ def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, 
     In all (``total``), ``by_who`` sent them, and ``by_author`` for those whose caller did not
     say who. ``refused`` are the last refusals that are not settled: neither has that source
     come in since from the same sender, nor was it ``dismissed``. An older item of the source
-    that is delivered again (a ``duplicate`` of another size) settles nothing.
+    that is delivered again (a ``duplicate`` of another size), or that comes late (``older_than``
+    names the record that stands), settles nothing.
     """
     since = _utc(since) if since else ""
     counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}
@@ -195,7 +196,7 @@ def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, 
                 size = e.get("bytes")
                 row["bytes"] = row.get("bytes", 0) + (size if type(size) is int else 0)
         same = what == "duplicate" and e.get("bytes") == refused.get(sent, {}).get("bytes")
-        if same or what in ("refused", "received"):
+        if same or what == "refused" or (what == "received" and not e.get("older_than")):
             refused.pop(sent, None)
         if what == "refused":
             refused[sent] = e

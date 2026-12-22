@@ -342,7 +342,8 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
         except Exception as e:
             note("failed", item, why=type(e).__name__)
             raise
-        note("received" if filed.created else "duplicate", item, record=filed.id)
+        older = {"older_than": filed.older_than} if filed.older_than else {}
+        note("received" if filed.created else "duplicate", item, record=filed.id, **older)
         all_filed.append(filed)
         if names and not filed.again:
             kept_out[filed.id] = names
