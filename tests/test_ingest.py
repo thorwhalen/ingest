@@ -476,3 +476,243 @@ def test_an_empty_file_with_a_new_name_is_something_new(hub):
     (hub / "b" / "CANCELLED.txt").write_text("", encoding="utf-8")
     _file(hub / "b", "p.csv", "rye,4", source="upload:2")
     assert tools.file(str(hub / "b"), "demo", source="upload:3")["records"][0]["_created"]
+
+
+def _says(hub, text, sent="", source="doc:1", title="Prices"):
+    """One source says ``text``; ``sent`` is the item's own date."""
+    (hub / "p.csv").write_text(text, encoding="utf-8")
+    return tools.file(str(hub / "p.csv"), "demo", source=source, sent=sent, title=title)
+
+
+def test_a_source_dated_later_that_goes_back_is_integrated_again(hub):
+    first = _says(hub, "rye,4", "2031-03-01")["records"][0]["id"]
+    tools.status(first, "integrated", "demo", into="kb/prices.md")
+    second = _says(hub, "rye,5", "2031-03-02")["records"][0]["id"]
+    out = _says(hub, "rye,4", "2031-03-03")
+    assert "back to integrate" in out["text"] and "1 back to integrate" in out["summary"]
+    assert not tools.asks("demo")["asks"]
+    [row] = tools.pending("demo")["records"]  # and no longer the one the source took back
+    assert row["id"] == first and row["integration"]["into"] == ["kb/prices.md"]
+    assert f"doc:1 says it again, in place of {second}" in str(_history(hub, first))
+    # what it says after that takes the place of the record it went back to
+    before = _comms(hub)
+    for text, sent in (("rye,4", "2031-03-03"), ("rye,5", "2031-03-02"), ("rye,4", "2031-03-01")):
+        _says(hub, text, sent)  # every payload so far, sent again
+    assert _comms(hub) == before
+    third = _says(hub, "rye,6", "2031-03-04")["records"][0]
+    assert third["supersedes"] == first and _pending_ids(hub) == [third["id"]]
+    assert _says(hub, "rye,5", "2031-03-05")["records"][0]["_superseded"] == third["id"]
+    assert _pending_ids(hub) == [second]
+
+
+def test_an_old_payload_sent_again_changes_nothing(hub):
+    _says(hub, "rye,4", "2031-03-01")
+    _says(hub, "rye,5", "2031-03-02")
+    before = _comms(hub)
+    out = _says(hub, "rye,4", "2031-03-01")
+    assert "already filed" in out["text"] and "decisions" not in out
+    assert _comms(hub) == before and not tools.asks("demo")["asks"]
+
+
+@pytest.mark.parametrize("dates", [("", "", ""), ("2031-03-01", "2031-03-01", "2031-03-01"), ("2021-03-01", "", "2021-03-03"), ("2031-03-01", "2031-03-03T09:00:00Z", "2031-03-03")])
+def test_when_the_dates_cannot_tell_there_is_one_question(hub, dates):
+    first = _says(hub, "rye,4", dates[0])["records"][0]["id"]
+    second = _says(hub, "rye,5", dates[1])["records"][0]["id"]
+    before = {k: v for k, v in _comms(hub).items()}
+    out = _says(hub, "rye,4", dates[2])
+    assert out["decisions"][0]["mode"] == "ask" and "did it change back?" in Path(out["digest"]).read_text()
+    _says(hub, "rye,4", dates[2])
+    [(key, ask)] = tools.asks("demo")["asks"].items()
+    assert ask["default"] == f"{second} stands" and _comms(hub) == before
+    assert not tools.answer(key, "maybe", "demo")["ok"]
+    tools.answer(key, "no", "demo")
+    assert _says(hub, "rye,4", dates[2])["decisions"][0]["mode"] == "digest"
+    assert _pending_ids(hub) == [second] and _comms(hub) == before
+    assert tools.answer(key, "yes, it did", "demo")["ok"] and _pending_ids(hub) == [first]
+    # it went on and back again: that is another question
+    assert _says(hub, "rye,5", dates[1])["decisions"][0]["mode"] == "ask"
+
+
+def test_a_yes_comes_too_late_when_the_source_has_moved_on(hub):
+    for text in ("rye,4", "rye,5", "rye,4"):
+        _says(hub, text)
+    [key] = tools.asks("demo")["asks"]
+    now = _says(hub, "rye,6")["records"][0]["id"]
+    before = _pending_ids(hub)
+    assert "nothing changed" in tools.answer(key, "yes", "demo")["summary"]
+    assert before == [now] == _pending_ids(hub)
+
+
+def test_going_back_counts_when_another_source_sent_the_same(hub):
+    first = _says(hub, "rye,4", "2031-03-01")["records"][0]["id"]
+    _says(hub, "rye,4", "2031-03-01", source="email:9")
+    second = _says(hub, "rye,5", "2031-03-02")["records"][0]["id"]
+    assert set(_pending_ids(hub)) == {first, second}  # the first is not marked superseded
+    _says(hub, "rye,4", "2031-03-03")
+    assert _pending_ids(hub) == [first]
+
+
+def test_the_last_record_of_a_source_is_the_last_filed_not_the_last_by_name(hub):
+    _says(hub, "rye,4", "2031-03-01", title="Winter prices")
+    second = _says(hub, "rye,5", "2031-03-01", title="Autumn prices")["records"][0]["id"]
+    third = _says(hub, "rye,6", "2031-03-01", title="Prices")["records"][0]
+    assert third["supersedes"] == second and _pending_ids(hub) == [third["id"]]
+
+
+def test_an_edited_message_whose_old_payload_comes_again(hub):
+    edited = json.loads(json.dumps(OVEN))
+    edited["message"].update(text="The oven arrives Tuesday.", edited_at="2031-03-04T11:00:00Z")
+    _take("demo", {"items": [OVEN]})
+    new = _take("demo", {"items": [edited]})["records"][0]["id"]
+    out = _take("demo", {"items": [OVEN]})  # it was sent before the edit
+    assert "decisions" not in out and _pending_ids(hub) == [new]
+
+
+def test_a_record_that_kept_no_edit_time_is_asked_about(hub):
+    messages = []
+    for day, hour in (("Monday", 10), ("Tuesday", 11)):
+        message = json.loads(json.dumps(OVEN))
+        message["message"].update(text=f"The oven arrives {day}.", edited_at=f"2031-03-04T{hour}:00:00Z")
+        messages.append(message)
+        record = _take("demo", {"items": [message]})["records"][0]["id"]
+    path = hub / "comms" / record / "record.yaml"
+    path.write_text("".join(l for l in path.read_text().splitlines(True) if "edited:" not in l))
+    out = _take("demo", {"items": messages[:1]})
+    assert out["decisions"][0]["mode"] == "ask" and _pending_ids(hub) == [record]
+
+
+def test_a_shorter_copy_of_a_thread_changes_nothing(hub):
+    later = _work_item("m3", "The mixer is late.", "2031-03-04T10:00:00Z")
+    _take("demo", {"items": [OVEN]}, one=True, title="Deliveries")
+    fuller = _take("demo", {"items": [OVEN, later]}, one=True, title="Deliveries")["records"][0]["id"]
+    out = _take("demo", {"items": [OVEN]}, one=True, title="Deliveries")
+    assert "decisions" not in out and _pending_ids(hub) == [fuller]
+
+
+def test_going_back_cut_short_is_done_by_the_next_run(hub):
+    first = _says(hub, "rye,4", "2031-03-01")["records"][0]["id"]
+    _says(hub, "rye,5", "2031-03-02")
+    store = _comms(hub)
+
+    class Cut(dict):
+        def __setitem__(self, k, v):
+            if k.startswith(first + "/"):
+                raise OSError("disk full")
+            super().__setitem__(k, v)
+
+    item = Item(source="doc:1", parts={"p.csv": "rye,4"}, sent="2031-03-03")
+    cut = Cut(store)
+    with pytest.raises(OSError):
+        file_item(item, store=cut)
+    store = dict(cut)
+    assert file_item(item, store=store).superseded
+    assert "superseded_by" not in read_record(first, store=store)
+
+
+def test_a_no_is_about_that_time_only(hub):
+    first = _says(hub, "rye,4", "2031-03-01")["records"][0]["id"]
+    second = _says(hub, "rye,5", "2031-03-02")["records"][0]["id"]
+    _says(hub, "rye,4")
+    [old] = tools.asks("demo")["asks"]
+    tools.answer(old, "no", "demo")
+    _says(hub, "rye,6", "2031-03-03")
+    _says(hub, "rye,5", "2031-03-04")  # back to the second, by its date
+    assert _says(hub, "rye,4")["decisions"][0]["mode"] == "ask"
+    # and a late yes to the old question does not act on the new one
+    assert "nothing changed" in tools.answer(old, "yes", "demo")["summary"] and _pending_ids(hub) == [second]
+    [new] = tools.asks("demo")["asks"]
+    tools.answer(new, "yes", "demo")
+    assert _pending_ids(hub) == [first]
+
+
+@pytest.mark.parametrize("dated", ["2031-03-02", ""])
+def test_the_same_text_dated_later_is_what_the_source_said_last(hub, dated):
+    _says(hub, "rye,4", "2031-03-01")
+    second = _says(hub, "rye,5", dated)["records"][0]["id"]
+    _says(hub, "rye,5", "2031-03-05")
+    out = _says(hub, "rye,4", "2031-03-03")  # an older payload that arrives late
+    assert "already filed" in out["text"] and "decisions" not in out and _pending_ids(hub) == [second]
+
+
+def test_questions_over_the_cap_can_still_be_answered(hub):
+    def batch(day):
+        messages = [_work_item(f"m{n}", f"Oven {n} arrives {day}.", "2031-03-04T09:30:00Z") for n in range(4)]
+        return _take("demo", {"items": messages})
+
+    olds = [r["id"] for r in batch("Monday")["records"]]
+    batch("Tuesday")
+    out = batch("Monday")
+    assert [d["mode"] for d in out["decisions"]].count("ask") == 2  # the profile's cap
+    open_asks = tools.asks("demo")["asks"]
+    assert len(open_asks) == 4
+    for key in open_asks:
+        assert tools.answer(key, "yes", "demo")["ok"]
+    assert sorted(_pending_ids(hub)) == sorted(olds)
+
+
+def test_no_question_is_left_when_the_batch_settles_it(hub):
+    monday, tuesday, friday = (_work_item("m1", f"The oven arrives {d}.", None) for d in ("Monday", "Tuesday", "Friday"))
+    for message in (monday, tuesday):
+        _take("demo", {"items": [message]})
+    out = _take("demo", {"items": [monday, friday]})
+    assert "decisions" not in out and _pending_ids(hub) == [out["records"][1]["id"]]
+
+
+def test_a_record_deleted_by_hand_does_not_make_an_old_one_the_last(hub):
+    ids = [_says(hub, f"rye,{n}", f"2031-03-0{n}")["records"][0]["id"] for n in (1, 2, 3, 4)]
+    for n, record in enumerate(ids, 1):  # filed within one second here; days apart in life
+        path = hub / "comms" / record / "record.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        path.write_text(yaml.safe_dump({**data, "captured": f"2021-03-0{n}T10:00:00Z"}), encoding="utf-8")
+    (hub / "comms" / ids[2] / "record.yaml").rename(hub / "gone.yaml")
+    assert "back to integrate" in _says(hub, "rye,1", "2031-03-05")["text"]
+    before = _comms(hub)
+    assert "already filed" in _says(hub, "rye,1", "2031-03-05")["text"] and _comms(hub) == before
+
+
+def test_after_a_yes_old_payloads_still_change_nothing(hub):
+    first = _says(hub, "rye,4", "2031-03-01")["records"][0]["id"]
+    second = _says(hub, "rye,5", "2031-03-02")["records"][0]["id"]
+    _says(hub, "rye,4")
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "yes", "demo")
+    for text, sent in (("rye,4", "2031-03-01"), ("rye,5", "2031-03-02"), ("rye,5", "2031-03-01")):
+        _says(hub, text, sent)
+        assert _pending_ids(hub) == [first]
+    _says(hub, "rye,5", "2031-03-05")
+    assert _pending_ids(hub) == [second]
+
+
+def test_an_undated_text_is_as_old_as_its_arrival_at_most(hub):
+    """All it says is that the source had said it by then: dates before that cannot place it."""
+    first, second = (_says(hub, text)["records"][0]["id"] for text in ("rye,4", "rye,5"))
+    _says(hub, "rye,5", "2021-03-01")  # an old copy of it does not make it that old
+    out = _says(hub, "rye,4", "2021-03-03")
+    assert out["decisions"][0]["mode"] == "ask" and _pending_ids(hub) == [second]
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "no", "demo")
+    _says(hub, "rye,4", "2031-03-03")  # it certainly came after: no question, whatever was answered
+    assert _pending_ids(hub) == [first]
+
+
+def test_a_no_after_a_yes_does_not_silence_dated_changes(hub):
+    first, second = (_says(hub, text)["records"][0]["id"] for text in ("rye,4", "rye,5"))
+    _says(hub, "rye,4")
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "yes", "demo")
+    _says(hub, "rye,4", "2031-03-05")
+    assert "decisions" not in _says(hub, "rye,5", "2031-03-02") and _pending_ids(hub) == [first]
+    _says(hub, "rye,5", "2031-03-09")
+    assert _pending_ids(hub) == [second]
+
+
+def test_the_cap_holds_for_an_agents_own_questions(hub):
+    record = _integrated(hub)
+    again = [{"verb": "noop", "target": record, "summary": f"copy {n}", "place": f"line {n}", "duplicate": True} for n in range(4)]
+    findings = hub / "findings.json"
+    findings.write_text(json.dumps({"record": record, "proposals": again}))
+    tools.gate(str(findings), "demo")
+    asks = tools.asks("demo")["asks"]
+    assert len(asks) == 2
+    tools.answer(next(iter(asks)), "yes", "demo")  # whatever it says of a place, it is about the copy
+    assert _pending_ids(hub) == [record]
