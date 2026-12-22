@@ -147,9 +147,12 @@ def _key(item: Item, parts: Mapping[str, bytes]) -> str:
     return h.hexdigest()[:24]
 
 
+def _integrated(record: Mapping[str, Any]) -> bool:
+    return (record.get("integration") or {}).get("status", "none") == "integrated"
+
+
 def _to_integrate(record: Mapping[str, Any]) -> bool:
-    status = (record.get("integration") or {}).get("status", "none")
-    return status != "integrated" and not record.get("superseded_by")
+    return not _integrated(record) and not record.get("superseded_by")
 
 
 def _line_of(record: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
@@ -165,7 +168,8 @@ def _holder(
     The stored bytes are hashed again: a copy that was changed, or is missing here (kept out
     of git on another machine), must never be the reason a new one is not filed. Of several
     records, the one that already noted this arrival (``key``), else one still to be
-    integrated, else one that nothing superseded.
+    integrated, else the one the owner was asked about before (so that a no holds), else an
+    integrated one, else one that nothing superseded.
     """
     wanted = {_sha256(data) for data in parts.values() if data}
     if not wanted:
@@ -174,16 +178,26 @@ def _holder(
 
     def holds(record):
         files = {f.get("sha256"): f.get("name") for f in record.get("files", []) if isinstance(f, Mapping)}
-        names = {f.get("name") for f in record.get("files", []) if isinstance(f, Mapping)}
+        blank = {
+            f.get("name")
+            for f in record.get("files", [])
+            if isinstance(f, Mapping) and f.get("sha256") == _sha256(b"")
+        }
         return (
             wanted <= set(files)
-            and empty <= names
+            and empty <= blank
             and all(_sha256(store.get(f"{record['id']}/{files[d]}") or b"") == d for d in wanted)
         )
 
     return min(
         (r for r in existing if r.get("schema") == SCHEMA and holds(r)),
-        key=lambda r: (_line_of(r, key) is None, not _to_integrate(r), bool(r.get("superseded_by"))),
+        key=lambda r: (
+            _line_of(r, key) is None,
+            not _to_integrate(r),
+            not any("round" in line for line in r.get("received_again") or ()),
+            not _integrated(r),
+            bool(r.get("superseded_by")),
+        ),
         default=None,
     )
 
@@ -194,7 +208,8 @@ def _receive_again(
     """Note on ``record`` that the same material came again; once per arrival.
 
     ``round`` counts how often the record had been reopened by then. It is there only when
-    the record was no longer waiting to be integrated, so that there is something to ask.
+    the record was integrated, so that there is something to ask. A record superseded before
+    anybody integrated it waits to be integrated again: another source still says it.
     """
     if line := _line_of(record, key):
         return line
@@ -207,12 +222,15 @@ def _receive_again(
         "sent": item.sent,
         "authors": list(item.authors),
     }
-    if not _to_integrate(record):
+    if _integrated(record):
         events = (str(h.get("event", "")) for h in record.get("history") or ())
         entry["round"] = sum(event.startswith(REOPENED) for event in events)
 
     def note(r):
         r.setdefault("received_again", []).append(entry)
+        if not _integrated(r) and (was := r.pop("superseded_by", None)):
+            event = f"still to integrate: {item.source} sent it too (it was superseded by {was})"
+            r.setdefault("history", []).append({"at": now_iso(), "event": event})
 
     record.update(_update(record["id"], note, store=store))
     return entry
@@ -361,10 +379,13 @@ def set_status(
 
 
 def reopen(record_id: str, why: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
-    """Put a record back among those to integrate, whatever became of it; ``into`` is kept."""
+    """Put a record back among those to integrate, whatever became of it.
+
+    Where it went and what was outstanding are kept; ``why`` goes in its history.
+    """
 
     def change(record):
-        record.setdefault("integration", {"into": []}).update(status="none", outstanding=why)
+        record.setdefault("integration", {"into": []}).update(status="none")
         was = record.pop("superseded_by", None)
         event = f"{REOPENED}: {why}" + (f" (it was superseded by {was})" if was else "")
         record.setdefault("history", []).append({"at": now_iso(), "event": event})

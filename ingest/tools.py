@@ -161,7 +161,7 @@ def _again_proposal(record: dict[str, Any], again: dict[str, Any]) -> Proposal:
         ),
         proposed="integrate the same material a second time",
         why=(
-            f"no: nothing in it is new, and the first copy was superseded by {record['superseded_by']}"
+            f"no: nothing in it is new, and the first copy was integrated, then superseded by {record['superseded_by']}"
             if record.get("superseded_by")
             else f"no: nothing in it is new, and the first copy is {status}"
         ),
@@ -268,7 +268,13 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[s
         when = now_iso()
         digest = render_digest(profile=profile.name, filed=results, decisions=decisions, when=when)
         out["digest"] = str(
-            _save_digest(digest, profile, when=when, record=f"again-{decisions[0].proposal.target}")
+            # named after the ask: two calls in one second must not write one file
+            _save_digest(
+                digest,
+                profile,
+                when=when,
+                record=f"again-{next(d.proposal.key for d in decisions if d.mode == 'ask')}",
+            )
         )
     return {**out, "text": "\n".join(lines)}
 
@@ -376,8 +382,13 @@ def pending(profile: str) -> dict[str, Any]:
     }
 
 
-def status(record: str, state: str, profile: str, *, into: str = "", outstanding: str = "") -> dict[str, Any]:
-    """Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left."""
+def status(
+    record: str, state: str, profile: str, *, into: str = "", outstanding: str | None = None
+) -> dict[str, Any]:
+    """Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left.
+
+    What was left stays noted when ``outstanding`` is not given; an empty one clears it.
+    """
     try:
         p = load_profile(profile)
         store = _store(p)
@@ -386,7 +397,7 @@ def status(record: str, state: str, profile: str, *, into: str = "", outstanding
             state,
             store=store,
             into=[i.strip() for i in into.split(",") if i.strip()],
-            outstanding=outstanding or None,
+            outstanding=outstanding,
         )
     except (FileNotFoundError, KeyError) as e:
         return _fail("not_found", f"no record {record!r}: {e}")
@@ -646,12 +657,16 @@ def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
     }
 
 
+#: "no, thanks" and "**No**." are a no; "no problem, go ahead" is not.
+_YES_OR_NO = re.compile(r"\W*(yes|y|no|n)(?=[*_\x22')]*(?:\s*[,.;:!(]|\s+[-\u2013\u2014]|\s*$))", re.I)
+
+
 def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
     """Close an ask with the owner's answer (the agent then acts on it).
 
-    Whether to integrate a copy again is acted on here, so the reply starts with "yes" (the
-    record goes back among those to integrate) or "no"; any other leaves the ask open. A yes
-    may correct an earlier no.
+    Whether to integrate a copy again is acted on here, so the reply is "yes" (the record goes
+    back among those to integrate) or "no", alone or before a comma, a stop or a dash; any
+    other leaves the ask open. A yes may correct an earlier no.
     """
     try:
         p = load_profile(profile)
@@ -663,9 +678,12 @@ def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
         return _fail("not_found", f"no ask {key!r}")
     done = ""
     if asked["proposal"].get("duplicate"):
-        record, said = asked["proposal"]["target"], re.match(r"\W*(yes|y|no|n)\b", reply, re.I)
+        record, said = asked["proposal"]["target"], _YES_OR_NO.match(reply)
         if not said:
-            return _fail("invalid", f"start the reply with yes or no (integrate {record} again?): {reply!r}")
+            return _fail(
+                "invalid",
+                f"reply yes or no, then a comma before anything else (integrate {record} again?): {reply!r}",
+            )
         if asked.get("reopened"):
             return _fail("invalid", f"ask {key} was answered yes already: {record} was put back to integrate")
         done = ": not integrated again"
