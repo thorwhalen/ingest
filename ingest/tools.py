@@ -452,11 +452,17 @@ def lint(profile: str) -> dict[str, Any]:
         settings = _lint.lint_settings(p.lint)
     except ValueError as e:
         return _fail("invalid", f"the profile's [lint] table: {e}")
-    targets = {kind: [k for k in p.knowledge if k.kind == kind] for kind in ("facts", "questions", "research")}
+    targets = {
+        kind: [k for k in p.knowledge if k.kind == kind] for kind in ("facts", "questions", "research")
+    }
     if missing := [k.path for ks in targets.values() for k in ks if not p.resolve(k.path).exists()]:
-        return _fail("not_found", f"{p.name}: the profile names a place that is not there: {', '.join(missing)}")
+        return _fail(
+            "not_found", f"{p.name}: the profile names a place that is not there: {', '.join(missing)}"
+        )
     if settings["private_terms"] and not targets["research"]:
-        return _fail("invalid", f'{p.name}: private_terms needs a [[knowledge]] of kind "research" to look in')
+        return _fail(
+            "invalid", f'{p.name}: private_terms needs a [[knowledge]] of kind "research" to look in'
+        )
     if not any(targets.values()):
         return _fail(
             "no_register",
@@ -478,7 +484,8 @@ def lint(profile: str) -> dict[str, Any]:
             registers |= {k.path} if _kb.holds_facts(texts[f]) else set()
     if unread := [k.path for k in targets["facts"] if k.path not in registers]:
         return _fail(
-            "no_register", f"{p.name}: no fact read from {', '.join(unread)}: a register has Id, Fact and Status columns"
+            "no_register",
+            f"{p.name}: no fact read from {', '.join(unread)}: a register has Id, Fact and Status columns",
         )
     facts, questions = rows["facts"], rows["questions"]
     pages = [
@@ -495,12 +502,16 @@ def lint(profile: str) -> dict[str, Any]:
         and (k.kind == "research" or f.name.lower() != _LOG_FILE)
     ]
     repeated = [ref for ref, n in Counter(r.ref for r in (*facts, *questions)).items() if n > 1]
-    notes = [f"no {kind[:-1]} read from {k.path}" for kind in rows for k in targets[kind] if k.path not in read]
+    notes = [
+        f"no {kind[:-1]} read from {k.path}" for kind in rows for k in targets[kind] if k.path not in read
+    ]
     notes += [f"not there: {k.path}" for k in p.knowledge if not p.resolve(k.path).exists()]
     if no_source := dict.fromkeys(r.place for r in facts if r.source is None):
         notes.append(f"no Source column, so sources were not checked: {_some(list(no_source))}")
     if not_text := [show[f] for f in files if texts[f] is None]:
-        notes.append(f"{len(not_text)} file(s) are not text, so only their names were checked: {_some(not_text)}")
+        notes.append(
+            f"{len(not_text)} file(s) are not text, so only their names were checked: {_some(not_text)}"
+        )
     notes += [f"more than one row has the id {ref}" for ref in repeated]
     waiting = _pending(_records(p, _store(p))) if p.raw_path.is_dir() else []
     found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=settings)
@@ -651,4 +662,19 @@ def profiles() -> dict[str, Any]:
 
 
 #: Every operation, in the order the CLI lists them.
-TOOLS = (file, take, index, pending, status, edit, verify, lint, gate, asks, answer, watch_plan, show, profiles)
+TOOLS = (
+    file,
+    take,
+    index,
+    pending,
+    status,
+    edit,
+    verify,
+    lint,
+    gate,
+    asks,
+    answer,
+    watch_plan,
+    show,
+    profiles,
+)

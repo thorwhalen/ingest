@@ -84,7 +84,9 @@ _FRONT_MATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(?=\n|\Z)", re.S)
 _DEFINITION = re.compile(r"^ {0,3}\[[^\[\]\n]+\]:.*$", re.M)  # of a link or a footnote
 _UNSAID = re.compile(r"`[^`\n]*`|https?://\S+")
 _ITEM = re.compile(r"\s*(?:[-*+]|\d{1,3}[.)])\s+")
-_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\bapprox\.)(?<!\best\.)(?<!\bc\.)(?<!\bca\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bno\.)\s+(?=[^\s\[a-z])")
+_SENTENCE_END = re.compile(
+    r"(?<=[.!?])(?<!\bapprox\.)(?<!\best\.)(?<!\bc\.)(?<!\bca\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bno\.)\s+(?=[^\s\[a-z])"
+)
 
 
 def same_id(text: str) -> str:
@@ -119,7 +121,9 @@ def _prose(text: str) -> str:
 
 _ID_LOWER = r"[a-z]{1,6}-?\d{1,4}\b"
 #: Our own reasoning, said in the first words of a status: "our estimate", not "replaces the estimate E01".
-_ESTIMATED = re.compile(rf"\W*(?!(?:not?|was)\b)(?:[\w’'-]+\s+){{0,2}}(?:estimate|assum)\w*\b(?!\s+{_ID_LOWER})")
+_ESTIMATED = re.compile(
+    rf"\W*(?!(?:not?|was)\b)(?:[\w’'-]+\s+){{0,2}}(?:estimate|assum)\w*\b(?!\s+{_ID_LOWER})"
+)
 
 
 def _supersession(state: str) -> str | None:
@@ -194,7 +198,16 @@ class Row:
     @property
     def is_sourced(self) -> bool:
         """Whether the source column names something."""
-        return (self.source or "").strip(" -–—?.").lower() not in ("", "n/a", "na", "none", "todo", "tbc", "tbd", "unknown")
+        return (self.source or "").strip(" -–—?.").lower() not in (
+            "",
+            "n/a",
+            "na",
+            "none",
+            "todo",
+            "tbc",
+            "tbd",
+            "unknown",
+        )
 
     @property
     def replaced_by(self) -> list[str]:
@@ -207,7 +220,9 @@ class Row:
 
     def evidence(self) -> str:
         """The row as a finding quotes it."""
-        return f"{self.place + ' ' if self.place else ''}{self.id}: {self.text} ({self.status or 'no status'})"
+        return (
+            f"{self.place + ' ' if self.place else ''}{self.id}: {self.text} ({self.status or 'no status'})"
+        )
 
 
 def current_rows(row: Row, by_ref: dict[str, Row]) -> list[Row]:
@@ -338,7 +353,9 @@ def parse_day(text: str) -> dt.date | None:
     """
     if m := re.search(r"(?<!\d)(\d{4})-?(\d{2})(?:-?(\d{2}))?(?!\d)", text or ""):
         year, month, day = m[1], m[2], m[3] or 1
-    elif (m := re.search(r"(?<!\d)(\d{1,2}) ([A-Za-z]{3})[a-z]*\.? (\d{4})", text or "")) and m[2].lower() in _MONTHS:
+    elif (m := re.search(r"(?<!\d)(\d{1,2}) ([A-Za-z]{3})[a-z]*\.? (\d{4})", text or "")) and m[
+        2
+    ].lower() in _MONTHS:
         year, month, day = m[3], _MONTHS.index(m[2].lower()) + 1, m[1]
     else:
         return None
@@ -350,8 +367,12 @@ def parse_day(text: str) -> dt.date | None:
 
 # ------------------------------------------------------------------ pages
 
-_PAST = re.compile(r"\b(superseded|no longer|formerly|previously|(?<!\bis )(?<!\bare )used to|originally|at first)\b", re.I)
-_HISTORY = re.compile(r"\W*(?:[\w’'-]+\s)?(?:history|change ?log|log|archive)\W*|.*\bsuperseded\b.*|history of .*", re.I)
+_PAST = re.compile(
+    r"\b(superseded|no longer|formerly|previously|(?<!\bis )(?<!\bare )used to|originally|at first)\b", re.I
+)
+_HISTORY = re.compile(
+    r"\W*(?:[\w’'-]+\s)?(?:history|change ?log|log|archive)\W*|.*\bsuperseded\b.*|history of .*", re.I
+)
 
 
 @dataclass(frozen=True)
@@ -392,7 +413,9 @@ class Sentence:
     @cached_property
     def is_history(self) -> bool:
         """Whether it is about the past: it says so, quotes someone, or sits under a history or log heading."""
-        return self.quoted or bool(_PAST.search(self.said)) or any(_HISTORY.fullmatch(h) for h in self.headings)
+        return (
+            self.quoted or bool(_PAST.search(self.said)) or any(_HISTORY.fullmatch(h) for h in self.headings)
+        )
 
 
 PAGE_SUFFIXES = (".md", ".markdown")
@@ -423,7 +446,9 @@ class Page:
             lines = [n for n, _ in block]
             offsets = [0, *accumulate(len(part) + 1 for _, part in block)][:-1]
             begin = 0
-            for end, following in [(m.start(), m.end()) for m in _SENTENCE_END.finditer(text)] + [(len(text),) * 2]:
+            for end, following in [(m.start(), m.end()) for m in _SENTENCE_END.finditer(text)] + [
+                (len(text),) * 2
+            ]:
                 said = text[begin:end]
                 if re.search(r"\w", said):
                     same = " ".join(_WORD.findall(said.lower()))

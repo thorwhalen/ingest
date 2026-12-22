@@ -90,7 +90,9 @@ def lint_settings(overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
         raise ValueError(f"private_terms must be a list of names, not {terms!r}")
     for key, most in (("min_overlap", 1), ("stale_days", math.inf)):
         if isinstance(s[key], bool) or not isinstance(s[key], (int, float)) or not 0 < s[key] <= most:
-            raise ValueError(f"{key} must be a number above 0{' and at most 1' if most == 1 else ''}, not {s[key]!r}")
+            raise ValueError(
+                f"{key} must be a number above 0{' and at most 1' if most == 1 else ''}, not {s[key]!r}"
+            )
     return s
 
 
@@ -108,7 +110,9 @@ _NEGATION = re.compile(r"not|never|cannot|\w+n['’]t|instead|rather")
 _REACH = 4  # how many words after a negation it may deny
 _TO_ASK = re.compile(r"\b(to ask|open questions?|questions? (?:for|to)|still open)\b", re.I)
 _ANSWERS = re.compile(r"\b(answers?|answered|closed|done|said|told|notes?|repl(?:y|ies|ied))\b", re.I)
-_FIGURES = re.compile(r"[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:%|percent\b|euros?\b|dollars?\b|pounds?\b)|\b\d[\d.,]*\d\b")
+_FIGURES = re.compile(
+    r"[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:%|percent\b|euros?\b|dollars?\b|pounds?\b)|\b\d[\d.,]*\d\b"
+)
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 _NOT_FIGURES = re.compile(
     rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s{_MONTH}(?:\s\d{{4}})?\b|\b{_MONTH}\s\d{{1,2}}(?:,?\s\d{{4}})?\b"
@@ -181,7 +185,8 @@ def _denies(s: Sentence, words: frozenset[str]) -> bool:
     """Whether a negation comes shortly before one of ``words`` ("not April", "won't arrive on Monday")."""
     said = re.findall(r"[\w'’.,:]+", s.said.lower())
     return any(
-        _NEGATION.fullmatch(word) and not words.isdisjoint(content_words(" ".join(said[n + 1 : n + 1 + _REACH])))
+        _NEGATION.fullmatch(word)
+        and not words.isdisjoint(content_words(" ".join(said[n + 1 : n + 1 + _REACH])))
         for n, word in enumerate(said)
     )
 
@@ -356,7 +361,11 @@ def check_private(page: Page, *, private_terms: Iterable[str]) -> list[Finding]:
             s = Sentence(_excerpt(lines[n - 1], column), n, nth=nth)
             out.append(_misplaced(page, s, what, evidence=(term,), confidence=_NAMED, candidate=False))
         if find_term(term, unicodedata.normalize("NFC", page.name or page.path.rsplit("/", 1)[-1])):
-            out.append(_misplaced(page, Sentence(page.path, 0), what, evidence=(term,), confidence=_NAMED, candidate=False))
+            out.append(
+                _misplaced(
+                    page, Sentence(page.path, 0), what, evidence=(term,), confidence=_NAMED, candidate=False
+                )
+            )
     return out
 
 
