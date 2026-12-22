@@ -53,7 +53,7 @@ Run `ingest lint <profile>` after each absorption and before any meeting or deli
 
 Every finding about a sentence carries `"candidate": true`, because code cannot tell what a sentence means: wording is matched by shared words, so some findings are wrong (`specific` most often), and a paraphrase that shares few words is missed (`rg` the old numbers and names too). Pages that cite ids get the surest check. **Read each candidate before acting on it:** `ingest lint <profile> --json > findings.json`, delete the wrong ones from `proposals`, remove `candidate` from the right ones, then `ingest gate findings.json <profile>`, which only tells the candidates left. Headings, code, block quotes and struck-out text are not read as claims.
 
-A private term is certain, and is looked for in every text file of the `research` folder, its path included; the summary names the files that are not text.
+A private term is certain, and is looked for in every text file of the `research` folder and in every file's name; only Markdown there is read for facts. A register with no `Source` column is noted once, not row by row.
 
 ## Converting an existing pile of notes
 

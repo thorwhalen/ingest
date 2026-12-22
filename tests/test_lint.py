@@ -7,7 +7,7 @@ import pytest
 
 from ingest import guard, tools
 from ingest.gate import decide
-from ingest.kb import Page, Row, parse_question_record, parse_register
+from ingest.kb import Page, Row, has_register, parse_question_record, parse_register
 from ingest.lint import (
     CHECKS,
     check_answered,
@@ -370,7 +370,11 @@ def test_the_ways_a_status_says_superseded(status, by):
 
 
 def test_statuses_that_only_look_alike():
-    assert not Row("F01", "x", "stated (it superseded F00)").is_superseded
+    for status in ("stated (it superseded F00)", "stated (ada), replaced F01 on 2031-03-05", "stated; superseded F01",
+                   "stated (ada); F01 superseded", "not superseded", "to be superseded"):
+        assert not Row("F02", "x", status).is_superseded, status
+    assert all(Row("F1", "x", s).is_estimate for s in ("our estimate", "rough estimate", "an assumption", "estimated"))
+    assert not Row("F1", "x", "stated, not an estimate").is_estimate
     assert [Row("Q1", "x", s).is_answered for s in ("Answered", "**answered**", "answered in part", "unanswered")] == [
         True, True, False, False]
 
@@ -379,6 +383,11 @@ def test_rows_after_a_blank_line_a_comment_or_a_wrapped_cell_are_read():
     text = TABLE + "| F1 | a | stated | s |\n\n| F2 | b | stated | s |\n<!-- later -->\n| F3 | c\nmore | stated | s |\n| F4 | d | stated | s |\n"
     assert [r.id for r in parse_register(text)] == ["F1", "F2", "F3", "F4"]
     assert parse_register(TABLE + "\nA paragraph.\n\n| F1 | a | stated | s |\n") == []
+
+
+def test_a_text_with_no_register_and_a_register_with_no_rows():
+    assert [(has_register(t), parse_register(t)) for t in ("", "\n", "Notes.", TABLE)] == [
+        (False, [])] * 3 + [(True, [])]
 
 
 def test_a_row_with_missing_cells_is_still_a_row():
@@ -535,7 +544,49 @@ def test_a_private_term_is_found_in_any_file_of_the_research_folder(bakery):
     out = tools.lint("bakery")
     found = {p["target"].removeprefix("kb/research/") for p in out["proposals"] if p["check"] == "specific"}
     assert found == {"log.md", "a.txt", "b.csv", "c.MD", "ada/d.md", "e.md", "ovens.md"}
-    assert "not text, so not read: kb/research/f.pdf" in out["summary"]
+    assert "1 file(s) are not text, so only their names were checked: kb/research/f.pdf" in out["summary"]
+    for n in range(9):
+        (research / f"ada-{n}.png").write_bytes(b"\xff\x00")
+    out = tools.lint("bakery")
+    assert sum(p["target"].endswith(".png") for p in out["proposals"]) == 9
+    assert "10 file(s)" in out["summary"] and out["summary"].count(".png") == 3
+
+
+def test_a_fresh_knowledge_base_is_linted(bakery):
+    (bakery / "kb/facts.md").write_text("| Id | Fact | Status | Source |\n|---|---|---|---|\n")
+    (bakery / "kb/research/note.md").write_text("Ada asked.")
+    (bakery / "kb/research/empty.md").write_text("")
+    path = bakery / "bakery.toml"
+    path.write_text(path.read_text() + '[[knowledge]]\npath = "kbb"\nkind = "kb"\n')
+    out = tools.lint("bakery")
+    assert out["ok"] and out["counts"]["specific"] == 2
+    assert "no fact read from kb/facts.md" in out["summary"] and "not there: kbb" in out["summary"]
+    (bakery / "kb/facts.md").write_text("")
+    assert tools.lint("bakery")["error_kind"] == "no_register"
+
+
+def test_a_data_file_is_searched_for_private_terms_and_quoted_in_part(bakery):
+    data = "The new oven arrives on Monday, " * 9000
+    (bakery / "kb/research/data.csv").write_text(data + "Ada, " + data)
+    [p] = [p for p in tools.lint("bakery")["proposals"] if p["target"].endswith("data.csv")]
+    assert "Ada" in p["current"] and len(p["current"]) < 300
+
+
+def test_what_is_no_fact_owes_no_source(bakery):
+    facts_md = bakery / "kb/facts.md"
+    before = tools.lint("bakery")["counts"].get("unsourced", 0)
+    facts_md.write_text(facts_md.read_text() + "| **Money** | | | | |\n\n## Asked\n\n"
+                        "| Id | Question | Status | Source |\n|---|---|---|---|\n| Q77 | Which day? | asked | |\n")
+    out = tools.lint("bakery")
+    assert out["counts"].get("unsourced", 0) == before and " 1 question(s)" not in out["summary"]
+    facts_md.write_text("| Id | Fact | Status |\n|---|---|---|\n| F1 | The oven is red | stated (ada) |\n")
+    out = tools.lint("bakery")
+    assert "unsourced" not in out["counts"] and "no Source column" in out["summary"]
+
+
+def test_a_long_transcript_is_read_in_time_proportional_to_its_length():
+    page = Page("t.md", "\n".join(f"Ada: line {n} of it. Yes." for n in range(20000)))
+    assert [s.line for s in page.sentences][-1] == 20000
 
 
 def test_a_knowledge_base_inside_the_curated_folder_is_still_read(bakery):

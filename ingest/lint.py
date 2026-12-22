@@ -332,6 +332,12 @@ def check_specific(
     return out
 
 
+def _excerpt(line: str, column: int, *, room: int = 120) -> str:
+    """The part of a line around a column: a data file can be one line of a megabyte."""
+    start, end = max(column - room, 0), column + room
+    return f"{'…' if start else ''}{line[start:end].strip()}{'…' if end < len(line) else ''}"
+
+
 def check_private(page: Page, *, private_terms: Iterable[str]) -> list[Finding]:
     """Every line of a generic research page, or its path, that holds a private term.
 
@@ -343,9 +349,11 @@ def check_private(page: Page, *, private_terms: Iterable[str]) -> list[Finding]:
     out = []
     for term in (unicodedata.normalize("NFC", t) for t in private_terms):
         what = f"the private term {term!r}"
-        at = dict.fromkeys(text.count("\n", 0, start) + 1 for start in find_term(term, text))
-        for nth, n in enumerate(at, 1):
-            s = Sentence(lines[n - 1].strip(), n, nth=nth)
+        at: dict[int, int] = {}  # line number: where the term is in it
+        for start in find_term(term, text):
+            at.setdefault(text.count("\n", 0, start) + 1, start - text.rfind("\n", 0, start) - 1)
+        for nth, (n, column) in enumerate(at.items(), 1):
+            s = Sentence(_excerpt(lines[n - 1], column), n, nth=nth)
             out.append(_misplaced(page, s, what, evidence=(term,), confidence=_NAMED, candidate=False))
         if find_term(term, unicodedata.normalize("NFC", page.name or page.path.rsplit("/", 1)[-1])):
             out.append(_misplaced(page, Sentence(page.path, 0), what, evidence=(term,), confidence=_NAMED, candidate=False))
@@ -408,7 +416,7 @@ def _prefix(ref: str) -> str:
 
 
 def check_unsourced(facts: Iterable[Row]) -> list[Finding]:
-    """Fact rows with no source that nothing marks as our own estimate."""
+    """Fact rows with an empty source that nothing marks as our own estimate."""
     return [
         Finding(
             "unsourced",
@@ -426,7 +434,7 @@ def check_unsourced(facts: Iterable[Row]) -> list[Finding]:
             ),
         )
         for r in facts
-        if not r.is_sourced and not r.is_estimate and not r.is_superseded
+        if r.text and r.source is not None and not (r.is_sourced or r.is_estimate or r.is_superseded)
     ]
 
 
@@ -484,7 +492,7 @@ def lint_pages(
     for page in pages:
         if page.kind == "research":
             found += check_private(page, private_terms=s["private_terms"])
-            found += check_specific(page, facts=facts, **share)
+            found += check_specific(page, facts=facts, **share) if page.is_prose else []
             continue
         found += check_superseded(page, facts=facts, **share)
         found += check_estimates(page, facts=facts, **share)

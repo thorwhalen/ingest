@@ -394,8 +394,8 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
 
 #: Places that are not pages written from the registers: the registers themselves, a history, instructions.
 _NOT_DERIVED = ("facts", "questions", "decision", "skill")
+_NAMES_SHOWN = 3  # files named in a one-line summary
 _LOG_FILE = "log.md"  # the third register: one line per absorption, so it names what was superseded
-_PAGE_SUFFIXES = (".md", ".markdown")
 
 
 def _knowledge_files(profile: Profile) -> dict[Path, Knowledge]:
@@ -409,7 +409,7 @@ def _knowledge_files(profile: Profile) -> dict[Path, Knowledge]:
         place = profile.resolve(target.path)
         for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
             k = profile.knowledge_of(str(f))
-            wanted = f.suffix.lower() in _PAGE_SUFFIXES or k.kind == "research"
+            wanted = f.suffix.lower() in _kb.PAGE_SUFFIXES or k.kind == "research"
             hidden = any(part.startswith(".") for part in f.relative_to(place).parts)
             records = any(
                 f.is_relative_to(d) and not profile.resolve(k.path).is_relative_to(d)
@@ -427,7 +427,7 @@ def _text_of(path: Path) -> str | None:
     try:
         text = data.decode(encoding)
     except UnicodeDecodeError:
-        return data.decode("latin-1") if path.suffix.lower() in _PAGE_SUFFIXES else None
+        return data.decode("latin-1") if path.suffix.lower() in _kb.PAGE_SUFFIXES else None
     return None if "\0" in text else text.replace("\r\n", "\n")
 
 
@@ -462,14 +462,15 @@ def lint(profile: str) -> dict[str, Any]:
     show = {f: _display_path(p, str(f)) for f in files}
     texts = {f: _text_of(f) for f in files}
     rows: dict[str, list[_kb.Row]] = {"facts": [], "questions": []}
-    read = set()
+    read, registers = set(), set()
     for f, k in files.items():
         if k.kind in rows and texts[f] is not None:
             record = _kb.parse_question_record(texts[f], place=show[f]) if k.kind == "questions" else None
-            found_rows = [record] if record else _kb.parse_register(texts[f], place=show[f])
-            rows[k.kind] += found_rows
-            read |= {k.path} if found_rows else set()
-    if unread := [k.path for k in targets["facts"] if k.path not in read]:
+            for row in [record] if record else _kb.parse_register(texts[f], place=show[f]):
+                rows["questions" if row.is_question else k.kind].append(row)
+                read.add(k.path)
+            registers |= {k.path} if _kb.has_register(texts[f]) else set()
+    if unread := [k.path for k in targets["facts"] if k.path not in registers]:
         return _fail(
             "no_register", f"{p.name}: no fact read from {', '.join(unread)}: a register has Id, Fact and Status columns"
         )
@@ -477,21 +478,24 @@ def lint(profile: str) -> dict[str, Any]:
     pages = [
         _kb.Page(
             show[f],
-            texts[f],
+            texts[f] or "",
             kind=k.kind,
             audience=p.audience_of(str(f)),
             name=f.relative_to(p.resolve(k.path)).as_posix() if f != p.resolve(k.path) else f.name,
         )
         for f, k in files.items()
-        if texts[f] is not None
+        if (texts[f] is not None or k.kind == "research")
         and k.kind not in _NOT_DERIVED
         and (k.kind == "research" or f.name.lower() != _LOG_FILE)
     ]
     repeated = [ref for ref, n in Counter(r.ref for r in (*facts, *questions)).items() if n > 1]
-    notes = [
-        f"no question read from {k.path}" for k in targets["questions"] if k.path not in read
-    ]
-    notes += [f"not text, so not read: {show[f]}" for f in files if texts[f] is None]
+    notes = [f"no {kind[:-1]} read from {k.path}" for kind in rows for k in targets[kind] if k.path not in read]
+    notes += [f"not there: {k.path}" for k in p.knowledge if not p.resolve(k.path).exists()]
+    if no_source := dict.fromkeys(r.place for r in facts if r.source is None):
+        notes.append(f"no Source column, so sources were not checked: {', '.join(no_source)}")
+    if not_text := [show[f] for f in files if texts[f] is None]:
+        names = ", ".join(not_text[:_NAMES_SHOWN]) + (", ..." if len(not_text) > _NAMES_SHOWN else "")
+        notes.append(f"{len(not_text)} file(s) are not text, so only their names were checked: {names}")
     notes += [f"more than one row has the id {ref}" for ref in repeated]
     waiting = _pending(_records(p, _store(p))) if p.raw_path.is_dir() else []
     found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=settings)

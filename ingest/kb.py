@@ -19,18 +19,22 @@ from __future__ import annotations
 import datetime as dt
 import re
 import unicodedata
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import accumulate
 
 __all__ = [
+    "PAGE_SUFFIXES",
     "Page",
     "Row",
     "Sentence",
     "content_words",
     "current_rows",
     "find_term",
+    "has_register",
     "parse_day",
     "parse_question_record",
     "parse_register",
@@ -113,6 +117,13 @@ def _prose(text: str) -> str:
 # ------------------------------------------------------------------ registers
 
 
+#: A status that says what holds instead ("superseded by F02"), or only that the row no longer does.
+#: "Superseded F01" and "F01 superseded" are the status of the row that took over.
+_SUPERSEDED_BY = re.compile(r"(?<!not )(?<!yet )(?<!be )\b(?:superseded|replaced)\s+by\b(.*)")
+_SUPERSEDED = re.compile(r"(?<!not )(?<!yet )(?<!be )(?<!\d )\bsuperseded\b(?!\s+[a-z]{1,6}-?\d)(.*)|\breplaced(?=\s*(?:$|[:→;,]|see\b))(.*)")
+_ESTIMATED = re.compile(r"(?<!not )(?<!not an )(?<!was an )\b(?:estimate|assum)")
+
+
 @dataclass(frozen=True)
 class Row:
     """One register row: a fact or a question, with its status."""
@@ -120,10 +131,11 @@ class Row:
     id: str
     text: str
     status: str = ""
-    source: str = ""
+    source: str | None = ""  # ``None``: its register has no such column
     date: str = ""
     answer: str = ""
     place: str = ""  # the register file it is in, as shown in evidence
+    is_question: bool = False
 
     @cached_property
     def words(self) -> frozenset[str]:
@@ -142,7 +154,7 @@ class Row:
 
     @cached_property
     def _supersession(self) -> re.Match | None:
-        return re.search(r"\b(?:superseded|replaced)\b(.*)", self._state)
+        return _SUPERSEDED_BY.search(self._state) or _SUPERSEDED.search(self._state)
 
     @property
     def is_superseded(self) -> bool:
@@ -152,7 +164,7 @@ class Row:
     @property
     def is_estimate(self) -> bool:
         """Whether the row is our own reasoning: its status says so, or its id is an ``E`` one."""
-        return not self.is_superseded and bool(re.match(r"\W*estimate", self._state) or re.match(r"E\d", self.ref))
+        return not self.is_superseded and bool(_ESTIMATED.search(self._state) or re.match(r"E\d", self.ref))
 
     @property
     def is_general(self) -> bool:
@@ -168,7 +180,7 @@ class Row:
     @property
     def is_sourced(self) -> bool:
         """Whether the source column names something."""
-        return self.source.strip(" -–—?.").lower() not in ("", "n/a", "na", "none", "todo", "tbc", "tbd", "unknown")
+        return (self.source or "").strip(" -–—?.").lower() not in ("", "n/a", "na", "none", "todo", "tbc", "tbd", "unknown")
 
     @property
     def replaced_by(self) -> list[str]:
@@ -177,7 +189,7 @@ class Row:
         >>> Row("F01", "x", "superseded by F02, F03 on 2031-03-05 (see F09)").replaced_by
         ['F2', 'F3']
         """
-        return [same_id(i) for i in _IDS.findall(self._supersession[1])] if self.is_superseded else []
+        return [same_id(i) for i in _IDS.findall(self._supersession[self._supersession.lastindex])] if self.is_superseded else []
 
     def evidence(self) -> str:
         """The row as a finding quotes it."""
@@ -221,12 +233,12 @@ def _plain(cell: str) -> str:
     return re.sub(r"<[^<>]*>", "", _LINK.sub(r"\1", cell)).strip("*`~ ")
 
 
-def _tables(text: str) -> Iterator[dict[str, str]]:
-    """Each row of each table, as ``{lower-case column: cell}``."""
+def _tables(text: str) -> Iterator[dict[str, str] | list[str]]:
+    """Each table of a text: its lower-case column names as a list, then each row as ``{column: cell}``."""
     header: list[str] = []
     piped = False  # whether the table's rows start with a pipe: then a line that does not is no row
     lines = _prose(text).splitlines()
-    for line, following in zip(lines, [*lines[1:], ""], strict=True):
+    for line, following in zip(lines, [*lines, ""][1:], strict=True):
         if not line.strip():
             continue  # a blank line (or a comment) between two rows
         if "|" not in line:
@@ -234,8 +246,24 @@ def _tables(text: str) -> Iterator[dict[str, str]]:
         elif "|" in following and _DELIMITER.fullmatch(following):
             piped = line.lstrip().startswith("|")
             header = [_plain(c).lower().split("(")[0].strip() for c in _cells(line)]
+            yield header
         elif header and not _DELIMITER.fullmatch(line) and (not piped or line.lstrip().startswith("|")):
             yield dict.fromkeys(header, "") | dict(zip(header, _cells(line), strict=False))
+
+
+def _text_column(columns: Iterable[str]) -> str | None:
+    """The column that holds a register's facts or questions, or ``None`` when the table is no register."""
+    is_register = {"id", "status"} <= set(columns)
+    return next((c for c in _TEXT_COLUMNS if c in columns), None) if is_register else None
+
+
+def has_register(text: str) -> bool:
+    """Whether a text holds a register, with rows or none yet.
+
+    >>> has_register("| Id | Fact | Status |\\n|---|---|---|\\n"), has_register("| Id | Fact |\\n|---|---|\\n")
+    (True, False)
+    """
+    return any(isinstance(t, list) and _text_column(t) for t in _tables(text))
 
 
 def parse_register(text: str, *, place: str = "") -> list[Row]:
@@ -246,19 +274,19 @@ def parse_register(text: str, *, place: str = "") -> list[Row]:
     """
     rows = []
     for cells in _tables(text):
-        column = next((c for c in _TEXT_COLUMNS if c in cells), None)
-        rid = _plain(cells.get("id", ""))
-        if column is None or "status" not in cells or not rid:
+        column = _text_column(cells)
+        if isinstance(cells, list) or column is None or not _plain(cells["id"]):
             continue
         rows.append(
             Row(
-                id=rid,
+                id=_plain(cells["id"]),
                 text=cells[column].replace("~~", "").strip(),
                 status=_plain(_STRUCK.sub("", cells["status"])),
-                source=cells.get("source", cells.get("sources", "")),
+                source=cells.get("source", cells.get("sources")),
                 date=cells.get("date", ""),
                 answer=cells.get("answer", ""),
                 place=place,
+                is_question=column == "question",
             )
         )
     return rows
@@ -281,6 +309,7 @@ def parse_question_record(text: str, *, place: str = "") -> Row | None:
         status=meta.get("status", "open"),
         answer=meta.get("working_answer", ""),
         place=place,
+        is_question=True,
     )
 
 
@@ -352,6 +381,9 @@ class Sentence:
         return self.quoted or bool(_PAST.search(self.said)) or any(_HISTORY.fullmatch(h) for h in self.headings)
 
 
+PAGE_SUFFIXES = (".md", ".markdown")
+
+
 @dataclass(frozen=True)
 class Page:
     """One derived page: its path as shown, its text, and the kind its place has in the profile."""
@@ -362,6 +394,11 @@ class Page:
     audience: str = "private"
     name: str = ""  # its path within its knowledge target, folders included
 
+    @property
+    def is_prose(self) -> bool:
+        """Whether it is a page to read; any other file is only searched for private terms."""
+        return self.path.lower().endswith(PAGE_SUFFIXES)
+
     @cached_property
     def sentences(self) -> tuple[Sentence, ...]:
         """Its sentences; a paragraph is read whole. Front matter, code, comments and URLs are left out."""
@@ -369,17 +406,15 @@ class Page:
         out = []
         for headings, quoted, block in self._blocks():
             text = " ".join(part for _, part in block)
-            starts, at = [], 0
-            for n, part in block:
-                starts.append((at, n))
-                at += len(part) + 1
+            lines = [n for n, _ in block]
+            offsets = [0, *accumulate(len(part) + 1 for _, part in block)][:-1]
             begin = 0
             for end, following in [(m.start(), m.end()) for m in _SENTENCE_END.finditer(text)] + [(len(text),) * 2]:
                 said = text[begin:end]
                 if re.search(r"\w", said):
                     same = " ".join(_WORD.findall(said.lower()))
                     seen[same] += 1
-                    line = max(n for offset, n in starts if offset <= begin)
+                    line = lines[bisect_right(offsets, begin) - 1]
                     out.append(Sentence(said, line, headings, quoted, nth=seen[same]))
                 begin = following
         return tuple(out)
