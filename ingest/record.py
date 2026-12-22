@@ -15,8 +15,12 @@ came from, when, a sha256 for every file (fixity, in the manner of BagIt's
 Filing is idempotent: the ``key`` of a record is the hash of its source and its content,
 so filing the same item twice changes nothing, and a changed item (an edited message, a
 fuller transcript) becomes a new record that ``supersedes`` the old one. The record is
-never edited after the fact except through :func:`set_status` and :func:`add_edit`, which
-keep a dated trail. Records of another schema are read too when the profile lists it
+never edited after the fact except through :func:`set_status`, :func:`add_edit`,
+:func:`reopen` and a second arrival, which keep a dated trail.
+
+The same bytes are filed once per place. An item from another source whose every file is
+already held by one record adds a line to that record's ``received_again`` and creates
+nothing: whether to integrate it a second time is a question for the gate. Records of another schema are read too when the profile lists it
 (``[raw] also_read_schemas``), so a project's older records share the index.
 
 The store is a ``MutableMapping`` of ``"<record id>/<file name>"`` to bytes (seam
@@ -58,6 +62,7 @@ __all__ = [
     "folder_store",
     "iter_records",
     "read_record",
+    "reopen",
     "set_status",
     "verify",
 ]
@@ -67,6 +72,8 @@ RECORD_FILE = "record.yaml"
 #: none: filed, nothing done yet; partial: takeaways written, or tie-back incomplete;
 #: integrated: takeaways and tie-back done (``outstanding`` says what is left to act on).
 STATUSES = ("none", "partial", "integrated")
+#: How the history of a record says that it was put back among those to integrate.
+REOPENED = "reopened"
 
 
 def folder_store(path: str | Path) -> MutableMapping[str, bytes]:
@@ -116,11 +123,16 @@ def iter_records(*, store: Mapping[str, bytes], also_read: tuple[str, ...] = ())
 
 @dataclass(frozen=True)
 class Filed:
-    """The result of filing one item: the record, and whether this call created it."""
+    """The result of filing one item: the record, and whether this call created it.
+
+    ``again`` is set when the item is a second copy of what ``record`` already holds: the
+    line of the record's ``received_again`` that says where and when it came.
+    """
 
     record: Mapping[str, Any]
     created: bool
     superseded: str | None = None
+    again: Mapping[str, Any] | None = None
 
     @property
     def id(self) -> str:
@@ -133,6 +145,102 @@ def _key(item: Item, parts: Mapping[str, bytes]) -> str:
     for name in sorted(parts):
         h.update(name.encode("utf-8") + b"\0" + _sha256(parts[name]).encode("ascii"))
     return h.hexdigest()[:24]
+
+
+def _integrated(record: Mapping[str, Any]) -> bool:
+    return (record.get("integration") or {}).get("status", "none") == "integrated"
+
+
+def _to_integrate(record: Mapping[str, Any]) -> bool:
+    return not _integrated(record) and not record.get("superseded_by")
+
+
+def _line_of(record: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
+    """The ``received_again`` line of one arrival, if ``record`` has it."""
+    return next((a for a in record.get("received_again") or () if a.get("key") == key), None)
+
+
+def _holder(
+    parts: Mapping[str, bytes], key: str, existing: list[dict[str, Any]], *, store: Mapping[str, bytes]
+) -> dict[str, Any] | None:
+    """The record that already holds every one of these files, under any name, or ``None``.
+
+    The stored bytes are hashed again: a copy that was changed, or is missing here (kept out
+    of git on another machine), must never be the reason a new one is not filed. Of several
+    records, the one that already noted this arrival (``key``), else one still to be
+    integrated, else the one the owner was asked about before (so that a no holds), else an
+    integrated one, else one that nothing superseded.
+    """
+    wanted = {_sha256(data) for data in parts.values() if data}
+    if not wanted:
+        return None  # empty files are identical and say nothing
+    empty = {name for name, data in parts.items() if not data}  # all an empty file says is its name
+
+    def holds(record):
+        files = {f.get("sha256"): f.get("name") for f in record.get("files", []) if isinstance(f, Mapping)}
+        blank = {
+            f.get("name")
+            for f in record.get("files", [])
+            if isinstance(f, Mapping) and f.get("sha256") == _sha256(b"")
+        }
+        return (
+            wanted <= set(files)
+            and empty <= blank
+            and all(_sha256(store.get(f"{record['id']}/{files[d]}") or b"") == d for d in wanted)
+        )
+
+    return min(
+        (r for r in existing if r.get("schema") == SCHEMA and holds(r)),
+        key=lambda r: (
+            _line_of(r, key) is None,
+            not _to_integrate(r),
+            not any("round" in line for line in r.get("received_again") or ()),
+            not _integrated(r),
+            bool(r.get("superseded_by")),
+        ),
+        default=None,
+    )
+
+
+def _receive_again(
+    item: Item, key: str, record: dict[str, Any], *, store: MutableMapping[str, bytes], title: str
+) -> Mapping[str, Any]:
+    """Note on ``record`` that the same material came again; once per arrival.
+
+    ``round`` counts how often the record had been reopened by then. It is there only when
+    the record was integrated, so that there is something to ask. A record superseded before
+    anybody integrated it waits to be integrated again: another source still says it.
+    """
+    if line := _line_of(record, key):
+        return line
+    entry = {
+        "key": key,
+        "at": now_iso(),
+        "source": {"ref": item.source, "url": item.url},
+        "title": title,
+        "files": sorted(item.parts),
+        "sent": item.sent,
+        "authors": list(item.authors),
+    }
+    if _integrated(record):
+        events = (str(h.get("event", "")) for h in record.get("history") or ())
+        entry["round"] = sum(event.startswith(REOPENED) for event in events)
+
+    def note(r):
+        r.setdefault("received_again", []).append(entry)
+        if not _integrated(r) and (was := r.pop("superseded_by", None)):
+            event = f"still to integrate: {item.source} sent it too (it was superseded by {was})"
+            r.setdefault("history", []).append({"at": now_iso(), "event": event})
+
+    updated = _update(record["id"], note, store=store)
+    record.clear()  # an update alone would leave a key that was taken out
+    record.update(updated)
+    return entry
+
+
+def _plain_title(kind: str | None, key: str) -> str:
+    """The title of a record whose own words must stay out of git."""
+    return f"{kind} {key[:8]}"
 
 
 def _new_id(item: Item, taken: set[str], *, title: str) -> str:
@@ -164,6 +272,10 @@ def file_item(
 
     A changed item supersedes the earlier record of the same source, unless the source is
     only a file name (``file:...``), which says nothing about identity.
+
+    An item from another source whose files one record already holds is not filed again: that
+    record is returned, with :attr:`Filed.again` set. (A known source that now holds what
+    another one does is a change to that source, so it is filed.)
     """
     parts = item.part_bytes()
     if RECORD_FILE in parts:
@@ -183,8 +295,13 @@ def file_item(
             if (r.get("source") or {}).get("ref") == item.source and r.get("schema") == SCHEMA
         ]
     )
+    if not earlier and (held := _holder(parts, key, existing, store=store)):
+        # the same content under another name is as private as the copy already held
+        shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
+        again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
+        return Filed(record=held, created=False, again=again)
     supersedes = earlier[-1]["id"] if earlier else None
-    title = item.title if title_visible else f"{item.kind} {key[:8]}"
+    title = item.title if title_visible else _plain_title(item.kind, key)
     record_id = _new_id(item, {r["id"] for r in existing}, title=title)
     record = {
         "schema": SCHEMA,
@@ -219,10 +336,15 @@ def file_item(
     if supersedes:
 
         def mark(old):
-            old["superseded_by"] = record_id
-            old.setdefault("history", []).append({"at": now_iso(), "event": f"superseded by {record_id}"})
+            event = f"superseded by {record_id}"
+            if old.get("received_again") and _to_integrate(old):
+                # another source sent it too, and nobody has integrated what that one said
+                event = f"{item.source} now says {record_id}; still to integrate, as others sent it"
+            else:
+                old["superseded_by"] = record_id
+            old.setdefault("history", []).append({"at": now_iso(), "event": event})
 
-        _update(supersedes, mark, store=store)
+        earlier[-1].update(_update(supersedes, mark, store=store))
     return Filed(record=record, created=True, superseded=supersedes)
 
 
@@ -254,6 +376,21 @@ def set_status(
         if outstanding is not None:
             integration["outstanding"] = outstanding
         record.setdefault("history", []).append({"at": now_iso(), "event": f"status {status}"})
+
+    return _update(record_id, change, store=store)
+
+
+def reopen(record_id: str, why: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
+    """Put a record back among those to integrate, whatever became of it.
+
+    Where it went and what was outstanding are kept; ``why`` goes in its history.
+    """
+
+    def change(record):
+        record.setdefault("integration", {"into": []}).update(status="none")
+        was = record.pop("superseded_by", None)
+        event = f"{REOPENED}: {why}" + (f" (it was superseded by {was})" if was else "")
+        record.setdefault("history", []).append({"at": now_iso(), "event": event})
 
     return _update(record_id, change, store=store)
 

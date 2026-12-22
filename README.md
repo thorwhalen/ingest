@@ -12,11 +12,11 @@ ingest pending myproject          # what has been filed but not yet integrated
 
 Archives, data pipelines and LLM wikis all separate the same two stages, and so does `ingest`:
 
-1. **Accession** (automatic, idempotent, never waits on a person). The item is filed in the place its project's *profile* names, one folder per record (`<YYYYMMDD>__<slug>/`). The folder holds the parts exactly as they came and a `record.yaml`: where the item came from, when, a sha256 for every file, every edit made to the copy, and how far it has been integrated (`none`, `partial`, `integrated`, plus what is still outstanding). Filing the same item twice changes nothing. A changed item, such as an edited message or a fuller transcript, becomes a new record that `supersedes` the old one. `INDEX.md`, the guide to the raw material, is regenerated each time.
+1. **Accession** (automatic, idempotent, never waits on a person). The item is filed in the place its project's *profile* names, one folder per record (`<YYYYMMDD>__<slug>/`). The folder holds the parts exactly as they came and a `record.yaml`: where the item came from, when, a sha256 for every file, every edit made to the copy, and how far it has been integrated (`none`, `partial`, `integrated`, plus what is still outstanding). Filing the same item twice changes nothing. A changed item, such as an edited message or a fuller transcript, becomes a new record that `supersedes` the old one. The same bytes sent again from elsewhere are not filed or integrated a second time: the record notes that they came again, and you are asked whether to integrate them again (by default, no). `INDEX.md`, the guide to the raw material, is regenerated each time.
 2. **Integration** (an agent, following the shipped `ingest` skill). The agent writes takeaways from the fullest source, then ties each claim back to what the project already holds. Every tie-back is a typed *proposal*: `new`, `confirms`, `refines`, `extends`, `contradicts`, `supersedes` or `noop`. The **gate** decides, for each proposal, whether it is:
    - done now (`act`: private, reversible, additive);
    - told in the run's digest (`digest`);
-   - asked of you once, with a recommendation and a default that applies if the ask expires (`ask`: it contradicts a decision, changes something others read, sends, deletes, or touches money).
+   - asked of you once, with a recommendation and a default that applies if the ask expires (`ask`: it contradicts a decision, changes something others read, sends, deletes, touches money, or would integrate the same material twice).
 
 ## A profile per project
 

@@ -89,7 +89,7 @@ def render_digest(
     by_mode = {m: [d for d in decisions if d.mode == m] for m in ("ask", "digest", "act")}
     lines = [f"# Ingest digest: {profile}" + (f" ({when})" if when else ""), ""]
     lines.append(
-        f"{len(filed)} item(s) filed; {len(by_mode['act'])} change(s) made; "
+        f"{sum(bool(r.get('_created', True)) for r in filed)} item(s) filed; {len(by_mode['act'])} change(s) made; "
         f"{len(by_mode['digest'])} to know; {len(by_mode['ask'])} need(s) you."
     )
     if by_mode["ask"]:
@@ -105,7 +105,9 @@ def render_digest(
     if filed:
         lines += ["", "## Filed", ""]
         for r in filed:
-            state = "new" if r.get("_created", True) else "already filed"
+            state = (
+                "new" if r.get("_created", True) else "received again" if r.get("_again") else "already filed"
+            )
             lines.append(f"- `{r['id']}`: {_cell(r.get('title'))} ({r.get('kind')}, {state})")
     if by_mode["act"]:
         lines += ["", "## Done", ""]

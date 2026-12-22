@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from ingest import guard, tools
 from ingest.gate import Proposal, decide
@@ -238,3 +239,240 @@ def test_cli_take_from_stdin(tmp_path):
     assert "1 new record" in run.stdout
     bad = subprocess.run([sys.executable, "-m", "ingest", "pending", "nope"], capture_output=True, text=True, env=env)
     assert bad.returncode == 1
+
+
+def _file(folder, name, text, **kw):
+    """File one invented document, as if it came from ``source``."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(text, encoding="utf-8")
+    return tools.file(str(folder / name), "demo", sent="2031-03-05", **kw)
+
+
+def _integrated(hub):
+    record = _file(hub / "a", "price-list.csv", "rye,4", source="upload:1", title="Prices")["records"][0]["id"]
+    tools.status(record, "integrated", "demo", into="kb/prices.md")
+    return record
+
+
+def _files(hub):
+    return sorted(p.relative_to(hub).as_posix() for p in (hub / "comms").rglob("*") if p.is_file())
+
+
+def test_identical_material_is_filed_once_and_integrated_again_only_on_a_yes(hub):
+    record = _integrated(hub)
+    before = _files(hub)
+    out = _file(hub / "b", "same prices.csv", "rye,4", source="upload:2")
+    assert _files(hub) == before and not out["records"][0]["_created"]
+    [ask] = tools.asks("demo")["asks"].items()
+    assert ask[1]["record"] == record and ask[1]["default"] == "do not integrate it again"
+    assert 'upload:2 ("same prices") is identical to "Prices" of 2031-03-05' in Path(out["digest"]).read_text()
+    assert not tools.pending("demo")["records"]
+    # the same arrival again (a rule that runs twice) says nothing new
+    _file(hub / "b", "same prices.csv", "rye,4", source="upload:2")
+    noted = read_record(record, store=_comms(hub))["received_again"]
+    assert [n["source"]["ref"] for n in noted] == ["upload:2"] and len(tools.asks("demo")["asks"]) == 1
+    # yes: back among those to integrate, with where it went the first time
+    assert "to integrate again" in tools.answer(ask[0], "Yes, please", "demo")["summary"]
+    [row] = tools.pending("demo")["records"]
+    assert row["id"] == record and row["integration"]["into"] == ["kb/prices.md"]
+    # that yes was for that copy: the next one is asked about again
+    tools.status(record, "integrated", "demo")
+    _file(hub / "c", "prices.csv", "rye,4", source="upload:3")
+    [again] = tools.asks("demo")["asks"]
+    assert again != ask[0] and not tools.pending("demo")["records"]
+
+
+def _comms(hub):
+    return {p.relative_to(hub / "comms").as_posix(): p.read_bytes() for p in (hub / "comms").rglob("*") if p.is_file()}
+
+
+def test_a_no_about_a_duplicate_stands_for_later_copies(hub):
+    _integrated(hub)
+    _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    [key] = tools.asks("demo")["asks"]
+    assert "not integrated again" in tools.answer(key, "no", "demo")["summary"]
+    out = _file(hub / "c", "p.csv", "rye,4", source="upload:3")
+    assert "digest" not in out and out["decisions"][0]["mode"] != "ask"
+    assert not tools.asks("demo")["asks"] and not tools.pending("demo")["records"]
+
+
+def test_a_duplicate_of_what_is_still_to_integrate_is_only_noted(hub):
+    record = _file(hub / "a", "p.csv", "rye,4", source="upload:1")["records"][0]["id"]
+    out = _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    assert "received again" in out["text"] and not tools.asks("demo")["asks"]
+    assert [r["id"] for r in tools.pending("demo")["records"]] == [record]
+
+
+def test_only_a_whole_intact_copy_counts_as_a_duplicate(hub):
+    record = _integrated(hub)
+    # one file more: there is something new in it
+    more = hub / "more"
+    _file(more, "a.csv", "rye,4", source="upload:2")
+    (more / "b.csv").write_text("spelt,5", encoding="utf-8")
+    assert tools.file(str(more), "demo", source="upload:3")["records"][0]["_created"]
+    # empty files are all alike
+    for n in (4, 5):
+        assert _file(hub / str(n), "empty.txt", "", source=f"upload:{n}")["records"][0]["_created"]
+    # a source that now says what another one says has changed: that is news
+    _file(hub / "d", "d.csv", "oats,3", source="doc:9")
+    changed = _file(hub / "d", "d.csv", "rye,4", source="doc:9")["records"][0]
+    assert changed["_created"] and changed["_superseded"]
+    # the copies held are damaged or gone: the new one is kept
+    for held in (hub / "comms").rglob("*.csv"):
+        held.write_text("damaged", encoding="utf-8")
+    assert _file(hub / "e", "p.csv", "rye,4", source="upload:6")["records"][0]["_created"]
+    assert tools.verify("demo")["changed"][record] == ["price-list.csv"]
+
+
+def test_what_was_superseded_before_anybody_integrated_it_waits_again(hub):
+    old = _file(hub / "a", "p.csv", "rye,4", source="doc:1")["records"][0]["id"]
+    new = _file(hub / "a", "p.csv", "rye,5", source="doc:1")["records"][0]["id"]
+    assert _pending_ids(hub) == [new]
+    for _ in range(2):  # and a retry changes nothing
+        out = _file(hub / "b", "p.csv", "rye,4", source="email:9")
+        assert "decisions" not in out and "superseded_by" not in out["records"][0]
+        assert set(_pending_ids(hub)) == {old, new} and not tools.asks("demo")["asks"]
+    assert "email:9 sent it too" in str(_history(hub, old))
+
+
+def test_a_yes_keeps_what_was_outstanding_and_an_empty_one_clears_it(hub):
+    record = _integrated(hub)
+    tools.status(record, "integrated", "demo", outstanding="ask Ada for the signed copy")
+    _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "yes", "demo")
+    left = tools.status(record, "integrated", "demo", into="notes.md")["integration"]
+    assert left["outstanding"] == "ask Ada for the signed copy"
+    assert not tools.status(record, "integrated", "demo", outstanding="")["integration"]["outstanding"]
+
+
+def test_a_no_holds_when_another_record_has_the_same_bytes(hub):
+    first = _integrated(hub)
+    source = "doc:9"
+    _file(hub / "d", "d.csv", "oats,3", source=source)
+    twin = _file(hub / "d", "d.csv", "rye,4", source=source)["records"][0]["id"]
+    tools.status(twin, "integrated", "demo")
+    _file(hub / "b", "p.csv", "rye,4", source="email:3")
+    [(key, ask)] = tools.asks("demo")["asks"].items()
+    tools.answer(key, "no", "demo")
+    # the record that was asked about is superseded, by whichever source it came from
+    asked = ask["proposal"]["target"]
+    where = {first: ("a", "upload:1"), twin: ("d", source)}[asked]
+    _file(hub / where[0], "x.csv", "rye,5", source=where[1])
+    _file(hub / "c", "p.csv", "rye,4", source="email:4")
+    assert not tools.asks("demo")["asks"]
+
+
+def test_an_emptied_file_is_something_new(hub):
+    (hub / "a").mkdir()
+    (hub / "a" / "cancelled.csv").write_text("oats,3", encoding="utf-8")
+    _file(hub / "a", "orders.csv", "rye,4", source="upload:1")
+    tools.file(str(hub / "a"), "demo", source="upload:2")
+    (hub / "a" / "cancelled.csv").write_text("", encoding="utf-8")
+    assert tools.file(str(hub / "a"), "demo", source="upload:3")["records"][0]["_created"]
+
+
+def test_each_question_has_its_own_digest(hub, monkeypatch):
+    monkeypatch.setattr(tools, "now_iso", lambda: "2031-03-05T10:00:00+00:00")
+    title = "Oven delivery and maintenance contract for the bakery, part"
+    digests = set()
+    for n in "12":
+        record = _file(hub / n, "c.txt", f"text {n}", source=f"doc:{n}", title=f"{title} {n}")
+        tools.status(record["records"][0]["id"], "integrated", "demo")
+        digests.add(_file(hub / f"{n}b", "c.txt", f"text {n}", source=f"email:{n}", title=title)["digest"])
+    assert len(digests) == 2
+
+
+def test_a_yes_brings_back_a_superseded_copy(hub):
+    old = _file(hub / "a", "p.csv", "rye,4", source="doc:1")["records"][0]["id"]
+    tools.status(old, "integrated", "demo")
+    new = _file(hub / "a", "p.csv", "rye,5", source="doc:1")["records"][0]["id"]
+    _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    [(key, ask)] = tools.asks("demo")["asks"].items()
+    assert f"superseded by {new}" in ask["proposal"]["why"]
+    assert [r["id"] for r in tools.pending("demo")["records"]] == [new]
+    tools.answer(key, "yes", "demo")
+    assert {r["id"] for r in tools.pending("demo")["records"]} == {old, new}
+
+
+def test_a_hidden_title_stays_out_of_the_question(hub):
+    record = _file(hub / "a", "recording 1.txt", "the secret recipe", source="call:1", title="Secret recipe")
+    tools.status(record["records"][0]["id"], "integrated", "demo")
+    out = _file(hub / "b", "recording 2.txt", "the secret recipe", source="call:2", title="Secret recipe")
+    assert out["decisions"][0]["mode"] == "ask" and "ecret" not in json.dumps(out["decisions"])
+    # nor when the copy came under a name the profile does not keep out
+    out = _file(hub / "c", "call.txt", "the secret recipe", source="call:3", title="Secret recipe")
+    assert "ecret" not in json.dumps(out["records"])
+
+
+def _history(hub, record):
+    return yaml.safe_load((hub / "comms" / record / "record.yaml").read_text(encoding="utf-8"))["history"]
+
+
+def _pending_ids(hub):
+    return [r["id"] for r in tools.pending("demo")["records"]]
+
+
+def test_what_a_second_source_sent_is_not_lost_when_the_first_one_changes(hub):
+    draft = _file(hub / "a", "p.csv", "rye,4", source="doc:1", title="Draft")["records"][0]["id"]
+    _file(hub / "b", "signed.csv", "rye,4", source="email:9", title="Signed offer")
+    new = _file(hub / "a", "p.csv", "rye,5", source="doc:1", title="Draft v2")["records"][0]["id"]
+    assert set(_pending_ids(hub)) == {draft, new}
+    [line] = read_record(draft, store=_comms(hub))["received_again"]
+    assert (line["title"], line["files"]) == ("Signed offer", ["signed.csv"])
+
+
+def test_a_rerun_never_asks_about_a_copy_already_dealt_with(hub):
+    record = _file(hub / "a", "p.csv", "rye,4", source="upload:1")["records"][0]["id"]
+    _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    tools.status(record, "integrated", "demo")  # it covered both
+    assert "decisions" not in _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    _file(hub / "c", "p.csv", "rye,4", source="upload:3")
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "yes", "demo")
+    tools.status(record, "integrated", "demo")
+    [again] = _file(hub / "c", "p.csv", "rye,4", source="upload:3")["decisions"]
+    assert again["mode"] == "digest" and not tools.asks("demo")["asks"] and not _pending_ids(hub)
+
+
+def test_a_rerun_files_the_copy_when_the_one_held_is_damaged(hub):
+    record = _integrated(hub)
+    _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    (hub / "comms" / record / "price-list.csv").write_text("damaged", encoding="utf-8")
+    assert _file(hub / "b", "p.csv", "rye,4", source="upload:2")["records"][0]["_created"]
+
+
+def test_a_source_that_changes_back_is_filed(hub):
+    _integrated(hub)
+    for text in ("rye,4", "rye,5"):
+        _file(hub / "b", "p.csv", text, source="doc:2")
+    back = _file(hub / "b", "p.csv", "rye,4", source="doc:2")["records"][0]
+    assert back["_created"] and back["id"] in _pending_ids(hub)
+
+
+def test_the_reply_about_a_duplicate_is_yes_or_no_and_a_no_can_be_corrected(hub):
+    record = _integrated(hub)
+    _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    [key] = tools.asks("demo")["asks"]
+    for other in ("go ahead", "No problem, integrate it again", "no objection", "y'all decide", "", "not now", "No. 2 is new", "N.B. ask Ada"):
+        assert not tools.answer(key, other, "demo")["ok"] and list(tools.asks("demo")["asks"]) == [key]
+    assert tools.answer(key, "no", "demo")["ok"] and not _pending_ids(hub)
+    assert tools.answer(key, "**Y**, sorry", "demo")["ok"] and _pending_ids(hub) == [record]
+    for late in ("yes", "no"):  # it was acted on already
+        assert not tools.answer(key, late, "demo")["ok"]
+
+
+def test_a_copy_goes_to_the_record_still_to_integrate(hub):
+    _integrated(hub)
+    _file(hub / "d", "d.csv", "oats,3", source="doc:9")
+    changed = _file(hub / "d", "d.csv", "rye,4", source="doc:9")["records"][0]["id"]
+    out = _file(hub / "b", "p.csv", "rye,4", source="upload:3")
+    assert out["records"][0]["id"] == changed and "decisions" not in out
+
+
+def test_an_empty_file_with_a_new_name_is_something_new(hub):
+    _integrated(hub)
+    (hub / "b").mkdir()
+    (hub / "b" / "CANCELLED.txt").write_text("", encoding="utf-8")
+    _file(hub / "b", "p.csv", "rye,4", source="upload:2")
+    assert tools.file(str(hub / "b"), "demo", source="upload:3")["records"][0]["_created"]
