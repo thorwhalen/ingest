@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ingest"
-version = "0.0.8"
+version = "0.0.9"
 description = "Absorb what arrives (messages, threads, meetings, documents) into a project's records and knowledge: file it verbatim with provenance, distil it, tie it back to decisions, and ask the owner only about what matters."
 readme = "README.md"
 requires-python = ">=3.11"
