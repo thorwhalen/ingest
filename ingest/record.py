@@ -73,6 +73,7 @@ __all__ = [
     "Filed",
     "add_edit",
     "damaged",
+    "date_of",
     "dated",
     "file_item",
     "folder_store",
@@ -246,20 +247,30 @@ def said_last(ref: str, records: list[dict[str, Any]]) -> dict[str, Any] | None:
     return _latest(of_source) if of_source else None
 
 
-def _dates(sent: Any, native: Mapping[str, Any] | None) -> dict[str, str]:
+def _dates(sent: Any, native: Any) -> dict[str, str]:
     """The dates an item or a record carries of its own: sent, last edited, last message of a thread."""
-    native = native or {}
+    native = native if isinstance(native, Mapping) else {}  # a record of another schema may differ
     dates = {"sent": sent, "edited": native.get("edited"), "last_sent": native.get("last_sent")}
     return {k: str(v) for k, v in dates.items() if v}
 
 
-def dated(item: Item | Mapping[str, Any]) -> str:
-    """The last of the dates that an item or a record carries, as it is written there (``""``: none)."""
-    if isinstance(item, Item):
-        dates = _dates(item.sent, item.native)
-    else:
-        dates = _dates(item.get("sent"), item.get("native"))
+def _last_date(sent: Any, native: Any) -> str:
+    dates = _dates(sent, native)
     return next((dates[k] for k in ("last_sent", "edited", "sent") if k in dates), "")
+
+
+def dated(item: Item) -> str:
+    """The last of the dates that ``item`` carries, as it is written there (``""``: none)."""
+    return _last_date(item.sent, item.native)
+
+
+def date_of(record_id: str, *, store: Mapping[str, bytes]) -> str:
+    """The last of the dates that a record carries (``""``: none, or no record that can be read)."""
+    try:
+        record = read_record(record_id, store=store)
+    except (KeyError, yaml.YAMLError, UnicodeDecodeError):
+        return ""
+    return _last_date(record.get("sent"), record.get("native")) if isinstance(record, dict) else ""
 
 
 def is_older(date: str, than: str) -> bool:
@@ -570,12 +581,14 @@ def _go_back(
 def go_back(record_id: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
     """Take it that the source of a record says again what that record holds, whatever it said last.
 
-    When it did is not known, only that it was after what it said before: that date is kept.
+    When it did is not known, only that it was after what it said before: that date is kept, or,
+    when that has none, the record's own.
     """
     record = read_record(record_id, store=store)
     latest = said_last(record["source"]["ref"], list(iter_records(store=store)))
     if latest and latest["id"] != record_id:
-        _go_back(record, latest, _dates_of(latest), store=store)
+        dates = next((d for d in map(_dates_of, (latest, record)) if _span(d)), {})
+        _go_back(record, latest, dates, store=store)
     return record
 
 
@@ -644,6 +657,8 @@ def file_item(
         existing = list(iter_records(store=store, also_read=also_read))
     latest = said_last(item.source, existing)
     dates = _dates(item.sent, item.native)
+    # Dated before something its source said, not only before the last: that may have no date.
+    comes_late = any(_is_newer(dates, r) is False for r in _of_source(item.source, existing))
     for record in existing:
         if record.get("key") == key:
             _finish(record, existing, latest=latest, store=store)
@@ -651,7 +666,7 @@ def file_item(
                 if latest:
                     _say_again(record, dates, store=store)
                 return Filed(record=record, created=False)
-            later = _is_newer(dates, latest)
+            later = False if comes_late else _is_newer(dates, latest)
             if later:
                 _go_back(record, latest, dates, store=store)
             return Filed(
@@ -665,13 +680,11 @@ def file_item(
         shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
         again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
         return Filed(record=held, created=False, again=again)
-    # Older than anything its source said, not only than the last: that may have no date.
-    is_older = any(_is_newer(dates, r) is False for r in _of_source(item.source, existing))
-    if is_older and (held := _holder(parts, key, existing, store=store)) and (line := _line_of(held, key)):
+    if comes_late and (held := _holder(parts, key, existing, store=store)) and (line := _line_of(held, key)):
         # its source once sent what another one's record holds, and has moved on: noted then
         return Filed(record=held, created=False, again=line)
-    stands = latest["id"] if is_older else None
-    supersedes = latest["id"] if latest and not is_older else None
+    stands = latest["id"] if comes_late else None
+    supersedes = latest["id"] if latest and not comes_late else None
     title = item.title if title_visible else _plain_title(item.kind, key)
     record_id = _new_id(item, key, taken={r["id"] for r in existing}, title=title, store=store)
     record = {

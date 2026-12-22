@@ -191,7 +191,8 @@ def usage(
     say who. ``refused`` are the last refusals that are not settled: neither has that source
     come in since from the same sender, nor was it ``dismissed``. An older item of the source
     that is delivered again (a ``duplicate`` of another size), or whose record is dated
-    before the refused one (``date_of`` gives the date of a record, by its id), settles nothing.
+    before the refused one (``date_of`` gives the date of a record, by its id), settles nothing,
+    unless it has the size of the refused one.
     """
     since = _utc(since) if since else ""
     counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}
@@ -208,14 +209,15 @@ def usage(
             if what == "received":
                 size = e.get("bytes")
                 row["bytes"] = row.get("bytes", 0) + (size if type(size) is int else 0)
-        same = what == "duplicate" and e.get("bytes") == refused.get(sent, {}).get("bytes")
-        came = what == "received" and not (
-            sent in refused
-            and is_older(date_of(str(e.get("record", ""))), str(refused[sent].get("dated", "")))
-        )
-        if same or came or what == "refused":
-            refused.pop(sent, None)
+        if (was := refused.get(sent)) and what in ("received", "duplicate"):
+            settles = e.get("bytes") == was.get("bytes")
+            if what == "received" and not settles:
+                than = str(was.get("dated", ""))
+                settles = not (than and is_older(date_of(str(e.get("record", ""))), than))
+            if settles:
+                del refused[sent]
         if what == "refused":
+            refused.pop(sent, None)  # to the end: they are in the order of the last refusal
             refused[sent] = e
         if what == "dismissed":
             refused = {k: v for k, v in refused.items() if k[0] != sent[0]}

@@ -90,11 +90,11 @@ def _log(profile: Profile, what: str, **said: Any) -> str:
 def _counts(profile: Profile, *, since: str = "") -> dict[str, Any]:
     """What came in, from the event log and, for the dates, the records."""
 
-    @cache  # read once, and only when something was refused and its source came in since
-    def dates() -> dict[str, str]:
-        return {r["id"]: _record.dated(r) for r in _records(profile, _store(profile))}
+    @cache
+    def date_of(record_id: str) -> str:
+        return _record.date_of(record_id, store=_store(profile))
 
-    return _usage(_events(profile), since=since, date_of=lambda record_id: dates().get(record_id, ""))
+    return _usage(_events(profile), since=since, date_of=date_of)
 
 
 def _sender_of(record: dict[str, Any], profile: Profile) -> dict[str, str]:
@@ -385,8 +385,9 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     lines += sorted(set(filter(None, unlogged)))
     out = {
         "ok": True,
-        "summary": f"{profile.name}: {new} new record(s), {len(results) - new} already filed"
+        "summary": f"{profile.name}: {new} new record(s)"
         + (f" ({older} older than what stands)" if older else "")
+        + f", {len(results) - new} already filed"
         + (f" ({back} back to integrate)" if back else "")
         + (f", {len(refused)} refused" if refused else "")
         + f"; index {index_path}",

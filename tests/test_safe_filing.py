@@ -458,10 +458,10 @@ def test_a_mark_that_goes_while_it_is_read_is_no_error(tmp_path, monkeypatch):
 def send(profile, tmp_path):
     """Send ``text`` as what ``source`` says, dated a day of March 2031 (``None``: undated)."""
 
-    def send(text, day, source="doc:1"):
+    def send(text, day, source="doc:1", year=2031):
         page = tmp_path / "prices.csv"
         page.write_text(text)
-        sent = f"2031-03-{day:02}" if day else ""
+        sent = f"{year}-03-{day:02}" if day else ""
         done = tools.file(str(page), str(profile), source=source, sent=sent)
         return done["records"][0]["id"] if done["ok"] else None, done
 
@@ -583,3 +583,41 @@ def test_what_a_second_source_sends_again_leaves_the_guard_of_the_first(profile,
     file("two.csv", "rye,5", "mail:9", 7)
     assert file("two.csv", "rye,4", "mail:9", 2) == first
     assert (profile.parent / "raw" / first / ".gitignore").read_text() == "/one.csv\n"
+
+
+def test_an_older_version_sent_twice_asks_nothing(profile, send):
+    send("rye,5", 7)
+    undated, _ = send("rye,6", None)
+    send("rye,4", 1)
+    _, done = send("rye,4", 1)
+    assert "decisions" not in done and _waiting(profile) == [undated]
+
+
+def test_a_yes_to_going_back_keeps_a_date_to_compare_with(profile, send):
+    back, _ = send("rye,5", 7, year=2021)
+    send("rye,6", None)
+    send("rye,5", 7, year=2021)  # an old payload, or the source going back
+    [key] = tools.asks(str(profile))["asks"]
+    assert tools.answer(key, "yes", str(profile))["ok"] and _waiting(profile) == [back]
+    _, done = send("rye,4", 1, year=2021)
+    assert _waiting(profile) == [back] and done["records"][0]["_older_than"] == back
+
+
+def test_the_refused_text_with_its_date_corrected_settles_the_refusal(profile, send):
+    long = "rye,6 " * 400
+    send(long, 9)
+    profile.write_text(profile.read_text().replace("900", "9000"))
+    send(long, 8)
+    assert tools.usage(str(profile))["refused"] == []
+
+
+def test_a_record_of_another_schema_does_not_stop_the_count(profile, send):
+    profile.write_text(profile.read_text().replace("[raw]", '[raw]\nalso_read_schemas = ["old/1"]'))
+    send("rye,5", 7)
+    old = profile.parent / "raw" / "20300101__old"
+    old.mkdir()
+    (old / "record.yaml").write_text("schema: old/1\nid: 20300101__old\ntitle: x\nnative: telegram\n")
+    send("rye,6 " * 400, 9)
+    send("rye,5.5", 8)
+    assert tools.pending(str(profile))["ok"] and len(tools.usage(str(profile))["refused"]) == 1
+    assert record.date_of("20300101__old", store=folder_store(profile.parent / "raw")) == ""
