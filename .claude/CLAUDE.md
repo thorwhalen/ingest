@@ -1,4 +1,4 @@
-Seams: (1) `store=` where records live = a folder (dol `Files`) at the profile's raw path, a `dict` in tests · (2) `asks=` the asks ledger = a JSON file under `~/.local/share/ingest/<profile>/` (`$INGEST_DATA_DIR`).
+Seams: (1) `store=` where records live = a folder (dol `Files`) at the profile's raw path, a `dict` in tests · (2) `asks=` the asks ledger = a JSON file under `~/.local/share/ingest/<profile>/` (`$INGEST_DATA_DIR`). Beside it, `events.jsonl`: the log of what came in (not a seam: `tools` always writes that file).
 Surfaces for v0.1: CLI (`ingest`, cw over `ingest.tools.TOOLS`) + the shipped `ingest` skill (the agent half). MCP/HTTP asked, not built: the tools take flat arguments and print nothing, so neither would change the core.
 NOT seams: the record schema (`ingest.record/1`), the proposal verbs and the modes, the profile format, the digest and index layout, the CLI rendering, where profiles are found.
 
@@ -16,6 +16,7 @@ python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-
 
 | Module | Holds |
 |---|---|
+| `intake.py` | where `file` and `take` let an item in: `Limits` (a profile's caps), the append-only event log (`JsonLines`), `usage` |
 | `items.py` | `Item` (one incoming object, parts verbatim); from a correspond work item, a message, a path; `one_item` for a thread |
 | `profile.py` | `Profile` from TOML: raw place, knowledge targets with audience and entrenchment, gate overrides, watch refs |
 | `record.py` | `file_item` (idempotent accession, `record.yaml`, sha256, supersession, one copy of the same bytes per place), `set_status`, `reopen`, `add_edit`, `verify`, `iter_records` (plus the profile's `also_read_schemas`) |

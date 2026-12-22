@@ -35,10 +35,21 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-__all__ = ["KINDS", "Item", "items_from_payload", "now_iso", "one_item", "slugify"]
+__all__ = ["KINDS", "Item", "TooLarge", "items_from_payload", "now_iso", "one_item", "slugify"]
 
 #: What an item can be. ``other`` when nothing fits; the kind only guides the skill.
 KINDS = ("message", "thread", "email", "meeting", "document", "issue", "other")
+
+
+_READ_AT_ONCE = 1 << 20
+
+
+class TooLarge(ValueError):
+    """An item over a cap. ``size`` is what it weighs, in bytes (at least, when it was not read to its end)."""
+
+    def __init__(self, size: int, cap: int):
+        super().__init__(f"{size:,} bytes is over the cap of {cap:,} bytes an item ([limits] item_bytes)")
+        self.size = size
 
 
 def now_iso() -> str:
@@ -129,8 +140,13 @@ class Item:
         sent: str | None = None,
         authors: Iterable[str] = (),
         url: str | None = None,
+        max_bytes: int | None = None,
     ) -> Item:
-        """An item from a file, or from every file of a folder (one level, hidden files skipped)."""
+        """An item from a file, or from every file of a folder (one level, hidden files skipped).
+
+        :class:`TooLarge` when they weigh more than ``max_bytes`` together, before any is read;
+        a file that grows meanwhile is not read further than that.
+        """
         path = Path(path).expanduser()
         if path.is_dir():
             files = sorted(p for p in path.iterdir() if p.is_file() and not p.name.startswith("."))
@@ -140,9 +156,24 @@ class Item:
             raise FileNotFoundError(f"nothing to ingest at {path}")
         if not files:
             raise ValueError(f"the folder {path} holds no files")
+        parts, left = {}, max_bytes
+        if max_bytes is not None and (size := sum(p.stat().st_size for p in files)) > max_bytes:
+            raise TooLarge(size, max_bytes)
+        for p in files:
+            with p.open("rb") as f:
+                if left is None:
+                    parts[p.name] = f.read()
+                    continue
+                read = bytearray()
+                while more := f.read(min(_READ_AT_ONCE, left + 1)):
+                    read += more
+                    left -= len(more)
+                    if left < 0:
+                        raise TooLarge(max_bytes - left, max_bytes)
+                parts[p.name] = bytes(read)
         return cls(
             source=source or f"file:{path.name}",
-            parts={p.name: p.read_bytes() for p in files},
+            parts=parts,
             kind=kind,
             title=title or path.stem.replace("_", " "),
             sent=sent,

@@ -49,6 +49,9 @@ entrenched_kinds = ["decision", "spec"]
 digest_kinds = ["skill"]
 ask_audiences = ["shared", "public"]
 
+[limits]                              # caps; without them, none
+item_bytes = 25_000_000               # one item, all its files together (a message counts about twice its text); more is refused
+
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS (`ingest lint example`)
 private_terms = ["Example Client"]    # names that must never appear in a kind = "research" target (each form on its own)
 min_overlap = 0.6                     # share of a row's words a sentence must hold to count as stating it

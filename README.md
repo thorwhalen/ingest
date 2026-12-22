@@ -70,6 +70,7 @@ ingest pending myproject                                # filed, not yet integra
 ingest gate findings.json myproject --record <id>       # act / digest / ask, and the run's digest
 ingest lint myproject                                   # stale, unsourced and misplaced claims in the knowledge base
 ingest status <id> integrated myproject --into docs/notes/x.md --outstanding "..."
+ingest usage myproject --since 2031-03-01               # what came in, and from whom
 ingest watch-plan myproject                             # the correspond and whenthen wiring, printed
 ```
 
@@ -81,6 +82,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **Records hold other people's words.** They are personal data: keep them where the project's own rules allow, set a `retention` class in the profile, and pseudonymise before filing where the project requires it (correspond's `deidentify=` does so at sync time).
 - **Records are never rewritten.** Only the integration status, the edit trail, the history, the notes of what came again (`received_again`, `returned`, `last_said`) and a `superseded_by` link change. Records of an older schema can share the index (`[raw] also_read_schemas`).
 - **The profile knows who reads what.** Before the gate decides, each proposal's target is looked up in the profile, and the stricter of the agent's claim and the profile's wins. A shared knowledge base is never edited without your yes, even if the agent forgot to say so.
+- **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record's id and a file's name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it.
 - **People are not this package's business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
 - **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
 - The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](docs/research/absorb-research.md), and the decisions in [docs/design.md](docs/design.md).
