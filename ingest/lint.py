@@ -12,9 +12,11 @@ reads both) and returns :class:`~ingest.gate.Proposal` objects. The checks (:dat
 - ``unsourced``: a register row with no source that is not marked an estimate;
 - ``behind``: material kept arriving after the register's last change.
 
-Code can match a cited id or a name exactly, but it matches wording only by shared words. A
-finding that rests on wording is therefore a **candidate**: the gate tells it and changes
-nothing until someone has read it and cleared the flag.
+Code cannot tell what a sentence means: it matches wording by shared words, and even a
+sentence that cites a superseded id may be telling the change. A finding about a sentence is
+therefore a **candidate**: the gate tells it and changes nothing until someone has read it
+and cleared the flag. Only a private term, a row with no source and a register that is
+behind are found for certain.
 
 >>> facts = parse_register('''
 ... | Id | Fact | Status | Source | Date |
@@ -23,8 +25,8 @@ nothing until someone has read it and cleared the flag.
 ... | F02 | The oven arrives on Thursday | stated (ada) | b | 2031-03-05 |
 ... ''')
 >>> [f] = check_superseded(Page("plan.md", "Hire a van: the oven arrives on Monday."), facts=facts)
->>> f.check, f.proposal.verb, f.proposal.place, f.proposal.proposed, f.rows
-('superseded', 'supersedes', 'line 1', 'The oven arrives on Thursday [F02]', ('F01', 'F02'))
+>>> f.check, f.proposal.verb, f.proposal.place, f.proposal.proposed
+('superseded', 'supersedes', 'line 1', 'The oven arrives on Thursday [F02]')
 >>> f.proposal.candidate
 True
 """
@@ -32,6 +34,7 @@ True
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
@@ -85,26 +88,26 @@ def lint_settings(overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:
     terms = s["private_terms"]
     if not isinstance(terms, (list, tuple)) or not all(isinstance(t, str) for t in terms):
         raise ValueError(f"private_terms must be a list of names, not {terms!r}")
-    for key in ("min_overlap", "stale_days"):
-        if isinstance(s[key], bool) or not isinstance(s[key], (int, float)) or s[key] <= 0:
-            raise ValueError(f"{key} must be a number above 0, not {s[key]!r}")
+    for key, most in (("min_overlap", 1), ("stale_days", math.inf)):
+        if isinstance(s[key], bool) or not isinstance(s[key], (int, float)) or not 0 < s[key] <= most:
+            raise ValueError(f"{key} must be a number above 0{' and at most 1' if most == 1 else ''}, not {s[key]!r}")
     return s
 
 
-_EXACT = 0.95  # confidence when the page names the id, or the name, itself
+_NAMED = 0.95  # confidence when the page names the id, or the private term, itself
 _FIGURE = 0.3  # a figure no row holds: often harmless
 
 _AMOUNT = r"(?:[$€£~]?\s?\d|an?\b|half\b|one\b|two\b|three\b|four\b|five\b|six\b|ten\b)"
 _HEDGE = re.compile(
-    rf"~\s?\d|\babout\s+{_AMOUNT}|(?<!\bin )(?<!\bfrom )(?<!\bsince )(?<!\buntil )(?<!\bby )\bmay\b(?!\s+\d)"
-    r"|\b(estimat\w*|around|roughly|approximately|approx|circa|likely|probably|perhaps|maybe|might|could|assum\w*"
-    r"|guess\w*|expect\w*|we think|we believe|up to|between|projected|forecast)\b",
+    rf"[~≈]\s?\d|\babout\s+{_AMOUNT}|(?<!\bin )(?<!\bfrom )(?<!\bsince )(?<!\buntil )(?<!\bby )\bmay\b(?!\s+\d)"
+    r"|\b(estimat\w*|around|roughly|approximately|approx|circa|rough|likely|probably|perhaps|maybe|might|could|assum\w*"
+    r"|guess\w*|expect\w*|we think|we believe|up to|between|project(?:ed|ion)s?|forecast|or so)\b|\b(?:est|ca?)\.\s",
     re.I,
 )
 _NEGATION = re.compile(r"not|never|cannot|\w+n['’]t|instead|rather")
 _REACH = 4  # how many words after a negation it may deny
 _TO_ASK = re.compile(r"\b(to ask|open questions?|questions? (?:for|to)|still open)\b", re.I)
-_SETTLED = re.compile(r"\b(answered|closed)\b", re.I)
+_ANSWERS = re.compile(r"\b(answers?|answered|closed|done|said|told|notes?|repl(?:y|ies|ied))\b", re.I)
 _FIGURES = re.compile(r"[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:%|percent\b|euros?\b|dollars?\b|pounds?\b)|\b\d[\d.,]*\d\b")
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
 _NOT_FIGURES = re.compile(
@@ -123,21 +126,20 @@ def _overlap(words: frozenset[str], sentence: frozenset[str]) -> float:
 
 @dataclass(frozen=True)
 class Finding:
-    """What a check found: its name, the change it proposes, and the register rows it rests on."""
+    """What a check found: its name and the change it proposes."""
 
     check: str
     proposal: Proposal
-    rows: tuple[str, ...] = ()  # the row concerned, then the rows that replace it
 
     def to_dict(self) -> dict[str, Any]:
-        """A proposal as ``findings.json`` holds it, with the check's name and the row ids added."""
-        return {"check": self.check, "rows": list(self.rows), **self.proposal.to_dict()}
+        """A proposal as ``findings.json`` holds it, with the check's name added."""
+        return {"check": self.check, **self.proposal.to_dict()}
 
 
 def _finding(
-    check: str, page: Page, s: Sentence, *, about: str, proposed: str, rows: Iterable[Row] = (), **proposal: Any
+    check: str, page: Page, s: Sentence, *, about: str, proposed: str, candidate: bool = True, **proposal: Any
 ) -> Finding:
-    """A finding on one sentence.
+    """A finding on one sentence: a candidate, unless the check is certain of it.
 
     Its key names the claim and the change proposed: an edit above the line does not reopen a
     settled ask, and an answer never settles a proposal the owner has not seen.
@@ -154,16 +156,16 @@ def _finding(
             current=s.text,
             proposed=proposed,
             key=hashlib.sha256(basis.encode("utf-8")).hexdigest()[:16],
+            candidate=candidate,
             **proposal,
         ),
-        rows=tuple(r.id for r in rows),
     )
 
 
 def _states(s: Sentence, row: Row, *, min_overlap: float) -> float:
     """How sure it is that the sentence states the row: cited, or enough of its words; else 0."""
     if row.ref in s.cited:
-        return _EXACT
+        return _NAMED
     share = _overlap(row.words, s.words)
     return round(share * 0.9, 2) if share >= min_overlap else 0.0
 
@@ -200,15 +202,12 @@ def check_superseded(
             sure = _states(s, row, min_overlap=min_overlap)
             if not sure or s.is_history:
                 continue
-            cited = row.ref in s.cited
-            if cited:
-                if any(r.ref in s.cited for r in new):  # it tells the change itself
-                    continue
-            elif (
+            if any(r.ref in s.cited for r in new) or _denies(s, dropped):  # it tells the change itself
+                continue
+            if row.ref not in s.cited and (
                 dropped.isdisjoint(s.words)
                 or _is_closer_to(new, s, row, frozenset())
                 or _is_closer_to(holds, s, row, dropped)
-                or _denies(s, dropped)
             ):
                 continue
             out.append(
@@ -217,14 +216,12 @@ def check_superseded(
                     page,
                     s,
                     about=row.id,
-                    rows=(row, *new),
                     verb="supersedes",
                     summary=f"states {row.id}, which is superseded",
                     proposed=proposed or f"remove it, or say it is no longer so ({row.status})",
                     why="the facts register marks it superseded",
                     evidence=(row.evidence(),),
                     confidence=sure,
-                    candidate=not cited,
                     weight="high",
                 )
             )
@@ -242,8 +239,7 @@ def check_estimates(
             sure = _states(s, row, min_overlap=min_overlap)
             if not sure or s.is_history or _HEDGE.search(" ".join((s.said, s.citations, *s.headings))):
                 continue
-            cited = row.ref in s.cited
-            if not cited and _is_closer_to(known, s, row, row.words):
+            if row.ref not in s.cited and _is_closer_to(known, s, row, row.words):
                 continue
             out.append(
                 _finding(
@@ -251,14 +247,12 @@ def check_estimates(
                     page,
                     s,
                     about=row.id,
-                    rows=(row,),
                     verb="refines",
                     summary=f"states {row.id}, an estimate, as a fact",
                     proposed=f"say it is an estimate, and cite [{row.id}]",
                     why="a reader cannot tell it from something we were told",
                     evidence=(row.evidence(),),
                     confidence=sure,
-                    candidate=not cited,
                 )
             )
     return out
@@ -276,12 +270,13 @@ def check_answered(
 
     def closeness(row: Row, s: Sentence) -> float:
         if leads(row, s) or row.ref in s.cited:
-            return _EXACT
+            return _NAMED
         return round(min(_overlap(row.words, s.words), _overlap(s.words, row.words)) * 0.9, 2)
 
     out = []
     for s in page.sentences:
-        listed = any(_TO_ASK.search(h) for h in s.headings) and not any(_SETTLED.search(h) for h in s.headings)
+        # Under "To ask", by topic or by person; but "What she said" below it holds answers.
+        listed = any(_TO_ASK.search(h) for h in s.headings) and not _ANSWERS.search(s.headings[-1])
         if not listed or re.match(r"\W*\[x\]", s.text, re.I):
             continue
         # The best match only, over every question: an open one worded alike must win over an answered one.
@@ -294,14 +289,12 @@ def check_answered(
                 page,
                 s,
                 about=best.id,
-                rows=(best,),
                 verb="supersedes",
                 summary=f"lists {best.id} as to ask, but it is answered",
                 proposed=f"drop it from the list: {best.answer or 'see ' + best.id}",
                 why="asking again what someone answered costs their goodwill",
                 evidence=(best.evidence(),),
                 confidence=closeness(best, s),
-                candidate=not leads(best, s),
                 weight="high",
             )
         )
@@ -335,10 +328,7 @@ def check_specific(
         if row is None or not (sure := _states(s, row, min_overlap=min_overlap)):
             continue
         what = f"{row.id}, a fact of this project"
-        cited = row.ref in s.cited
-        out.append(
-            _misplaced(page, s, what, rows=(row,), evidence=(row.evidence(),), confidence=sure, candidate=not cited)
-        )
+        out.append(_misplaced(page, s, what, evidence=(row.evidence(),), confidence=sure))
     return out
 
 
@@ -356,9 +346,9 @@ def check_private(page: Page, *, private_terms: Iterable[str]) -> list[Finding]:
         at = dict.fromkeys(text.count("\n", 0, start) + 1 for start in find_term(term, text))
         for nth, n in enumerate(at, 1):
             s = Sentence(lines[n - 1].strip(), n, nth=nth)
-            out.append(_misplaced(page, s, what, evidence=(term,), confidence=_EXACT))
-        if find_term(term, unicodedata.normalize("NFC", page.path.rsplit("/", 1)[-1])):
-            out.append(_misplaced(page, Sentence(page.path, 0), what, evidence=(term,), confidence=_EXACT))
+            out.append(_misplaced(page, s, what, evidence=(term,), confidence=_NAMED, candidate=False))
+        if find_term(term, unicodedata.normalize("NFC", page.name or page.path.rsplit("/", 1)[-1])):
+            out.append(_misplaced(page, Sentence(page.path, 0), what, evidence=(term,), confidence=_NAMED, candidate=False))
     return out
 
 
@@ -391,7 +381,7 @@ def check_unregistered(page: Page, *, facts: Sequence[Row], questions: Sequence[
                     summary=f"cites {i}, which no register has",
                     proposed="cite the right row, or add the missing one",
                     why="a reader cannot check it",
-                    confidence=_EXACT,
+                    confidence=_NAMED,
                 )
             )
         missing = sorted(_figures(s.said) - held)
@@ -407,7 +397,6 @@ def check_unregistered(page: Page, *, facts: Sequence[Row], questions: Sequence[
                     proposed="add the fact to the register with its source, and cite the row",
                     why="a figure in a page alone has no source and is missed when it changes",
                     confidence=_FIGURE,
-                    candidate=True,
                     weight="low",
                 )
             )
@@ -433,9 +422,8 @@ def check_unsourced(facts: Iterable[Row]) -> list[Finding]:
                 proposed=f"{r.id}: name its source, or mark it an estimate",
                 why="a fact with no source is an estimate",
                 evidence=(r.evidence(),),
-                confidence=_EXACT,
+                confidence=_NAMED,
             ),
-            rows=(r.id,),
         )
         for r in facts
         if not r.is_sourced and not r.is_estimate and not r.is_superseded
@@ -470,7 +458,7 @@ def check_behind(
                 summary=f"{len(late)} record(s) arrived since the register last changed ({changed})",
                 proposed="integrate them: " + ", ".join(sorted(late)),
                 why="the register may no longer say what we know",
-                confidence=_EXACT,
+                confidence=_NAMED,
                 key=hashlib.sha256(f"behind|{place}|{changed}".encode()).hexdigest()[:16],
             ),
         )

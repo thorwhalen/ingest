@@ -17,6 +17,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shlex
+from collections import Counter
 from collections.abc import MutableMapping
 from pathlib import Path
 from typing import Any
@@ -27,7 +28,7 @@ from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Proposal, decide
 from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
-from ingest.profile import Profile, load_profile, profiles_dir
+from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import pending as _pending
 from ingest.report import render_digest, render_index
 from ingest.state import JsonFile, data_root, expire_asks, open_ask, open_keys
@@ -394,16 +395,40 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
 #: Places that are not pages written from the registers: the registers themselves, a history, instructions.
 _NOT_DERIVED = ("facts", "questions", "decision", "skill")
 _LOG_FILE = "log.md"  # the third register: one line per absorption, so it names what was superseded
+_PAGE_SUFFIXES = (".md", ".markdown")
 
 
-def _markdown(profile: Profile) -> dict[Path, str]:
-    """The Markdown files under the knowledge targets, each with the kind of its most specific target."""
-    found: dict[Path, str] = {}
-    for k in profile.knowledge:
-        place = profile.resolve(k.path)
-        files = sorted(place.rglob("*.md")) if place.is_dir() else [place]
-        found |= {f: profile.knowledge_of(str(f)).kind for f in files if f.suffix == ".md" and f.is_file()}
+def _knowledge_files(profile: Profile) -> dict[Path, Knowledge]:
+    """The files to lint, each with its most specific knowledge target.
+
+    Markdown everywhere, and every file of a ``research`` target, where a private term may be
+    in anything. The raw and curated records are left out, unless a target names a place in them.
+    """
+    found = {}
+    for target in profile.knowledge:
+        place = profile.resolve(target.path)
+        for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
+            k = profile.knowledge_of(str(f))
+            wanted = f.suffix.lower() in _PAGE_SUFFIXES or k.kind == "research"
+            hidden = any(part.startswith(".") for part in f.relative_to(place).parts)
+            records = any(
+                f.is_relative_to(d) and not profile.resolve(k.path).is_relative_to(d)
+                for d in (profile.raw_path, profile.distil_dir)
+            )
+            if wanted and not hidden and not records and f.is_file():
+                found[f] = k
     return found
+
+
+def _text_of(path: Path) -> str | None:
+    """A file's text, or ``None`` when it is not text."""
+    data = path.read_bytes()
+    encoding = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        return data.decode("latin-1") if path.suffix.lower() in _PAGE_SUFFIXES else None
+    return None if "\0" in text else text.replace("\r\n", "\n")
 
 
 def lint(profile: str) -> dict[str, Any]:
@@ -411,8 +436,8 @@ def lint(profile: str) -> dict[str, Any]:
 
     Reads the profile's ``facts`` and ``questions`` targets, and compares every other page with
     them (see :mod:`ingest.lint`). Nothing is written. The result has the shape ``gate`` takes;
-    a proposal that rests on shared words is a ``candidate``, to be read before it is acted on.
-    A register the profile names but that is missing or empty is an error, never a clean result.
+    a proposal about a sentence is a ``candidate``, to be read before it is acted on. A register
+    or research folder that is missing or cannot be read is an error, never a clean result.
     """
     try:
         p = load_profile(profile)
@@ -422,36 +447,53 @@ def lint(profile: str) -> dict[str, Any]:
         settings = _lint.lint_settings(p.lint)
     except ValueError as e:
         return _fail("invalid", f"the profile's [lint] table: {e}")
-    registers = {kind: [k.path for k in p.knowledge if k.kind == kind] for kind in ("facts", "questions")}
-    if missing := [path for paths in registers.values() for path in paths if not p.resolve(path).exists()]:
-        return _fail("no_register", f"{p.name}: the profile names a register that is not there: {', '.join(missing)}")
-    kinds = _markdown(p)
-    show = {f: _display_path(p, str(f)) for f in kinds}
-    texts = {f: f.read_text(encoding="utf-8-sig", errors="replace") for f in kinds}
-    facts, questions = [], []
-    for f, kind in kinds.items():
-        if kind == "facts":
-            facts += _kb.parse_register(texts[f], place=show[f])
-        elif kind == "questions":
-            record = _kb.parse_question_record(texts[f], place=show[f])
-            questions += [record] if record else _kb.parse_register(texts[f], place=show[f])
-    if registers["facts"] and not facts:
-        return _fail("no_register", f"{p.name}: no fact read from the facts register: it needs Id, Fact, Status columns")
-    if not facts and not questions and not settings["private_terms"]:
+    targets = {kind: [k for k in p.knowledge if k.kind == kind] for kind in ("facts", "questions", "research")}
+    if missing := [k.path for ks in targets.values() for k in ks if not p.resolve(k.path).exists()]:
+        return _fail("not_found", f"{p.name}: the profile names a place that is not there: {', '.join(missing)}")
+    if settings["private_terms"] and not targets["research"]:
+        return _fail("invalid", f'{p.name}: private_terms needs a [[knowledge]] of kind "research" to look in')
+    if not any(targets.values()):
         return _fail(
             "no_register",
-            f"{p.name}: nothing to lint against. Give the profile a [[knowledge]] of kind \"facts\" or "
+            f'{p.name}: nothing to lint against. Give the profile a [[knowledge]] of kind "facts" or '
             '"questions": a table with Id, Fact (or Question) and Status columns',
         )
-    raw, distil = p.raw_path, p.distil_dir
+    files = _knowledge_files(p)
+    show = {f: _display_path(p, str(f)) for f in files}
+    texts = {f: _text_of(f) for f in files}
+    rows: dict[str, list[_kb.Row]] = {"facts": [], "questions": []}
+    read = set()
+    for f, k in files.items():
+        if k.kind in rows and texts[f] is not None:
+            record = _kb.parse_question_record(texts[f], place=show[f]) if k.kind == "questions" else None
+            found_rows = [record] if record else _kb.parse_register(texts[f], place=show[f])
+            rows[k.kind] += found_rows
+            read |= {k.path} if found_rows else set()
+    if unread := [k.path for k in targets["facts"] if k.path not in read]:
+        return _fail(
+            "no_register", f"{p.name}: no fact read from {', '.join(unread)}: a register has Id, Fact and Status columns"
+        )
+    facts, questions = rows["facts"], rows["questions"]
     pages = [
-        _kb.Page(show[f], texts[f], kind=kind, audience=p.audience_of(str(f)))
-        for f, kind in kinds.items()
-        if kind not in _NOT_DERIVED
-        and f.name.lower() != _LOG_FILE
-        and not (f.is_relative_to(raw) or f.is_relative_to(distil))
+        _kb.Page(
+            show[f],
+            texts[f],
+            kind=k.kind,
+            audience=p.audience_of(str(f)),
+            name=f.relative_to(p.resolve(k.path)).as_posix() if f != p.resolve(k.path) else f.name,
+        )
+        for f, k in files.items()
+        if texts[f] is not None
+        and k.kind not in _NOT_DERIVED
+        and (k.kind == "research" or f.name.lower() != _LOG_FILE)
     ]
-    waiting = _pending(_records(p, _store(p))) if raw.is_dir() else []
+    repeated = [ref for ref, n in Counter(r.ref for r in (*facts, *questions)).items() if n > 1]
+    notes = [
+        f"no question read from {k.path}" for k in targets["questions"] if k.path not in read
+    ]
+    notes += [f"not text, so not read: {show[f]}" for f in files if texts[f] is None]
+    notes += [f"more than one row has the id {ref}" for ref in repeated]
+    waiting = _pending(_records(p, _store(p))) if p.raw_path.is_dir() else []
     found = _lint.lint_pages(pages, facts=facts, questions=questions, pending=waiting, settings=settings)
     counts = {c: n for c in _lint.CHECKS if (n := sum(f.check == c for f in found))}
     return {
@@ -460,7 +502,7 @@ def lint(profile: str) -> dict[str, Any]:
             f"{p.name}: {len(found)} finding(s) in {len(pages)} page(s) against {len(facts)} fact(s) and "
             f"{len(questions)} question(s)"
             + (f" ({', '.join(f'{c} {n}' for c, n in counts.items())})" if counts else "")
-            + ("; no question read from the question register" if registers.get("questions") and not questions else "")
+            + "".join(f"; {note}" for note in notes)
         ),
         "text": "\n".join(
             f"{f.check:<12} {'candidate' if f.proposal.candidate else 'exact':<9} {f.proposal.target} {f.proposal.place}".rstrip()

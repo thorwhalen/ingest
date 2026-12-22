@@ -22,7 +22,7 @@ python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-
 | `guard.py` | the private-place check (fails closed) and `.gitignore` lines |
 | `gate.py` | `Proposal` (closed verbs), `decide` (modes, cap, dedupe, priority), `DEFAULT_POLICY` |
 | `kb.py` | reads a knowledge base (pure): register tables and qna records to `Row`s, pages to `Sentence`s with their line, headings and cited ids |
-| `lint.py` | judges it (pure): each `check_*` returns `Finding`s (a check name, a `Proposal`, the row ids); a match by wording is a `candidate`, which the gate only tells |
+| `lint.py` | judges it (pure): each `check_*` returns `Finding`s (a check name and a `Proposal`); one about a sentence is a `candidate`, which the gate only tells |
 | `state.py` | the asks ledger: open, answer, expire into the default |
 | `report.py` | `render_index`, `render_digest`, `pending` |
 | `tools.py` | the SSOT of operations for every surface |

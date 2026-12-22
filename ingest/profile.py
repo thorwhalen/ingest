@@ -204,12 +204,19 @@ class Profile:
             template=distil.get("template", ""),
             knowledge=tuple(Knowledge(**k) for k in data.get("knowledge", ())),
             acquaint_project=people.get("acquaint_project", ""),
-            gate=dict(data.get("gate") or {}),
-            watch=dict(data.get("watch") or {}),
-            lint=dict(data.get("lint") or {}),
+            gate=_table(data, "gate"),
+            watch=_table(data, "watch"),
+            lint=_table(data, "lint"),
             description=data.get("description", ""),
             source_file=source_file,
         )
+
+
+def _table(data: Mapping[str, Any], name: str) -> dict[str, Any]:
+    table = data.get(name) or {}
+    if not isinstance(table, Mapping):
+        raise ValueError(f"[{name}] must be a table, not {table!r}")
+    return dict(table)
 
 
 def find_profile(name_or_path: str) -> Path:

@@ -51,7 +51,9 @@ Run `ingest lint <profile>` after each absorption and before any meeting or deli
 - `unsourced`: a fact row with no source that is not marked an estimate;
 - `behind`: registers with no change for a long time while the raw layer grew (then: `ingest pending`).
 
-A cited id and a private term are matched exactly. Wording is matched by shared words, so those findings carry `"candidate": true`: some are wrong (`specific` most often), and a paraphrase that shares few words is missed, so `rg` the old numbers and names too. **Read each candidate before acting on it:** `ingest lint <profile> --json > findings.json`, delete the wrong ones from `proposals`, remove `candidate` from the right ones, then `ingest gate findings.json <profile>`, which only tells the candidates left. Pages that cite ids get the surest check. Headings, code, block quotes and struck-out text are not read as claims, but a private term is found anywhere in the file.
+Every finding about a sentence carries `"candidate": true`, because code cannot tell what a sentence means: wording is matched by shared words, so some findings are wrong (`specific` most often), and a paraphrase that shares few words is missed (`rg` the old numbers and names too). Pages that cite ids get the surest check. **Read each candidate before acting on it:** `ingest lint <profile> --json > findings.json`, delete the wrong ones from `proposals`, remove `candidate` from the right ones, then `ingest gate findings.json <profile>`, which only tells the candidates left. Headings, code, block quotes and struck-out text are not read as claims.
+
+A private term is certain, and is looked for in every text file of the `research` folder, its path included; the summary names the files that are not text.
 
 ## Converting an existing pile of notes
 

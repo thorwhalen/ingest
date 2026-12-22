@@ -11,7 +11,7 @@ judges what it reads: :mod:`ingest.lint` does.
 
 >>> page = Page("plan.md", "# Plan\\n\\nHire a van, the oven\\narrives on Monday [F01]. Then call Ada.")
 >>> [(s.line, s.said, s.cited) for s in page.sentences]
-[(3, 'Hire a van, the oven arrives on Monday .', ('F01',)), (4, 'Then call Ada.', ())]
+[(3, 'Hire a van, the oven arrives on Monday .', ('F1',)), (4, 'Then call Ada.', ())]
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ __all__ = [
     "parse_day",
     "parse_question_record",
     "parse_register",
+    "same_id",
 ]
 
 _WORD = re.compile(r"\w+(?:[.,:]\d+)*")
@@ -63,8 +64,8 @@ def content_words(text: str) -> frozenset[str]:
 
 # ------------------------------------------------------------------ Markdown
 
-#: An id as registers write them (F01, q-12), but not a quarter (Q3 2031).
-_ID = r"\b[A-Za-z]{1,3}-?\d{1,4}\b(?!\s+(?:19|20)\d\d\b)"
+#: An id as registers write them (F01, q-012, FACT-3), but not a quarter (Q3 2031).
+_ID = r"\b[A-Za-z]{1,6}-?\d{1,4}\b(?!\s+(?:19|20)\d\d\b)"
 _IDS = re.compile(_ID)
 _LINK_TARGET = r"(?:\([^()\n]*\)|\[[^\[\]\n]*\])"
 # [F01], [F01, F02], [F01](facts.md#f01), [F01][facts]; or [see F01], when it is not a link's text
@@ -74,11 +75,21 @@ _CITATION = re.compile(
 _LINK = re.compile(rf"!?\[([^\[\]\n]*)\]{_LINK_TARGET}")
 _WIKI_LINK = re.compile(r"\[\[(?:[^\[\]\n|]*\|)?([^\[\]\n|]*)\]\]")
 _STRUCK = re.compile(r"~~.*?~~|<(del|s|strike)>.*?</\1>", re.S | re.I)
-_FENCE = re.compile(r"^[ \t]*(`{3,}(?!`)|~{3,}(?!~)).*?^[ \t]*\1", re.S | re.M)
+_FENCE = re.compile(r"^[ \t]*(`{3,}(?=[^`\n]*$)|~{3,}(?!~)).*?^[ \t]*\1", re.S | re.M)
 _FRONT_MATTER = re.compile(r"\A---\s*\n(.*?)\n---\s*(?=\n|\Z)", re.S)
+_DEFINITION = re.compile(r"^ {0,3}\[[^\[\]\n]+\]:.*$", re.M)  # of a link or a footnote
 _UNSAID = re.compile(r"`[^`\n]*`|https?://\S+")
 _ITEM = re.compile(r"\s*(?:[-*+]|\d{1,3}[.)])\s+")
-_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!approx\.)(?<!e\.g\.)(?<!i\.e\.)\s+(?=[^\s\[a-z])")
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\bapprox\.)(?<!\best\.)(?<!\bc\.)(?<!\bca\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bno\.)\s+(?=[^\s\[a-z])")
+
+
+def same_id(text: str) -> str:
+    """An id as compared with others: case, hyphen and leading zeros do not count.
+
+    >>> same_id("q-012"), same_id("Q12"), same_id("F01")
+    ('Q12', 'Q12', 'F1')
+    """
+    return re.sub(r"(?<=[A-Z])-?0*(?=\d+$)", "", text.strip().upper())
 
 
 def _blank(m: re.Match) -> str:
@@ -119,32 +130,40 @@ class Row:
         """The content words of the row's text."""
         return content_words(self.text)
 
-    @property
+    @cached_property
     def ref(self) -> str:
-        """The id as compared with citations (upper case)."""
-        return self.id.upper()
+        """The id as compared with citations."""
+        return same_id(self.id)
+
+    @cached_property
+    def _state(self) -> str:
+        """The status without its remarks in brackets, lower case."""
+        return re.sub(r"\(.*?\)", " ", self.status).lower().strip(" \t*_")
+
+    @cached_property
+    def _supersession(self) -> re.Match | None:
+        return re.search(r"\b(?:superseded|replaced)\b(.*)", self._state)
 
     @property
     def is_superseded(self) -> bool:
         """Whether the row is kept only as history."""
-        return self.status.lower().startswith("superseded")
+        return bool(self._supersession)
 
     @property
     def is_estimate(self) -> bool:
         """Whether the row is our own reasoning: its status says so, or its id is an ``E`` one."""
-        return not self.is_superseded and (
-            self.status.lower().startswith("estimate") or bool(re.match(r"E-?\d", self.ref))
-        )
+        return not self.is_superseded and bool(re.match(r"\W*estimate", self._state) or re.match(r"E\d", self.ref))
 
     @property
     def is_general(self) -> bool:
         """Whether the fact is about the world (public, researched), not about this project."""
-        return self.status.lower().startswith(("public", "research"))
+        return bool(re.match(r"\W*(?:public|research)", self._state))
 
     @property
     def is_answered(self) -> bool:
         """Whether a question needs no more asking."""
-        return self.status.lower().startswith(("answered", "checked"))
+        partly = re.search(r"\b(?:part|partly|partially|half)\b", self._state)
+        return bool(re.match(r"\W*(?:answered|checked)\b", self._state)) and not partly
 
     @property
     def is_sourced(self) -> bool:
@@ -153,15 +172,12 @@ class Row:
 
     @property
     def replaced_by(self) -> list[str]:
-        """The ids after ``by`` in the status, its reason in brackets left out.
+        """The ids its status names as its replacements; what is in brackets does not count.
 
         >>> Row("F01", "x", "superseded by F02, F03 on 2031-03-05 (see F09)").replaced_by
-        ['F02', 'F03']
+        ['F2', 'F3']
         """
-        if not self.is_superseded:
-            return []
-        by = re.search(r"\bby\b(.*)", re.sub(r"\(.*?\)", " ", self.status))
-        return [i.upper() for i in _IDS.findall(by[1])] if by else []
+        return [same_id(i) for i in _IDS.findall(self._supersession[1])] if self.is_superseded else []
 
     def evidence(self) -> str:
         """The row as a finding quotes it."""
@@ -208,13 +224,17 @@ def _plain(cell: str) -> str:
 def _tables(text: str) -> Iterator[dict[str, str]]:
     """Each row of each table, as ``{lower-case column: cell}``."""
     header: list[str] = []
+    piped = False  # whether the table's rows start with a pipe: then a line that does not is no row
     lines = _prose(text).splitlines()
     for line, following in zip(lines, [*lines[1:], ""], strict=True):
+        if not line.strip():
+            continue  # a blank line (or a comment) between two rows
         if "|" not in line:
             header = []
         elif "|" in following and _DELIMITER.fullmatch(following):
+            piped = line.lstrip().startswith("|")
             header = [_plain(c).lower().split("(")[0].strip() for c in _cells(line)]
-        elif header and not _DELIMITER.fullmatch(line):
+        elif header and not _DELIMITER.fullmatch(line) and (not piped or line.lstrip().startswith("|")):
             yield dict.fromkeys(header, "") | dict(zip(header, _cells(line), strict=False))
 
 
@@ -251,7 +271,8 @@ def parse_question_record(text: str, *, place: str = "") -> Row | None:
     True
     """
     m = _FRONT_MATTER.match(text)
-    meta = dict(re.findall(r"^([A-Za-z_]\w*):[ \t]*(.*)$", m[1], re.M)) if m else {}
+    found = re.findall(r"^([A-Za-z_]\w*):[ \t]*(.*?)[ \t]*$", m[1], re.M) if m else []
+    meta = {k: v[1:-1] if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'" else v for k, v in found}
     if not meta.get("question"):
         return None
     return Row(
@@ -286,8 +307,8 @@ def parse_day(text: str) -> dt.date | None:
 
 # ------------------------------------------------------------------ pages
 
-_PAST = re.compile(r"\b(superseded|no longer|formerly|previously|used to|originally|at first)\b", re.I)
-_HISTORY = re.compile(r"\b(history|superseded|changelog|change log|log|archive)\b", re.I)
+_PAST = re.compile(r"\b(superseded|no longer|formerly|previously|(?<!\bis )(?<!\bare )used to|originally|at first)\b", re.I)
+_HISTORY = re.compile(r"\W*(?:[\w’'-]+\s)?(?:history|change ?log|log|archive)\W*|.*\bsuperseded\b.*|history of .*", re.I)
 
 
 @dataclass(frozen=True)
@@ -322,13 +343,13 @@ class Sentence:
 
     @cached_property
     def cited(self) -> tuple[str, ...]:
-        """The ids in square brackets, outside struck-out text, in upper case."""
-        return tuple(dict.fromkeys(i.upper() for i in _IDS.findall(self.citations)))
+        """The ids in square brackets, outside struck-out text, as :func:`same_id` writes them."""
+        return tuple(dict.fromkeys(same_id(i) for i in _IDS.findall(self.citations)))
 
     @cached_property
     def is_history(self) -> bool:
         """Whether it is about the past: it says so, quotes someone, or sits under a history or log heading."""
-        return self.quoted or bool(_PAST.search(self.said)) or any(_HISTORY.search(h) for h in self.headings)
+        return self.quoted or bool(_PAST.search(self.said)) or any(_HISTORY.fullmatch(h) for h in self.headings)
 
 
 @dataclass(frozen=True)
@@ -339,6 +360,7 @@ class Page:
     text: str
     kind: str = "notes"
     audience: str = "private"
+    name: str = ""  # its path within its knowledge target, folders included
 
     @cached_property
     def sentences(self) -> tuple[Sentence, ...]:
@@ -367,7 +389,7 @@ class Page:
         headings: dict[int, str] = {}
         block: list[tuple[int, str]] = []
         was_quoted = was_row = False
-        for n, line in enumerate(_UNSAID.sub(" ", _prose(self.text)).splitlines(), 1):
+        for n, line in enumerate(_UNSAID.sub(" ", _DEFINITION.sub("", _prose(self.text))).splitlines(), 1):
             heading = re.match(r"(#{1,6})\s+(.*)", line)
             quoted = line.lstrip().startswith(">")
             line = re.sub(r"^\s*(?:>\s?)+", "", line)
@@ -393,8 +415,10 @@ def find_term(term: str, text: str) -> Iterable[int]:
     >>> [len(list(find_term("Ada Loaf", t))) for t in ("ask _ada loaf_", "/ada-loaf/x", "Ada\\nLoaf", "Adaloafs")]
     [1, 1, 1, 0]
     """
-    words = re.findall(r"[^\W_]+", term)
+    words = [w for w in re.split(r"[\s_-]+", term) if re.search(r"[^\W_]", w)]
     if not words:
         return []
-    pattern = r"(?<![^\W_])" + r"[\W_]+".join(map(re.escape, words)) + r"(?![^\W_])"
+    begins, ends = (r"[^\W_]" if re.match(r"[^\W_]", c) else "" for c in (words[0][0], words[-1][-1]))
+    pattern = r"[\W_]+".join(map(re.escape, words))
+    pattern = (f"(?<!{begins})" if begins else "") + pattern + (f"(?!{ends})" if ends else "")
     return [m.start() for m in re.finditer(pattern, text, re.I)]

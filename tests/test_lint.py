@@ -7,7 +7,7 @@ import pytest
 
 from ingest import guard, tools
 from ingest.gate import decide
-from ingest.kb import Page, parse_question_record, parse_register
+from ingest.kb import Page, Row, parse_question_record, parse_register
 from ingest.lint import (
     CHECKS,
     check_answered,
@@ -53,7 +53,7 @@ def _found(check, text, **kw):
 def test_the_register_is_read_with_its_statuses():
     assert [r.id for r in facts] == ["F01", "F02", "F03", "E01", "F04", "F05"]
     first = facts[0]
-    assert first.is_superseded and first.replaced_by == ["F02"] and "~" not in first.text
+    assert first.is_superseded and first.replaced_by == ["F2"] and "~" not in first.text
     assert [r.id for r in facts if r.is_estimate] == ["E01"]
     assert [r.is_answered for r in questions] == [True, False, False]
 
@@ -74,10 +74,13 @@ def test_escaped_pipes_and_tables_that_are_no_register():
         "Hire a van [F01](facts.md#f01).",
         "Hire a van [F01][facts].",
         "Hire a van [see f01].",
+        "Hire a van [F-1].",
+        "Hire a van, the crane is used to lift it [F01].",
         "Hire a van, since the new\noven arrives on Monday.",
         "The [new oven](o.md) arrives on Monday.",
         "The [new oven][o] arrives on Monday.",
         "The [[new oven]] arrives on Monday.",
+        "Run ```bake```: the new oven arrives on Monday.",
     ],
 )
 def test_the_old_wording_of_a_superseded_fact_is_found(text):
@@ -105,6 +108,10 @@ def test_the_old_wording_of_a_superseded_fact_is_found(text):
         "<!--\nThe new oven arrives on Monday.\n-->",
         "- run:\n  ```\n  The new oven arrives on Monday.\n  ```",
         "<del>The new oven arrives on Monday.</del>",
+        "The new oven does not come on Monday any more [F01].",
+        "## History\n\nIt was to be Monday [F01].\n\n[F01]: facts.md#f01",
+        "Hire a van [F02].\n\n[^F01]: see the facts register",
+        "# Decision log\n\nThe new oven arrives on Monday.",
     ],
 )
 def test_what_is_not_stale_is_left_alone(text):
@@ -126,6 +133,7 @@ def test_only_what_changed_is_stale_and_one_shared_word_is_no_match():
     ("<!-- a\nb\nc -->\nThe new oven arrives on Monday.", 4),
     ("| Item | Note |\n|---|---|\n| Van | small |\n| Oven | the new oven arrives Monday |", 4),
     ("The new oven arrives on Monday.\n> Good, she said.", 1),
+    ("```bake``` is the command.\n\nThe new oven arrives on Monday.\n\n```\nx\n```", 3),
     ("We need a van.\nHire it soon, the new\noven arrives on Monday. Then rest.", 2),
 ])
 def test_a_finding_names_the_line_its_sentence_starts_on(text, line):
@@ -145,6 +153,10 @@ def test_an_estimate_needs_a_word_that_says_so():
                "We estimate that\na second oven would pay for itself in 18 months.",
                "## Our estimates\n\n- A second oven would pay for itself in 18 months",
                "A second oven used to pay for itself in 18 months.",
+               "A second oven would pay for itself in est. 18 months [E01].",
+               "A second oven would pay for itself in c. 18 months [E01].",
+               "Buy the second oven: ≈18 months [E01].", "Buy the second oven: 18 months or so [E01].",
+               "Buy the second oven: a rough 18 months [E01].", "It is a projection: 18 months [E01].",
                "The north shop sells 140 loaves a day [F03]."):
         assert _found(check_estimates, ok, facts=facts) == []
     for stated in ("A second oven, bought in May, would pay for itself in 18 months.",
@@ -177,7 +189,7 @@ def test_a_live_row_that_says_the_same_wins_over_a_stale_or_estimated_one():
 
 def test_what_is_proposed_is_what_holds_now_not_a_row_superseded_since():
     [f] = check_superseded(Page("p.md", "The loan ends in 2034."), facts=HALLS)
-    assert f.proposal.proposed == "The loan ends in 2038 [F6]" and f.rows == ("F4", "F6")
+    assert f.proposal.proposed == "The loan ends in 2038 [F6]" and "F4" in f.proposal.evidence[0]
     [p] = _found(check_superseded, "The café opens on Sundays.", facts=HALLS)
     assert p.proposed.startswith("remove it")
     loop = parse_register("| Id | Fact | Status |\n|---|---|---|\n| F1 | the oven is red | superseded by F2 |\n"
@@ -204,13 +216,16 @@ def test_an_answered_question_is_dropped_from_the_to_ask_list():
 
 - Q01: deliveries
 
+### What she said
+
+- Q01: Tuesdays, before nine
+
 ## Notes
 
 - Which day are deliveries made to the north shop?
 """
     found = _found(check_answered, page, questions=questions)
     assert [(p.place, "Tuesdays" in p.proposed) for p in found] == [("line 6", True), ("line 13", True)]
-    assert [p.candidate for p in found] == [True, False]  # matched by its words, then headed by its id
 
 
 @pytest.mark.parametrize("item", ["Follow-up to Q01: is it before noon?", "What were the Q01 2031 takings?",
@@ -225,8 +240,8 @@ def test_an_item_that_only_mentions_an_answered_question_stays(item):
 def test_generic_research_holds_nothing_of_the_project():
     page = "Ovens last ten years. The north shop sells 140 loaves a day. Rye flour keeps six months. Buy one [F05]."
     worded, cited = _found(check_specific, page, facts=facts)
-    assert worded.summary == "generic research holds F03, a fact of this project" and worded.candidate
-    assert "F05" in cited.summary and not cited.candidate
+    assert worded.summary == "generic research holds F03, a fact of this project"
+    assert "F05" in cited.summary
     public = parse_register("| Id | Fact | Status |\n|---|---|---|\n| F1 | Rye keeps for a year | superseded by F2 |\n"
                             "| F2 | Rye keeps for six months | public |\n")
     assert _found(check_specific, "Rye keeps for a year.", facts=public) == []
@@ -244,10 +259,12 @@ def test_a_private_term_is_found_wherever_it_is_in_the_file(text):
 
 def test_private_terms_are_whole_words_and_the_file_name_counts():
     assert _found(check_private, "Adaptive ovens. A dome.", private_terms=["ada", "", " "]) == []
-    [f] = check_private(Page("kb/research/ada-ovens.md", "Ovens."), private_terms=["Ada"])
-    assert f.proposal.current == "kb/research/ada-ovens.md"
+    [f] = check_private(Page("kb/research/ada/ovens.md", "Ovens.", name="ada/ovens.md"), private_terms=["Ada"])
+    assert f.proposal.current == "kb/research/ada/ovens.md"
     two = _found(check_private, "Ada.\n\nAda.", private_terms=["Ada"])
     assert [p.place for p in two] == ["line 1", "line 3"] and two[0].key != two[1].key
+    assert _found(check_private, "Vitamin C is fine.", private_terms=["C++"]) == []
+    assert len(_found(check_private, "Written in C++.", private_terms=["C++"])) == 1
     a, b = _found(check_private, "Ada and Bram.", private_terms=["Ada", "Bram"])
     assert a.key != b.key
 
@@ -255,8 +272,7 @@ def test_private_terms_are_whole_words_and_the_file_name_counts():
 def test_unknown_ids_and_figures_no_row_holds():
     page = "Sales are up [F99]. See [the note](F98.md) and [F03]. The fryer costs €1,250. It sells 140 loaves."
     ids, figure = _found(check_unregistered, page, facts=facts)
-    assert "F99" in ids.summary and not ids.candidate
-    assert "1250" in figure.summary and figure.candidate
+    assert "F99" in ids.summary and "1250" in figure.summary
     [p] = _found(check_unregistered, "The café seats 32 and costs €99,000 a year [F05].", facts=facts)
     assert "99000" in p.summary and "32" not in p.summary
     [p] = _found(check_unregistered, "Buy it [F99](facts.md).", facts=facts)
@@ -324,6 +340,8 @@ def test_a_qna_record_is_a_question_row():
     row = parse_question_record("---\nid: q-001\nquestion: Is it: open?\nstatus: checked\nworking_answer: yes\n---\n")
     assert (row.id, row.text, row.is_answered, row.answer) == ("q-001", "Is it: open?", True, "yes")
     assert parse_question_record("# A page") is None
+    quoted = parse_question_record('---\nid: "q-001"\nquestion: "Which day?"\nstatus: \'answered\'\n---\n')
+    assert quoted.is_answered and (quoted.id, quoted.text) == ("q-001", "Which day?")
 
 
 TABLE = "| Id | Fact | Status | Source |\n|---|---|---|---|\n"
@@ -339,6 +357,28 @@ TABLE = "| Id | Fact | Status | Source |\n|---|---|---|---|\n"
 def test_the_ways_a_register_is_written(text):
     [row] = parse_register(text)
     assert (row.id, row.text, row.is_superseded, row.replaced_by) == ("F1", "a b", True, ["F2"])
+
+
+@pytest.mark.parametrize("status, by", [
+    ("stated (ada); superseded by F02 on 2031-03-05", ["F2"]), ("❌ superseded by F-02", ["F2"]),
+    ("replaced by F02", ["F2"]), ("SUPERSEDED BY F02", ["F2"]), ("superseded → F02", ["F2"]),
+    ("superseded: see F02 and F03", ["F2", "F3"]), ("superseded (see F09)", []),
+])
+def test_the_ways_a_status_says_superseded(status, by):
+    row = Row("F01", "x", status)
+    assert row.is_superseded and row.replaced_by == by
+
+
+def test_statuses_that_only_look_alike():
+    assert not Row("F01", "x", "stated (it superseded F00)").is_superseded
+    assert [Row("Q1", "x", s).is_answered for s in ("Answered", "**answered**", "answered in part", "unanswered")] == [
+        True, True, False, False]
+
+
+def test_rows_after_a_blank_line_a_comment_or_a_wrapped_cell_are_read():
+    text = TABLE + "| F1 | a | stated | s |\n\n| F2 | b | stated | s |\n<!-- later -->\n| F3 | c\nmore | stated | s |\n| F4 | d | stated | s |\n"
+    assert [r.id for r in parse_register(text)] == ["F1", "F2", "F3", "F4"]
+    assert parse_register(TABLE + "\nA paragraph.\n\n| F1 | a | stated | s |\n") == []
 
 
 def test_a_row_with_missing_cells_is_still_a_row():
@@ -424,7 +464,6 @@ def test_lint_reads_the_profile_and_its_findings_go_through_the_gate(bakery):
         ("unsourced", "kb/facts.md"),
     ]
     assert out["counts"]["superseded"] == 2 and "kb/brief.md line 3" in out["text"]
-    assert out["proposals"][0]["rows"] == ["F01", "F02"]
     assert {f: f.read_bytes() for f in bakery.rglob("*") if f.is_file()} == before
 
     def modes(proposals):
@@ -457,7 +496,15 @@ def test_a_register_that_cannot_be_read_is_never_a_clean_result(bakery):
     good = path.read_text()
     path.write_text(good.replace('"kb/facts.md"', '"kb/fact.md"'))
     out = tools.lint("bakery")
-    assert not out["ok"] and out["error_kind"] == "no_register" and "kb/fact.md" in out["summary"]
+    assert not out["ok"] and out["error_kind"] == "not_found" and "kb/fact.md" in out["summary"]
+    path.write_text(good.replace('"kb/research"', '"kb/reserch"'))
+    assert "kb/reserch" in tools.lint("bakery")["summary"]
+    path.write_text(good.replace('kind = "research"', 'kind = "notes"'))
+    out = tools.lint("bakery")
+    assert not out["ok"] and "private_terms" in out["summary"]
+    path.write_text(good + '[[knowledge]]\npath = "kb/log.md"\nkind = "facts"\n')
+    out = tools.lint("bakery")  # one register of two is not enough
+    assert not out["ok"] and "no fact read from kb/log.md" in out["summary"]
     path.write_text(good.replace('"kb/facts.md"', '"kb/log.md"'))
     out = tools.lint("bakery")
     assert not out["ok"] and "no fact read" in out["summary"]
@@ -478,6 +525,36 @@ def test_a_question_table_is_read_and_raw_records_are_not_pages(bakery):
     assert not [p for p in out["proposals"] if "comms" in p["target"]]
 
 
+def test_a_private_term_is_found_in_any_file_of_the_research_folder(bakery):
+    research = bakery / "kb/research"
+    files = {"log.md": b"Ada asked.", "a.txt": b"Ada", "b.csv": b"x,Ada", "c.MD": b"Ada", "ada/d.md": b"Ovens.",
+             "e.md": "Ada".encode("utf-16"), "f.pdf": b"%PDF\xff\x00Ada", ".cache/g.md": b"Ada"}
+    for name, data in files.items():
+        (research / name).parent.mkdir(exist_ok=True)
+        (research / name).write_bytes(data)
+    out = tools.lint("bakery")
+    found = {p["target"].removeprefix("kb/research/") for p in out["proposals"] if p["check"] == "specific"}
+    assert found == {"log.md", "a.txt", "b.csv", "c.MD", "ada/d.md", "e.md", "ovens.md"}
+    assert "not text, so not read: kb/research/f.pdf" in out["summary"]
+
+
+def test_a_knowledge_base_inside_the_curated_folder_is_still_read(bakery):
+    path = bakery / "bakery.toml"
+    path.write_text(path.read_text() + '[distil]\npath = "kb"\n')
+    assert tools.lint("bakery")["counts"]["superseded"] == 2
+
+
+def test_two_rows_with_one_id_are_said(bakery):
+    facts_md = bakery / "kb/facts.md"
+    facts_md.write_text(facts_md.read_text() + "| F-1 | Another | stated | x | 2031-01-01 |\n")
+    assert "more than one row has the id F1" in tools.lint("bakery")["summary"]
+
+
+def test_the_digest_says_where_a_candidate_is_and_what_it_says(bakery):
+    text = tools.gate(json.dumps(tools.lint("bakery")), "bakery", write=False)["text"]
+    assert "line 3: The new oven arrives on Monday." in text
+
+
 def test_folders_and_dangling_links_named_like_pages_are_passed_over(bakery):
     (bakery / "kb/old.md").mkdir()
     try:
@@ -493,8 +570,19 @@ def test_lint_says_when_there_is_nothing_to_check_against(bakery):
     assert not out["ok"] and out["error_kind"] == "no_register" and "facts" in out["summary"]
 
 
+def test_every_finding_about_a_sentence_waits_to_be_read():
+    page = "Hire a van [F01]. Buy one [E01]. See [F99].\n\n## To ask\n\n- Q01: deliveries\n"
+    found = lint_pages([Page("p.md", page), Page("r.md", "Ada sells 140 loaves [F03].", kind="research")],
+                       facts=facts, questions=questions, settings={"private_terms": ["Ada"]})
+    certain = {(f.check, f.proposal.target) for f in found if not f.proposal.candidate}
+    assert certain == {("unsourced", "facts.md"), ("specific", "r.md")}
+    assert {f.check for f in found if f.proposal.candidate} == {
+        "superseded", "estimate", "unregistered", "answered", "specific"}
+
+
 @pytest.mark.parametrize("line, named", [('min_overlap = "high"', "min_overlap"), ("private_term = ['Ada']", "private_term"),
-                                         ("stale_days = true", "stale_days")])
+                                         ("stale_days = true", "stale_days"), ("min_overlap = 60", "min_overlap"),
+                                         ("min_overlap = nan", "min_overlap")])
 def test_a_bad_lint_setting_is_refused_by_name(bakery, line, named):
     path = bakery / "bakery.toml"
     path.write_text(path.read_text() + line + "\n")
