@@ -19,6 +19,7 @@ ingest.record
       folder_store
       iter_records
       read_record
+      reopen
       set_status
       verify
    

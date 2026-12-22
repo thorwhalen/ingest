@@ -15,8 +15,9 @@ skill), what it says now, what it should say, why, and the quote it rests on.
   already proposed, a skill proposal, a low-confidence contradiction). Told, not asked.
 - `ask`: consequential. Contradicts or supersedes something entrenched (a decision, an
   ADR, a standing instruction), changes anything a client, partner or the public reads,
-  sends anything, deletes anything, or touches money or a commitment. Asked once, in one
-  digest, with a recommendation and a default that applies when the ask expires.
+  sends anything, deletes anything, or touches money or a commitment; or would integrate
+  the same bytes a second time. Asked once, in one digest, with a recommendation and a
+  default that applies when the ask expires.
 
 Following the owner’s standing rule (reversible and routine writes run without asking;
 gates only on the irreversible, costly, outward-facing or secret-bearing) and Horvitz’s
@@ -73,7 +74,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

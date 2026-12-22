@@ -16,8 +16,12 @@ integration: {status: none, into: [], outstanding: ""}
 Filing is idempotent: the `key` of a record is the hash of its source and its content,
 so filing the same item twice changes nothing, and a changed item (an edited message, a
 fuller transcript) becomes a new record that `supersedes` the old one. The record is
-never edited after the fact except through [`set_status()`](#ingest.record.set_status) and [`add_edit()`](#ingest.record.add_edit), which
-keep a dated trail. Records of another schema are read too when the profile lists it
+never edited after the fact except through [`set_status()`](#ingest.record.set_status), [`add_edit()`](#ingest.record.add_edit),
+[`reopen()`](#ingest.record.reopen) and a second arrival, which keep a dated trail.
+
+The same bytes are filed once per place. An item from another source whose every file is
+already held by one record adds a line to that record’s `received_again` and creates
+nothing: whether to integrate it a second time is a question for the gate. Records of another schema are read too when the profile lists it
 (`[raw] also_read_schemas`), so a project’s older records share the index.
 
 The store is a `MutableMapping` of `"<record id>/<file name>"` to bytes (seam
@@ -50,19 +54,23 @@ False
 | [`folder_store`](#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
 | [`iter_records`](#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`. |
 | [`read_record`](#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                            |
+| [`reopen`](#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                 |
 | [`set_status`](#ingest.record.set_status)(record_id, status, \*, store[, ...]) | Move a record's integration status, adding where it went and what is still outstanding.            |
 | [`verify`](#ingest.record.verify)(record_id, \*, store)                    | Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).     |
 
 ### Classes
 
-| [`Filed`](#ingest.record.Filed)(record, created[, superseded])   | The result of filing one item: the record, and whether this call created it.   |
-|-----------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| [`Filed`](#ingest.record.Filed)(record, created[, superseded, again])   | The result of filing one item: the record, and whether this call created it.   |
+|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
-### *class* ingest.record.Filed(record, created, superseded=None)
+### *class* ingest.record.Filed(record, created, superseded=None, again=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 The result of filing one item: the record, and whether this call created it.
+
+`again` is set when the item is a second copy of what `record` already holds: the
+line of the record’s `received_again` that says where and when it came.
 
 #### *property* id *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
@@ -97,6 +105,10 @@ records already in the store, when the caller files a batch (read once, appended
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
 
+An item from another source whose files one record already holds is not filed again: that
+record is returned, with `Filed.again` set. (A known source that now holds what
+another one does is a change to that source, so it is filed.)
+
 * **Return type:**
   [`Filed`](#ingest.record.Filed)
 
@@ -117,6 +129,15 @@ Every readable record in the store, oldest id first: this schema, plus those nam
 ### ingest.record.read_record(record_id, `*`, store)
 
 The parsed `record.yaml` of one record.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.record.reopen(record_id, why, `*`, store)
+
+Put a record back among those to integrate, whatever became of it.
+
+Where it went and what was outstanding are kept; `why` goes in its history.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

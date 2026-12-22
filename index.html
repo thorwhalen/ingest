@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=1fd71caa"></script>
+    <script src="_static/documentation_options.js?v=bbaf98b3"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.6" />
+  <meta name="docsearch:version" content="0.0.7" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -347,12 +347,12 @@ ingest<span class="w"> </span>pending<span class="w"> </span>myproject<span clas
 <h2>The two stages<a class="headerlink" href="#the-two-stages" title="Link to this heading">#</a></h2>
 <p>Archives, data pipelines and LLM wikis all separate the same two stages, and so does <code class="docutils literal notranslate"><span class="pre">ingest</span></code>:</p>
 <ol class="arabic simple">
-<li><p><strong>Accession</strong> (automatic, idempotent, never waits on a person). The item is filed in the place its project’s <em>profile</em> names, one folder per record (<code class="docutils literal notranslate"><span class="pre">&lt;YYYYMMDD&gt;__&lt;slug&gt;/</span></code>). The folder holds the parts exactly as they came and a <code class="docutils literal notranslate"><span class="pre">record.yaml</span></code>: where the item came from, when, a sha256 for every file, every edit made to the copy, and how far it has been integrated (<code class="docutils literal notranslate"><span class="pre">none</span></code>, <code class="docutils literal notranslate"><span class="pre">partial</span></code>, <code class="docutils literal notranslate"><span class="pre">integrated</span></code>, plus what is still outstanding). Filing the same item twice changes nothing. A changed item, such as an edited message or a fuller transcript, becomes a new record that <code class="docutils literal notranslate"><span class="pre">supersedes</span></code> the old one. <code class="docutils literal notranslate"><span class="pre">INDEX.md</span></code>, the guide to the raw material, is regenerated each time.</p></li>
+<li><p><strong>Accession</strong> (automatic, idempotent, never waits on a person). The item is filed in the place its project’s <em>profile</em> names, one folder per record (<code class="docutils literal notranslate"><span class="pre">&lt;YYYYMMDD&gt;__&lt;slug&gt;/</span></code>). The folder holds the parts exactly as they came and a <code class="docutils literal notranslate"><span class="pre">record.yaml</span></code>: where the item came from, when, a sha256 for every file, every edit made to the copy, and how far it has been integrated (<code class="docutils literal notranslate"><span class="pre">none</span></code>, <code class="docutils literal notranslate"><span class="pre">partial</span></code>, <code class="docutils literal notranslate"><span class="pre">integrated</span></code>, plus what is still outstanding). Filing the same item twice changes nothing. A changed item, such as an edited message or a fuller transcript, becomes a new record that <code class="docutils literal notranslate"><span class="pre">supersedes</span></code> the old one. The same bytes sent again from elsewhere are not filed or integrated a second time: the record notes that they came again, and you are asked whether to integrate them again (by default, no). <code class="docutils literal notranslate"><span class="pre">INDEX.md</span></code>, the guide to the raw material, is regenerated each time.</p></li>
 <li><p><strong>Integration</strong> (an agent, following the shipped <code class="docutils literal notranslate"><span class="pre">ingest</span></code> skill). The agent writes takeaways from the fullest source, then ties each claim back to what the project already holds. Every tie-back is a typed <em>proposal</em>: <code class="docutils literal notranslate"><span class="pre">new</span></code>, <code class="docutils literal notranslate"><span class="pre">confirms</span></code>, <code class="docutils literal notranslate"><span class="pre">refines</span></code>, <code class="docutils literal notranslate"><span class="pre">extends</span></code>, <code class="docutils literal notranslate"><span class="pre">contradicts</span></code>, <code class="docutils literal notranslate"><span class="pre">supersedes</span></code> or <code class="docutils literal notranslate"><span class="pre">noop</span></code>. The <strong>gate</strong> decides, for each proposal, whether it is:</p>
 <ul class="simple">
 <li><p>done now (<code class="docutils literal notranslate"><span class="pre">act</span></code>: private, reversible, additive);</p></li>
 <li><p>told in the run’s digest (<code class="docutils literal notranslate"><span class="pre">digest</span></code>);</p></li>
-<li><p>asked of you once, with a recommendation and a default that applies if the ask expires (<code class="docutils literal notranslate"><span class="pre">ask</span></code>: it contradicts a decision, changes something others read, sends, deletes, or touches money).</p></li>
+<li><p>asked of you once, with a recommendation and a default that applies if the ask expires (<code class="docutils literal notranslate"><span class="pre">ask</span></code>: it contradicts a decision, changes something others read, sends, deletes, touches money, or would integrate the same material twice).</p></li>
 </ul>
 </li>
 </ol>
@@ -428,7 +428,7 @@ ingest<span class="w"> </span>watch-plan<span class="w"> </span>myproject<span c
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 03:15 UTC from <a href="https://github.com/thorwhalen/ingest/commit/3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6">3aac13e</a> (main) · ingest 0.0.6 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 04:02 UTC from <a href="https://github.com/thorwhalen/ingest/commit/81b51a8b6416da157e33119817d3221093452ba4">81b51a8</a> (main) · ingest 0.0.7 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               

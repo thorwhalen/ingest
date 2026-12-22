@@ -129,7 +129,7 @@ A profile path made absolute against `root` (`~` expanded).
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
 
-### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -173,6 +173,10 @@ records already in the store, when the caller files a batch (read once, appended
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
+
+An item from another source whose files one record already holds is not filed again: that
+record is returned, with `Filed.again` set. (A known source that now holds what
+another one does is a change to that source, so it is filed.)
 
 * **Return type:**
   [`Filed`](ingest.record.html.md#ingest.record.Filed)

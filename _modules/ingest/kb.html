@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=1fd71caa"></script>
+    <script src="../../_static/documentation_options.js?v=bbaf98b3"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.6" />
+  <meta name="docsearch:version" content="0.0.7" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -801,7 +801,9 @@ window.runMermaid = runMermaid;</script>
 <span class="n">_DEFINITION</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^ {0,3}\[[^\[\]\n]+\]:.*$"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">M</span><span class="p">)</span>  <span class="c1"># of a link or a footnote</span>
 <span class="n">_UNSAID</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"`[^`\n]*`|https?://\S+"</span><span class="p">)</span>
 <span class="n">_ITEM</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\s*(?:[-*+]|\d{1,3}[.)])\s+"</span><span class="p">)</span>
-<span class="n">_SENTENCE_END</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?&lt;=[.!?])(?&lt;!\bapprox\.)(?&lt;!\best\.)(?&lt;!\bc\.)(?&lt;!\bca\.)(?&lt;!\be\.g\.)(?&lt;!\bi\.e\.)(?&lt;!\bno\.)\s+(?=[^\s\[a-z])"</span><span class="p">)</span>
+<span class="n">_SENTENCE_END</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"(?&lt;=[.!?])(?&lt;!\bapprox\.)(?&lt;!\best\.)(?&lt;!\bc\.)(?&lt;!\bca\.)(?&lt;!\be\.g\.)(?&lt;!\bi\.e\.)(?&lt;!\bno\.)\s+(?=[^\s\[a-z])"</span>
+<span class="p">)</span>
 
 
 <div class="viewcode-block" id="same_id">
@@ -839,7 +841,9 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">_ID_LOWER</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"[a-z]{1,6}-?\d{1,4}\b"</span>
 <span class="c1">#: Our own reasoning, said in the first words of a status: "our estimate", not "replaces the estimate E01".</span>
-<span class="n">_ESTIMATED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">rf</span><span class="s2">"\W*(?!(?:not?|was)\b)(?:[\w’'-]+\s+)</span><span class="se">{{</span><span class="s2">0,2</span><span class="se">}}</span><span class="s2">(?:estimate|assum)\w*\b(?!\s+</span><span class="si">{</span><span class="n">_ID_LOWER</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+<span class="n">_ESTIMATED</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">rf</span><span class="s2">"\W*(?!(?:not?|was)\b)(?:[\w’'-]+\s+)</span><span class="se">{{</span><span class="s2">0,2</span><span class="se">}}</span><span class="s2">(?:estimate|assum)\w*\b(?!\s+</span><span class="si">{</span><span class="n">_ID_LOWER</span><span class="si">}</span><span class="s2">)"</span>
+<span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_supersession</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
@@ -916,7 +920,16 @@ window.runMermaid = runMermaid;</script>
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_sourced</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Whether the source column names something."""</span>
-        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">source</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">" -–—?."</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"n/a"</span><span class="p">,</span> <span class="s2">"na"</span><span class="p">,</span> <span class="s2">"none"</span><span class="p">,</span> <span class="s2">"todo"</span><span class="p">,</span> <span class="s2">"tbc"</span><span class="p">,</span> <span class="s2">"tbd"</span><span class="p">,</span> <span class="s2">"unknown"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">source</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">" -–—?."</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span>
+            <span class="s2">""</span><span class="p">,</span>
+            <span class="s2">"n/a"</span><span class="p">,</span>
+            <span class="s2">"na"</span><span class="p">,</span>
+            <span class="s2">"none"</span><span class="p">,</span>
+            <span class="s2">"todo"</span><span class="p">,</span>
+            <span class="s2">"tbc"</span><span class="p">,</span>
+            <span class="s2">"tbd"</span><span class="p">,</span>
+            <span class="s2">"unknown"</span><span class="p">,</span>
+        <span class="p">)</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">replaced_by</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
@@ -931,7 +944,9 @@ window.runMermaid = runMermaid;</script>
 <a class="viewcode-back" href="../../_autosummary/ingest.kb.html#ingest.kb.Row.evidence">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">evidence</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The row as a finding quotes it."""</span>
-        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">place</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s1">' '</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">place</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}{</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">text</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'no status'</span><span class="si">}</span><span class="s2">)"</span></div>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">place</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s1">' '</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="bp">self</span><span class="o">.</span><span class="n">place</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}{</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">text</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">status</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'no status'</span><span class="si">}</span><span class="s2">)"</span>
+        <span class="p">)</span></div>
 </div>
 
 
@@ -1078,7 +1093,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">m</span> <span class="o">:=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?&lt;!\d)(\d</span><span class="si">{4}</span><span class="s2">)-?(\d</span><span class="si">{2}</span><span class="s2">)(?:-?(\d</span><span class="si">{2}</span><span class="s2">))?(?!\d)"</span><span class="p">,</span> <span class="n">text</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">):</span>
         <span class="n">year</span><span class="p">,</span> <span class="n">month</span><span class="p">,</span> <span class="n">day</span> <span class="o">=</span> <span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">m</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">m</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="ow">or</span> <span class="mi">1</span>
-    <span class="k">elif</span> <span class="p">(</span><span class="n">m</span> <span class="o">:=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?&lt;!\d)(\d{1,2}) ([A-Za-z]</span><span class="si">{3}</span><span class="s2">)[a-z]*\.? (\d</span><span class="si">{4}</span><span class="s2">)"</span><span class="p">,</span> <span class="n">text</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">))</span> <span class="ow">and</span> <span class="n">m</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">_MONTHS</span><span class="p">:</span>
+    <span class="k">elif</span> <span class="p">(</span><span class="n">m</span> <span class="o">:=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?&lt;!\d)(\d{1,2}) ([A-Za-z]</span><span class="si">{3}</span><span class="s2">)[a-z]*\.? (\d</span><span class="si">{4}</span><span class="s2">)"</span><span class="p">,</span> <span class="n">text</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">))</span> <span class="ow">and</span> <span class="n">m</span><span class="p">[</span>
+        <span class="mi">2</span>
+    <span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="n">_MONTHS</span><span class="p">:</span>
         <span class="n">year</span><span class="p">,</span> <span class="n">month</span><span class="p">,</span> <span class="n">day</span> <span class="o">=</span> <span class="n">m</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">_MONTHS</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">m</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">m</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
@@ -1091,8 +1108,12 @@ window.runMermaid = runMermaid;</script>
 
 <span class="c1"># ------------------------------------------------------------------ pages</span>
 
-<span class="n">_PAST</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\b(superseded|no longer|formerly|previously|(?&lt;!\bis )(?&lt;!\bare )used to|originally|at first)\b"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">)</span>
-<span class="n">_HISTORY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\W*(?:[\w’'-]+\s)?(?:history|change ?log|log|archive)\W*|.*\bsuperseded\b.*|history of .*"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">)</span>
+<span class="n">_PAST</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"\b(superseded|no longer|formerly|previously|(?&lt;!\bis )(?&lt;!\bare )used to|originally|at first)\b"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span>
+<span class="p">)</span>
+<span class="n">_HISTORY</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">r</span><span class="s2">"\W*(?:[\w’'-]+\s)?(?:history|change ?log|log|archive)\W*|.*\bsuperseded\b.*|history of .*"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span>
+<span class="p">)</span>
 
 
 <div class="viewcode-block" id="Sentence">
@@ -1135,7 +1156,9 @@ window.runMermaid = runMermaid;</script>
     <span class="nd">@cached_property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">is_history</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Whether it is about the past: it says so, quotes someone, or sits under a history or log heading."""</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">quoted</span> <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_PAST</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">said</span><span class="p">))</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">_HISTORY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">h</span><span class="p">)</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">headings</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="p">(</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">quoted</span> <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_PAST</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">said</span><span class="p">))</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span><span class="n">_HISTORY</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">h</span><span class="p">)</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">headings</span><span class="p">)</span>
+        <span class="p">)</span></div>
 
 
 
@@ -1169,7 +1192,9 @@ window.runMermaid = runMermaid;</script>
             <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">block</span><span class="p">]</span>
             <span class="n">offsets</span> <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="o">*</span><span class="n">accumulate</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">block</span><span class="p">)][:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
             <span class="n">begin</span> <span class="o">=</span> <span class="mi">0</span>
-            <span class="k">for</span> <span class="n">end</span><span class="p">,</span> <span class="n">following</span> <span class="ow">in</span> <span class="p">[(</span><span class="n">m</span><span class="o">.</span><span class="n">start</span><span class="p">(),</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">())</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">_SENTENCE_END</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[(</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">),)</span> <span class="o">*</span> <span class="mi">2</span><span class="p">]:</span>
+            <span class="k">for</span> <span class="n">end</span><span class="p">,</span> <span class="n">following</span> <span class="ow">in</span> <span class="p">[(</span><span class="n">m</span><span class="o">.</span><span class="n">start</span><span class="p">(),</span> <span class="n">m</span><span class="o">.</span><span class="n">end</span><span class="p">())</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="n">_SENTENCE_END</span><span class="o">.</span><span class="n">finditer</span><span class="p">(</span><span class="n">text</span><span class="p">)]</span> <span class="o">+</span> <span class="p">[</span>
+                <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">text</span><span class="p">),)</span> <span class="o">*</span> <span class="mi">2</span>
+            <span class="p">]:</span>
                 <span class="n">said</span> <span class="o">=</span> <span class="n">text</span><span class="p">[</span><span class="n">begin</span><span class="p">:</span><span class="n">end</span><span class="p">]</span>
                 <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\w"</span><span class="p">,</span> <span class="n">said</span><span class="p">):</span>
                     <span class="n">same</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_WORD</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="n">said</span><span class="o">.</span><span class="n">lower</span><span class="p">()))</span>

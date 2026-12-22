@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=1fd71caa"></script>
+    <script src="../../_static/documentation_options.js?v=bbaf98b3"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.6" />
+  <meta name="docsearch:version" content="0.0.7" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -728,8 +728,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">  already proposed, a skill proposal, a low-confidence contradiction). Told, not asked.</span>
 <span class="sd">- ``ask``: consequential. Contradicts or supersedes something entrenched (a decision, an</span>
 <span class="sd">  ADR, a standing instruction), changes anything a client, partner or the public reads,</span>
-<span class="sd">  sends anything, deletes anything, or touches money or a commitment. Asked once, in one</span>
-<span class="sd">  digest, with a recommendation and a default that applies when the ask expires.</span>
+<span class="sd">  sends anything, deletes anything, or touches money or a commitment; or would integrate</span>
+<span class="sd">  the same bytes a second time. Asked once, in one digest, with a recommendation and a</span>
+<span class="sd">  default that applies when the ask expires.</span>
 
 <span class="sd">Following the owner's standing rule (reversible and routine writes run without asking;</span>
 <span class="sd">gates only on the irreversible, costly, outward-facing or secret-bearing) and Horvitz's</span>
@@ -812,6 +813,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">sends</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">deletes</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">money</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">duplicate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># the same bytes came again: integrated a second time only on a yes</span>
     <span class="n">candidate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># code matched it and nobody has read it yet: told, never applied or asked</span>
     <span class="n">default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"leave as a proposal"</span>
     <span class="n">place</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
@@ -888,6 +890,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="s2">"ask"</span><span class="p">,</span> <span class="s2">"it deletes something"</span>
     <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">money</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"ask"</span><span class="p">,</span> <span class="s2">"it touches money or a commitment"</span>
+    <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">duplicate</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"ask"</span><span class="p">,</span> <span class="s2">"it is byte-identical to material already received"</span>
     <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">candidate</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"digest"</span><span class="p">,</span> <span class="s2">"a candidate nobody has read yet: told, nothing changed"</span>
     <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">audience</span> <span class="ow">in</span> <span class="n">policy</span><span class="p">[</span><span class="s2">"ask_audiences"</span><span class="p">]:</span>
@@ -951,7 +955,9 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="n">state</span> <span class="o">==</span> <span class="s2">"open"</span><span class="p">:</span>
                 <span class="n">mode</span><span class="p">,</span> <span class="n">notes</span> <span class="o">=</span> <span class="s2">"digest"</span><span class="p">,</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"asked on </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">earlier</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'asked_at'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">))[:</span><span class="mi">10</span><span class="p">]</span><span class="si">}</span><span class="s2">: still open"</span><span class="p">,)</span>
             <span class="k">elif</span> <span class="n">state</span> <span class="o">==</span> <span class="s2">"answered"</span><span class="p">:</span>
-                <span class="n">mode</span><span class="p">,</span> <span class="n">notes</span> <span class="o">=</span> <span class="s2">"act"</span><span class="p">,</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"settled: the owner answered </span><span class="si">{</span><span class="n">earlier</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'answer'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,)</span>
+                <span class="c1"># a yes about a duplicate was acted on when it was given, and a no is nothing to do</span>
+                <span class="n">mode</span> <span class="o">=</span> <span class="s2">"digest"</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">duplicate</span> <span class="k">else</span> <span class="s2">"act"</span>
+                <span class="n">notes</span> <span class="o">=</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"settled: the owner answered </span><span class="si">{</span><span class="n">earlier</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'answer'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">mode</span><span class="p">,</span> <span class="n">notes</span> <span class="o">=</span> <span class="p">(</span>
                     <span class="s2">"digest"</span><span class="p">,</span>

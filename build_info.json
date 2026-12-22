@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T03:15:10Z",
+  "built_at": "2026-12-22T04:02:22Z",
   "package": {
     "name": "ingest",
-    "version": "0.0.6",
+    "version": "0.0.7",
     "display_name": "ingest",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6",
-    "short_commit": "3aac13e",
+    "commit": "81b51a8b6416da157e33119817d3221093452ba4",
+    "short_commit": "81b51a8",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/thorwhalen/ingest",
-    "commit_url": "https://github.com/thorwhalen/ingest/commit/3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6",
+    "commit_url": "https://github.com/thorwhalen/ingest/commit/81b51a8b6416da157e33119817d3221093452ba4",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "thorwhalen/ingest",
-    "sha": "3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6",
+    "sha": "81b51a8b6416da157e33119817d3221093452ba4",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "50961114314",
-    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/50961114314",
+    "run_id": "50968087583",
+    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/50968087583",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,20 +56,18 @@
   },
   "site": {
     "modules_documented": 11,
-    "objects_documented": 133
+    "objects_documented": 134
   },
   "pypi": {
     "checked": true,
     "latest": "0.0.7",
-    "relation": "behind",
+    "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 81b51a8b6416da157e33119817d3221093452ba4\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": false,
-    "notes": [
-      "The documented version (0.0.6) is behind the latest release on PyPI (0.0.7): `pip install ingest` gives newer code than these docs describe."
-    ]
+    "aligned": true,
+    "notes": []
   }
 }

@@ -43,6 +43,10 @@ Every operation, in the order the CLI lists them.
 
 Close an ask with the owner’s answer (the agent then acts on it).
 
+Whether to integrate a copy again is acted on here, so the reply is “yes” (the record goes
+back among those to integrate) or “no”, alone or before a comma, a stop or a dash; any
+other leaves the ask open. A yes may correct an earlier no.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
@@ -63,6 +67,9 @@ Record a deviation of the filed copy from what was captured (a redaction, a disp
 ### ingest.tools.file(path, profile, `*`, kind='document', title='', source='', sent='', authors='', url='', absorbed_by='')
 
 File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
+
+Files that one record already holds are not filed again: the record notes that they came
+again, and an ask says so (integrate them a second time? by default, no).
 
 `source` is where it came from (a correspond reference, a URL, a Drive id); `sent`
 when it was sent or held (ISO 8601); `authors` comma-separated handles.
@@ -123,9 +130,11 @@ The profile as ingest reads it: where raw copies go, what is tied back to (firme
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.tools.status(record, state, profile, `*`, into='', outstanding='')
+### ingest.tools.status(record, state, profile, `*`, into='', outstanding=None)
 
 Set a record’s integration status (none, partial, integrated), where it went (comma-separated), what is left.
+
+What was left stays noted when `outstanding` is not given; an empty one clears it.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
