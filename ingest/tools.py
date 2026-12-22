@@ -171,6 +171,10 @@ def _again_proposal(record: dict[str, Any], again: dict[str, Any]) -> Proposal:
     )
 
 
+#: The target kind of a question about what a source says now: a yes to it is :func:`_record.go_back`.
+_SOURCE = "source"
+
+
 def _back_proposal(record: dict[str, Any], latest: dict[str, Any]) -> Proposal:
     """Whether a source went back to what ``record`` holds, from ``latest``, which it said last.
 
@@ -182,7 +186,7 @@ def _back_proposal(record: dict[str, Any], latest: dict[str, Any]) -> Proposal:
     return Proposal(
         verb="noop",
         target=record["id"],
-        target_kind="record",
+        target_kind=_SOURCE,
         summary=(
             f'{record["source"]["ref"]} sent "{record.get("title") or record["id"]}" of {said} again, '
             f"after {over} had replaced it: did it change back?"
@@ -191,7 +195,6 @@ def _back_proposal(record: dict[str, Any], latest: dict[str, Any]) -> Proposal:
         why="no: the dates cannot tell a change back from an old copy sent again",
         default=f"{over} stands",
         duplicate=True,
-        place=over,
         key=hashlib.sha256(f"back|{record['id']}|{over}|{turn}".encode()).hexdigest()[:16],
     )
 
@@ -219,17 +222,21 @@ def _ask_of_duplicates(
         return []
     ledger = _asks(profile)
     decisions = decide(proposals.values(), overrides=profile.gate, asked=dict(ledger))
-    _open_asks(decisions, ledger, profile)
+    # even over the cap: the items are settled now, so nothing would bring a question back
+    _open_asks(decisions, ledger, profile, over_cap=True)
     return decisions
 
 
 def _open_asks(
-    decisions: list[Decision], ledger: MutableMapping[str, Any], profile: Profile, *, record: str = ""
+    decisions: list[Decision],
+    ledger: MutableMapping[str, Any],
+    profile: Profile,
+    *,
+    record: str = "",
+    over_cap: bool = False,
 ) -> None:
     for d in decisions:
-        # one about what came again is kept even over the cap: the item is settled now, so
-        # nothing would bring the question back
-        if (d.mode == "ask" or d.proposal.duplicate) and d.proposal.key not in ledger:
+        if (d.mode == "ask" or over_cap) and d.proposal.key not in ledger:
             open_ask(
                 d.proposal,
                 record_id=record or d.proposal.target,
@@ -739,17 +746,17 @@ def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
         done = ": not integrated again"
         if said[1].lower().startswith("y"):
             store = _store(p)
-            over = asked["proposal"].get("place")  # only a source that may have changed back has one
+            back = asked["proposal"].get("target_kind") == _SOURCE
             try:
-                moved_on = over and not _is_open_question(key, record, store)
-                if over and not moved_on:
+                moved_on = back and not _is_open_question(key, record, store)
+                if back and not moved_on:
                     _record.go_back(record, store=store)
-                elif not over:
+                elif not back:
                     _record.reopen(record, "integrate again: the same material came again", store=store)
             except KeyError:
                 return _fail("not_found", f"no record {record!r}")
             if moved_on:
-                done = f": nothing changed, as the source has moved on from {over} since"
+                done = ": nothing changed, as the source has said something else since"
             else:
                 _write_index(p, store)
                 ledger[key] = {**asked, "reopened": now_iso()}

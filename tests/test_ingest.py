@@ -514,7 +514,7 @@ def test_an_old_payload_sent_again_changes_nothing(hub):
     assert _comms(hub) == before and not tools.asks("demo")["asks"]
 
 
-@pytest.mark.parametrize("dates", [("", "", ""), ("2031-03-01", "2031-03-01", "2031-03-01"), ("2031-03-01", "", "2031-03-03"), ("2031-03-01", "2031-03-03T09:00:00Z", "2031-03-03")])
+@pytest.mark.parametrize("dates", [("", "", ""), ("2031-03-01", "2031-03-01", "2031-03-01"), ("2021-03-01", "", "2021-03-03"), ("2031-03-01", "2031-03-03T09:00:00Z", "2031-03-03")])
 def test_when_the_dates_cannot_tell_there_is_one_question(hub, dates):
     first = _says(hub, "rye,4", dates[0])["records"][0]["id"]
     second = _says(hub, "rye,5", dates[1])["records"][0]["id"]
@@ -681,3 +681,38 @@ def test_after_a_yes_old_payloads_still_change_nothing(hub):
         assert _pending_ids(hub) == [first]
     _says(hub, "rye,5", "2031-03-05")
     assert _pending_ids(hub) == [second]
+
+
+def test_an_undated_text_is_as_old_as_its_arrival_at_most(hub):
+    """All it says is that the source had said it by then: dates before that cannot place it."""
+    first, second = (_says(hub, text)["records"][0]["id"] for text in ("rye,4", "rye,5"))
+    _says(hub, "rye,5", "2021-03-01")  # an old copy of it does not make it that old
+    out = _says(hub, "rye,4", "2021-03-03")
+    assert out["decisions"][0]["mode"] == "ask" and _pending_ids(hub) == [second]
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "no", "demo")
+    _says(hub, "rye,4", "2031-03-03")  # it certainly came after: no question, whatever was answered
+    assert _pending_ids(hub) == [first]
+
+
+def test_a_no_after_a_yes_does_not_silence_dated_changes(hub):
+    first, second = (_says(hub, text)["records"][0]["id"] for text in ("rye,4", "rye,5"))
+    _says(hub, "rye,4")
+    [key] = tools.asks("demo")["asks"]
+    tools.answer(key, "yes", "demo")
+    _says(hub, "rye,4", "2031-03-05")
+    assert "decisions" not in _says(hub, "rye,5", "2031-03-02") and _pending_ids(hub) == [first]
+    _says(hub, "rye,5", "2031-03-09")
+    assert _pending_ids(hub) == [second]
+
+
+def test_the_cap_holds_for_an_agents_own_questions(hub):
+    record = _integrated(hub)
+    again = [{"verb": "noop", "target": record, "summary": f"copy {n}", "place": f"line {n}", "duplicate": True} for n in range(4)]
+    findings = hub / "findings.json"
+    findings.write_text(json.dumps({"record": record, "proposals": again}))
+    tools.gate(str(findings), "demo")
+    asks = tools.asks("demo")["asks"]
+    assert len(asks) == 2
+    tools.answer(next(iter(asks)), "yes", "demo")  # whatever it says of a place, it is about the copy
+    assert _pending_ids(hub) == [record]

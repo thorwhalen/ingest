@@ -189,9 +189,12 @@ def _latest(records: list[dict[str, Any]]) -> dict[str, Any]:
     left = [r.get("supersedes") for r in records]
     left += [line.get("over") for r in records for line in r.get("returned") or ()]
     live = [r for r in records if 1 + len(r.get("returned") or ()) > left.count(r["id"])]
-    return max(
-        live or records, key=lambda r: str((r.get("last_said") or {}).get("at") or r.get("captured") or "")
-    )
+    return max(live or records, key=_arrived)
+
+
+def _arrived(record: Mapping[str, Any]) -> str:
+    """When the source last said what ``record`` holds, by this machine's clock."""
+    return str((record.get("last_said") or {}).get("at") or record.get("captured") or "")
 
 
 def said_last(ref: str, records: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -262,6 +265,17 @@ def _is_later(dates: Mapping[str, str], than: Mapping[str, str]) -> bool | None:
     if "edited" in dates and "edited" not in than:
         return None  # a record filed before edit times were kept may have been edited later still
     return True if a[0] - unsure > b[1] else None
+
+
+def _is_newer(dates: Mapping[str, str], record: Mapping[str, Any]) -> bool | None:
+    """Whether an item of these dates came after its source last said what ``record`` holds.
+
+    When it said that without a date, all that is known is that it had by the time it arrived.
+    """
+    held = _dates_of(record)
+    if _span(held):
+        return _is_later(dates, held)
+    return _is_later(dates, {"sent": _arrived(record)}) or None
 
 
 def _line_of(record: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
@@ -411,8 +425,7 @@ def _say_again(
 
     Without them an older payload that arrives late would look newer than what the source says.
     """
-    held = _dates_of(record)
-    if _is_later(dates, held) or (_span(dates) and not held and not record.get("last_said")):
+    if _is_newer(dates, record):
         said = {"at": now_iso(), "dates": dict(dates)}
         _update_in_place(record, lambda r: r.update(last_said=said), store=store)
 
@@ -460,7 +473,7 @@ def file_item(
                 if latest:
                     _say_again(record, dates, store=store)
                 return Filed(record=record, created=False)
-            later = _is_later(dates, _dates_of(latest))
+            later = _is_newer(dates, latest)
             if later:
                 _go_back(record, latest, dates, store=store)
             return Filed(
