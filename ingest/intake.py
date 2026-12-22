@@ -31,7 +31,7 @@ from __future__ import annotations
 import json
 import os
 import threading
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime, timezone
@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from ingest.items import TooLarge, now_iso
+from ingest.record import is_older
 
 __all__ = ["EVENTS", "JsonLines", "Limits", "TooLarge", "check_size", "event", "usage"]
 
@@ -95,16 +96,26 @@ def event(
     bytes: int | None = None,
     record: str = "",
     why: str = "",
+    dated: str = "",
     now: str | None = None,
 ) -> dict[str, Any]:
     """One line of the log; what is not known is left out.
 
     ``who`` is the caller's word for who sent the item in, ``author`` the handle the item
-    came with: anyone can choose a handle, so one never stands for the other.
+    came with: anyone can choose a handle, so one never stands for the other. ``dated`` is
+    the own date of an item that was refused: a record has its own.
     """
     if what not in EVENTS:
         raise ValueError(f"an event is one of {EVENTS}, not {what!r}")
-    said = {"who": who, "author": author, "source": source, "bytes": bytes, "record": record, "why": why}
+    said = {
+        "who": who,
+        "author": author,
+        "source": source,
+        "bytes": bytes,
+        "record": record,
+        "why": why,
+        "dated": dated,
+    }
     known = {k: v if k == "bytes" else str(v) for k, v in said.items() if v not in ("", None)}
     return {"at": now or now_iso(), "event": what, **known}
 
@@ -171,14 +182,16 @@ def _utc(when: str) -> str:
     return at.replace(microsecond=0, tzinfo=None).isoformat() + "Z"
 
 
-def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, Any]:
+def usage(
+    events: Iterable[Mapping[str, Any]], *, since: str = "", date_of: Callable[[str], str] = lambda _: ""
+) -> dict[str, Any]:
     """How many events of each kind, and the bytes received, since a date or a time.
 
     In all (``total``), ``by_who`` sent them, and ``by_author`` for those whose caller did not
     say who. ``refused`` are the last refusals that are not settled: neither has that source
     come in since from the same sender, nor was it ``dismissed``. An older item of the source
-    that is delivered again (a ``duplicate`` of another size), or that comes late (``older_than``
-    names the record that stands), settles nothing.
+    that is delivered again (a ``duplicate`` of another size), or whose record is dated
+    before the refused one (``date_of`` gives the date of a record, by its id), settles nothing.
     """
     since = _utc(since) if since else ""
     counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}
@@ -196,7 +209,11 @@ def usage(events: Iterable[Mapping[str, Any]], *, since: str = "") -> dict[str, 
                 size = e.get("bytes")
                 row["bytes"] = row.get("bytes", 0) + (size if type(size) is int else 0)
         same = what == "duplicate" and e.get("bytes") == refused.get(sent, {}).get("bytes")
-        if same or what == "refused" or (what == "received" and not e.get("older_than")):
+        came = what == "received" and not (
+            sent in refused
+            and is_older(date_of(str(e.get("record", ""))), str(refused[sent].get("dated", "")))
+        )
+        if same or came or what == "refused":
             refused.pop(sent, None)
         if what == "refused":
             refused[sent] = e

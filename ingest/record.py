@@ -73,9 +73,11 @@ __all__ = [
     "Filed",
     "add_edit",
     "damaged",
+    "dated",
     "file_item",
     "folder_store",
     "go_back",
+    "is_older",
     "iter_records",
     "read_record",
     "reopen",
@@ -249,6 +251,24 @@ def _dates(sent: Any, native: Mapping[str, Any] | None) -> dict[str, str]:
     native = native or {}
     dates = {"sent": sent, "edited": native.get("edited"), "last_sent": native.get("last_sent")}
     return {k: str(v) for k, v in dates.items() if v}
+
+
+def dated(item: Item | Mapping[str, Any]) -> str:
+    """The last of the dates that an item or a record carries, as it is written there (``""``: none)."""
+    if isinstance(item, Item):
+        dates = _dates(item.sent, item.native)
+    else:
+        dates = _dates(item.get("sent"), item.get("native"))
+    return next((dates[k] for k in ("last_sent", "edited", "sent") if k in dates), "")
+
+
+def is_older(date: str, than: str) -> bool:
+    """Whether ``date`` is surely before ``than``; not when either is missing or cannot be read.
+
+    >>> is_older("2031-03-01", "2031-03-04T10:00:00Z"), is_older("2031-03-04", "2031-03-04T10:00:00Z")
+    (True, False)
+    """
+    return _is_later({"sent": date}, {"sent": than}) is False
 
 
 def _dates_of(record: Mapping[str, Any]) -> dict[str, str]:
@@ -645,10 +665,11 @@ def file_item(
         shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
         again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
         return Filed(record=held, created=False, again=again)
-    is_older = bool(latest) and _is_newer(dates, latest) is False
-    if is_older and (held := next((r for r in existing if _line_of(r, key)), None)):
+    # Older than anything its source said, not only than the last: that may have no date.
+    is_older = any(_is_newer(dates, r) is False for r in _of_source(item.source, existing))
+    if is_older and (held := _holder(parts, key, existing, store=store)) and (line := _line_of(held, key)):
         # its source once sent what another one's record holds, and has moved on: noted then
-        return Filed(record=held, created=False)
+        return Filed(record=held, created=False, again=line)
     stands = latest["id"] if is_older else None
     supersedes = latest["id"] if latest and not is_older else None
     title = item.title if title_visible else _plain_title(item.kind, key)

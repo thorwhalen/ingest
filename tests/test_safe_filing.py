@@ -509,7 +509,7 @@ def test_the_first_words_of_a_second_source_sent_again_change_nothing(profile, s
     moved, _ = send("rye,5", 7, "mail:9")
     folders = sorted(f.name for f in (profile.parent / "raw").iterdir())
     again, done = send("rye,4", 2, "mail:9")
-    assert again == first and done["records"][0]["_created"] is False and "decisions" not in done
+    assert again == first and done["text"].startswith("received again:") and "decisions" not in done
     assert _waiting(profile) == [first, moved]
     assert sorted(f.name for f in (profile.parent / "raw").iterdir()) == folders
 
@@ -524,10 +524,12 @@ def test_an_older_version_that_another_source_sends_too_waits(profile, send):
 def test_an_older_version_that_comes_late_does_not_settle_a_refusal(profile, send):
     send("rye,5", 7)
     assert send("rye,6 " * 400, 9)[1]["error_kind"] == "too_large"
-    old, _ = send("rye,4", 1)
-    assert len(tools.usage(str(profile))["refused"]) == 1
+    for text, day in [("rye,4", 1), ("rye,5.5", 8)]:  # the second is what stands for now
+        assert "not noted" not in send(text, day)[1]["text"]
+        assert len(tools.usage(str(profile))["refused"]) == 1
     send("rye,7", 11)
-    assert tools.usage(str(profile))["refused"] == []
+    use = tools.usage(str(profile))
+    assert use["refused"] == [] and use["total"]["received"] == 4
 
 
 def test_a_run_killed_at_any_write_leaves_the_newer_text_standing(tmp_path, monkeypatch):
@@ -541,3 +543,43 @@ def test_a_run_killed_at_any_write_leaves_the_newer_text_standing(tmp_path, monk
         assert [t for t, waits, _ in _state(stopped) if waits] == ["Price is 6"], n
         assert tools.verify(str(stopped))["ok"]
     assert n >= 13
+
+
+def test_a_first_version_that_comes_after_a_refused_one_does_not_settle_it(profile, send):
+    send("rye,6 " * 400, 9)
+    send("rye,4", 1)
+    assert len(tools.usage(str(profile))["refused"]) == 1
+
+
+def test_an_undated_text_does_not_let_an_older_one_take_over(profile, send):
+    send("rye,5", 7)
+    undated, _ = send("rye,6", None)
+    _, done = send("rye,4", 1)
+    assert _waiting(profile) == [undated] and done["records"][0]["_older_than"] == undated
+
+
+def test_the_words_of_a_second_source_are_filed_again_when_the_copy_is_gone(profile, send):
+    first, _ = send("rye,4", 1)
+    send("rye,4", 2, "mail:9")
+    send("rye,5", 7, "mail:9")
+    (profile.parent / "raw" / first / "prices.csv").unlink()
+    again, done = send("rye,4", 2, "mail:9")
+    assert again != first and done["records"][0]["_created"]
+    assert (profile.parent / "raw" / again / "prices.csv").read_text() == "rye,4"
+
+
+def test_what_a_second_source_sends_again_leaves_the_guard_of_the_first(profile, monkeypatch, tmp_path):
+    """The names that stay out of git are those of the record, not of what came again."""
+    monkeypatch.setattr(tools.guard, "check_commit_place", lambda place: "PRIVATE")
+    profile.write_text(profile.read_text().replace("commit = false", 'commit = true\nnever_commit = ["*.csv"]'))
+
+    def file(name, text, source, day):
+        (tmp_path / name).write_text(text)
+        done = tools.file(str(tmp_path / name), str(profile), source=source, sent=f"2031-03-{day:02}")
+        return done["records"][0]["id"]
+
+    first = file("one.csv", "rye,4", "doc:1", 1)
+    file("two.csv", "rye,4", "mail:9", 2)
+    file("two.csv", "rye,5", "mail:9", 7)
+    assert file("two.csv", "rye,4", "mail:9", 2) == first
+    assert (profile.parent / "raw" / first / ".gitignore").read_text() == "/one.csv\n"

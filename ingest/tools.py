@@ -21,6 +21,7 @@ import re
 import shlex
 from collections import Counter
 from collections.abc import MutableMapping
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +85,16 @@ def _log(profile: Profile, what: str, **said: Any) -> str:
     except Exception as e:  # noqa: BLE001 -- whatever it is, the item is filed
         return f"not noted in the event log: {type(e).__name__}: {e}"
     return ""
+
+
+def _counts(profile: Profile, *, since: str = "") -> dict[str, Any]:
+    """What came in, from the event log and, for the dates, the records."""
+
+    @cache  # read once, and only when something was refused and its source came in since
+    def dates() -> dict[str, str]:
+        return {r["id"]: _record.dated(r) for r in _records(profile, _store(profile))}
+
+    return _usage(_events(profile), since=since, date_of=lambda record_id: dates().get(record_id, ""))
 
 
 def _sender_of(record: dict[str, Any], profile: Profile) -> dict[str, str]:
@@ -303,6 +314,8 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
             len(p) if isinstance(p, bytes) else len(p.encode("utf-8", "replace")) for p in item.parts.values()
         )
         said = {"author": _names(item.authors), "source": item.source, "bytes": sum(sizes), **said}
+        if what == "refused":
+            said["dated"] = _record.dated(item)
         unlogged.append(_log(profile, what, who=who, **said))
         return unlogged[-1]
 
@@ -342,8 +355,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
         except Exception as e:
             note("failed", item, why=type(e).__name__)
             raise
-        older = {"older_than": filed.older_than} if filed.older_than else {}
-        note("received" if filed.created else "duplicate", item, record=filed.id, **older)
+        note("received" if filed.created else "duplicate", item, record=filed.id)
         all_filed.append(filed)
         if names and not filed.again:
             kept_out[filed.id] = names
@@ -359,6 +371,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     decisions = _ask_of_duplicates(all_filed, profile, existing)
     index_path = _write_index(profile, store)
     new = sum(r["_created"] for r in results)
+    older = sum(bool(r["_older_than"]) for r in results)
     back = sum(filing_state(r) == "back to integrate" for r in results)
     lines = [
         f"{filing_state(r)}: {profile.raw_path / r['id']}"
@@ -373,6 +386,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     out = {
         "ok": True,
         "summary": f"{profile.name}: {new} new record(s), {len(results) - new} already filed"
+        + (f" ({older} older than what stands)" if older else "")
         + (f" ({back} back to integrate)" if back else "")
         + (f", {len(refused)} refused" if refused else "")
         + f"; index {index_path}",
@@ -448,7 +462,14 @@ def file(
         )
     except TooLarge as e:
         unlogged = _log(
-            p, "refused", who=who, author=_names(handles), source=origin, bytes=e.size, why=str(e)
+            p,
+            "refused",
+            who=who,
+            author=_names(handles),
+            source=origin,
+            bytes=e.size,
+            why=str(e),
+            dated=sent,
         )
         return {**_fail("too_large", f"{p.name}: refused {origin}: {e}"), "text": unlogged}
     except (FileNotFoundError, ValueError) as e:
@@ -518,7 +539,7 @@ def pending(profile: str) -> dict[str, Any]:
         return _fail("invalid", str(e))
     rows = _pending(_records(p, _store(p)))
     try:
-        refused = len(_usage(_events(p))["refused"])
+        refused = len(_counts(p)["refused"])
         also = f"; {refused} item(s) refused, see `ingest usage {p.name}`" if refused else ""
     except OSError as e:
         also = f"; the event log cannot be read, so whether items were refused is not known: {e}"
@@ -588,10 +609,10 @@ def usage(profile: str, *, since: str = "", dismiss: str = "") -> dict[str, Any]
         p = load_profile(profile)
         log = _events(p)
         if dismiss:
-            if not any(str(e.get("source", "")) == dismiss for e in _usage(log)["refused"]):
+            if not any(str(e.get("source", "")) == dismiss for e in _counts(p)["refused"]):
                 return _fail("not_found", f"{p.name}: nothing refused is from {dismiss!r}")
             log.append(event("dismissed", source=dismiss))
-        counts = _usage(log, since=since)
+        counts = _counts(p, since=since)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     except OSError as e:
