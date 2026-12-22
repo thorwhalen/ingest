@@ -16,9 +16,12 @@ ingest.record
    
       add_edit
       damaged
+      date_of
+      dated
       file_item
       folder_store
       go_back
+      is_older
       iter_records
       read_record
       reopen

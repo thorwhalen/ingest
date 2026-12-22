@@ -38,7 +38,7 @@ the index. [`usage()`](#ingest.intake.usage) counts it, or any other events.
 | [`check_size`](#ingest.intake.check_size)(size, limits)                           | [`TooLarge`](#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.   |
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
 | [`event`](#ingest.intake.event)(what, \*[, who, author, source, bytes, ...]) | One line of the log; what is not known is left out.                                                                                |
-| [`usage`](#ingest.intake.usage)(events, \*[, since])                         | How many events of each kind, and the bytes received, since a date or a time.                                                      |
+| [`usage`](#ingest.intake.usage)(events, \*[, since, date_of])                | How many events of each kind, and the bytes received, since a date or a time.                                                      |
 
 ### Classes
 
@@ -116,24 +116,27 @@ An item over a cap. `size` is what it weighs, in bytes (at least, when it was no
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', now=None)
+### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', now=None)
 
 One line of the log; what is not known is left out.
 
 `who` is the caller’s word for who sent the item in, `author` the handle the item
-came with: anyone can choose a handle, so one never stands for the other.
+came with: anyone can choose a handle, so one never stands for the other. `dated` is
+the own date of an item that was refused: a record has its own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.intake.usage(events, `*`, since='')
+### ingest.intake.usage(events, \*, since='', date_of=<function <lambda>>)
 
 How many events of each kind, and the bytes received, since a date or a time.
 
 In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
 say who. `refused` are the last refusals that are not settled: neither has that source
 come in since from the same sender, nor was it `dismissed`. An older item of the source
-that is delivered again (a `duplicate` of another size) settles nothing.
+that is delivered again (a `duplicate` of another size), or whose record is dated
+before the refused one (`date_of` gives the date of a record, by its id), settles nothing,
+unless it has the size of the refused one.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

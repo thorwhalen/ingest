@@ -179,6 +179,10 @@ there (a `.gitignore`); the record does not list them.
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
 
+Unless it is dated before what the source said last: an older version that came late is
+filed as superseded already (`Filed.older_than`). When the dates cannot tell, what
+came last is what the source says now.
+
 An item from another source whose files one record already holds is not filed again: that
 record is returned, with `Filed.again` set. (A known source that now holds what
 another one does is a change to that source, so it is filed.)

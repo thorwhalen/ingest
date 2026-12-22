@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=a83ce22a"></script>
+    <script src="../../_static/documentation_options.js?v=3bbcec59"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.10" />
+  <meta name="docsearch:version" content="0.0.12" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -787,9 +787,12 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"Filed"</span><span class="p">,</span>
     <span class="s2">"add_edit"</span><span class="p">,</span>
     <span class="s2">"damaged"</span><span class="p">,</span>
+    <span class="s2">"date_of"</span><span class="p">,</span>
+    <span class="s2">"dated"</span><span class="p">,</span>
     <span class="s2">"file_item"</span><span class="p">,</span>
     <span class="s2">"folder_store"</span><span class="p">,</span>
     <span class="s2">"go_back"</span><span class="p">,</span>
+    <span class="s2">"is_older"</span><span class="p">,</span>
     <span class="s2">"iter_records"</span><span class="p">,</span>
     <span class="s2">"read_record"</span><span class="p">,</span>
     <span class="s2">"reopen"</span><span class="p">,</span>
@@ -908,6 +911,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``superseded`` is the record this one took the place of: with ``created``, a change; without,</span>
 <span class="sd">    the source went back to what ``record`` holds. ``in_doubt`` is the record the source said</span>
 <span class="sd">    last, when the dates cannot tell going back from an old payload sent again.</span>
+
+<span class="sd">    ``older_than`` is the record that stands, when this one was created from an older version</span>
+<span class="sd">    that came after it: it is superseded from the start.</span>
 <span class="sd">    """</span>
 
     <span class="n">record</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span>
@@ -915,6 +921,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">superseded</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">again</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">in_doubt</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">older_than</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">id</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -953,6 +960,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    """</span>
     <span class="n">left</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"supersedes"</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span><span class="p">]</span>
     <span class="n">left</span> <span class="o">+=</span> <span class="p">[</span><span class="n">line</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"over"</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"returned"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()]</span>
+    <span class="n">left</span> <span class="o">+=</span> <span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"older_than"</span><span class="p">)]</span>  <span class="c1"># it had moved on when this one came</span>
     <span class="n">live</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">if</span> <span class="mi">1</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"returned"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">())</span> <span class="o">&gt;</span> <span class="n">left</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])]</span>
     <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">live</span> <span class="ow">or</span> <span class="n">records</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="n">_arrived</span><span class="p">)</span>
 
@@ -971,11 +979,48 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_dates</span><span class="p">(</span><span class="n">sent</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">native</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_dates</span><span class="p">(</span><span class="n">sent</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">native</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The dates an item or a record carries of its own: sent, last edited, last message of a thread."""</span>
-    <span class="n">native</span> <span class="o">=</span> <span class="n">native</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="n">native</span> <span class="o">=</span> <span class="n">native</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">native</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>  <span class="c1"># a record of another schema may differ</span>
     <span class="n">dates</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"sent"</span><span class="p">:</span> <span class="n">sent</span><span class="p">,</span> <span class="s2">"edited"</span><span class="p">:</span> <span class="n">native</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"edited"</span><span class="p">),</span> <span class="s2">"last_sent"</span><span class="p">:</span> <span class="n">native</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"last_sent"</span><span class="p">)}</span>
     <span class="k">return</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">dates</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_last_date</span><span class="p">(</span><span class="n">sent</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">native</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="n">dates</span> <span class="o">=</span> <span class="n">_dates</span><span class="p">(</span><span class="n">sent</span><span class="p">,</span> <span class="n">native</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">next</span><span class="p">((</span><span class="n">dates</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"last_sent"</span><span class="p">,</span> <span class="s2">"edited"</span><span class="p">,</span> <span class="s2">"sent"</span><span class="p">)</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">dates</span><span class="p">),</span> <span class="s2">""</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="dated">
+<a class="viewcode-back" href="../../_autosummary/ingest.record.html#ingest.dated">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">dated</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">Item</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The last of the dates that ``item`` carries, as it is written there (``""``: none)."""</span>
+    <span class="k">return</span> <span class="n">_last_date</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">sent</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">native</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="date_of">
+<a class="viewcode-back" href="../../_autosummary/ingest.record.html#ingest.date_of">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">date_of</span><span class="p">(</span><span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The last of the dates that a record carries (``""``: none, or no record that can be read)."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">record</span> <span class="o">=</span> <span class="n">read_record</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">KeyError</span><span class="p">,</span> <span class="n">yaml</span><span class="o">.</span><span class="n">YAMLError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">""</span>
+    <span class="k">return</span> <span class="n">_last_date</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sent"</span><span class="p">),</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"native"</span><span class="p">))</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="s2">""</span></div>
+
+
+
+<div class="viewcode-block" id="is_older">
+<a class="viewcode-back" href="../../_autosummary/ingest.record.html#ingest.is_older">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">is_older</span><span class="p">(</span><span class="n">date</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">than</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether ``date`` is surely before ``than``; not when either is missing or cannot be read.</span>
+
+<span class="sd">    &gt;&gt;&gt; is_older("2031-03-01", "2031-03-04T10:00:00Z"), is_older("2031-03-04", "2031-03-04T10:00:00Z")</span>
+<span class="sd">    (True, False)</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">_is_later</span><span class="p">({</span><span class="s2">"sent"</span><span class="p">:</span> <span class="n">date</span><span class="p">},</span> <span class="p">{</span><span class="s2">"sent"</span><span class="p">:</span> <span class="n">than</span><span class="p">})</span> <span class="ow">is</span> <span class="kc">False</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_dates_of</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
@@ -1279,12 +1324,14 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">go_back</span><span class="p">(</span><span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Take it that the source of a record says again what that record holds, whatever it said last.</span>
 
-<span class="sd">    When it did is not known, only that it was after what it said before: that date is kept.</span>
+<span class="sd">    When it did is not known, only that it was after what it said before: that date is kept, or,</span>
+<span class="sd">    when that has none, the record's own.</span>
 <span class="sd">    """</span>
     <span class="n">record</span> <span class="o">=</span> <span class="n">read_record</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
     <span class="n">latest</span> <span class="o">=</span> <span class="n">said_last</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"source"</span><span class="p">][</span><span class="s2">"ref"</span><span class="p">],</span> <span class="nb">list</span><span class="p">(</span><span class="n">iter_records</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)))</span>
     <span class="k">if</span> <span class="n">latest</span> <span class="ow">and</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="o">!=</span> <span class="n">record_id</span><span class="p">:</span>
-        <span class="n">_go_back</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">_dates_of</span><span class="p">(</span><span class="n">latest</span><span class="p">),</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+        <span class="n">dates</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="nb">map</span><span class="p">(</span><span class="n">_dates_of</span><span class="p">,</span> <span class="p">(</span><span class="n">latest</span><span class="p">,</span> <span class="n">record</span><span class="p">))</span> <span class="k">if</span> <span class="n">_span</span><span class="p">(</span><span class="n">d</span><span class="p">)),</span> <span class="p">{})</span>
+        <span class="n">_go_back</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">dates</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">record</span></div>
 
 
@@ -1327,6 +1374,10 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    A changed item supersedes the earlier record of the same source, unless the source is</span>
 <span class="sd">    only a file name (``file:...``), which says nothing about identity.</span>
 
+<span class="sd">    Unless it is dated before what the source said last: an older version that came late is</span>
+<span class="sd">    filed as superseded already (:attr:`Filed.older_than`). When the dates cannot tell, what</span>
+<span class="sd">    came last is what the source says now.</span>
+
 <span class="sd">    An item from another source whose files one record already holds is not filed again: that</span>
 <span class="sd">    record is returned, with :attr:`Filed.again` set. (A known source that now holds what</span>
 <span class="sd">    another one does is a change to that source, so it is filed.)</span>
@@ -1352,6 +1403,8 @@ window.runMermaid = runMermaid;</script>
         <span class="n">existing</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">iter_records</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span> <span class="n">also_read</span><span class="o">=</span><span class="n">also_read</span><span class="p">))</span>
     <span class="n">latest</span> <span class="o">=</span> <span class="n">said_last</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">existing</span><span class="p">)</span>
     <span class="n">dates</span> <span class="o">=</span> <span class="n">_dates</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">sent</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">native</span><span class="p">)</span>
+    <span class="c1"># Dated before something its source said, not only before the last: that may have no date.</span>
+    <span class="n">comes_late</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">_is_newer</span><span class="p">(</span><span class="n">dates</span><span class="p">,</span> <span class="n">r</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">False</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">_of_source</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">existing</span><span class="p">))</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">existing</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span><span class="p">:</span>
             <span class="n">_finish</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">existing</span><span class="p">,</span> <span class="n">latest</span><span class="o">=</span><span class="n">latest</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
@@ -1359,7 +1412,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="k">if</span> <span class="n">latest</span><span class="p">:</span>
                     <span class="n">_say_again</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">dates</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
                 <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">record</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-            <span class="n">later</span> <span class="o">=</span> <span class="n">_is_newer</span><span class="p">(</span><span class="n">dates</span><span class="p">,</span> <span class="n">latest</span><span class="p">)</span>
+            <span class="n">later</span> <span class="o">=</span> <span class="kc">False</span> <span class="k">if</span> <span class="n">comes_late</span> <span class="k">else</span> <span class="n">_is_newer</span><span class="p">(</span><span class="n">dates</span><span class="p">,</span> <span class="n">latest</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">later</span><span class="p">:</span>
                 <span class="n">_go_back</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">dates</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
             <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span>
@@ -1373,7 +1426,11 @@ window.runMermaid = runMermaid;</script>
         <span class="n">shown</span> <span class="o">=</span> <span class="n">title_visible</span> <span class="ow">and</span> <span class="n">held</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"title"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">_plain_title</span><span class="p">(</span><span class="n">held</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">),</span> <span class="n">held</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
         <span class="n">again</span> <span class="o">=</span> <span class="n">_receive_again</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">held</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">title</span> <span class="k">if</span> <span class="n">shown</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">held</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="n">again</span><span class="p">)</span>
-    <span class="n">supersedes</span> <span class="o">=</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">if</span> <span class="n">latest</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">comes_late</span> <span class="ow">and</span> <span class="p">(</span><span class="n">held</span> <span class="o">:=</span> <span class="n">_holder</span><span class="p">(</span><span class="n">parts</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">existing</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">))</span> <span class="ow">and</span> <span class="p">(</span><span class="n">line</span> <span class="o">:=</span> <span class="n">_line_of</span><span class="p">(</span><span class="n">held</span><span class="p">,</span> <span class="n">key</span><span class="p">)):</span>
+        <span class="c1"># its source once sent what another one's record holds, and has moved on: noted then</span>
+        <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">held</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="n">line</span><span class="p">)</span>
+    <span class="n">stands</span> <span class="o">=</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">if</span> <span class="n">comes_late</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">supersedes</span> <span class="o">=</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">if</span> <span class="n">latest</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">comes_late</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">title</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">title</span> <span class="k">if</span> <span class="n">title_visible</span> <span class="k">else</span> <span class="n">_plain_title</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
     <span class="n">record_id</span> <span class="o">=</span> <span class="n">_new_id</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">taken</span><span class="o">=</span><span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">existing</span><span class="p">},</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
     <span class="n">record</span> <span class="o">=</span> <span class="p">{</span>
@@ -1399,6 +1456,9 @@ window.runMermaid = runMermaid;</script>
         <span class="s2">"retention"</span><span class="p">:</span> <span class="n">retention</span><span class="p">,</span>
         <span class="s2">"history"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"at"</span><span class="p">:</span> <span class="n">now_iso</span><span class="p">(),</span> <span class="s2">"event"</span><span class="p">:</span> <span class="s2">"filed"</span><span class="p">}],</span>
     <span class="p">}</span>
+    <span class="k">if</span> <span class="n">stands</span><span class="p">:</span>
+        <span class="n">record</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">older_than</span><span class="o">=</span><span class="n">stands</span><span class="p">,</span> <span class="n">superseded_by</span><span class="o">=</span><span class="n">stands</span><span class="p">)</span>
+        <span class="n">record</span><span class="p">[</span><span class="s2">"history"</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s2">"event"</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"filed; </span><span class="si">{</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="si">}</span><span class="s2"> had said </span><span class="si">{</span><span class="n">stands</span><span class="si">}</span><span class="s2"> since"</span>
     <span class="n">native</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">native</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">)}</span>
     <span class="k">if</span> <span class="n">native</span><span class="p">:</span>
         <span class="n">record</span><span class="p">[</span><span class="s2">"native"</span><span class="p">]</span> <span class="o">=</span> <span class="n">native</span>
@@ -1407,9 +1467,9 @@ window.runMermaid = runMermaid;</script>
     <span class="n">store</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_dump</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>  <span class="c1"># last: a record exists only once its files do</span>
     <span class="n">_is_filed</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
     <span class="n">existing</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">latest</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">supersedes</span><span class="p">:</span>
         <span class="n">_supersede</span><span class="p">(</span><span class="n">latest</span><span class="p">,</span> <span class="n">record_id</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">record</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">superseded</span><span class="o">=</span><span class="n">supersedes</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">record</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">superseded</span><span class="o">=</span><span class="n">supersedes</span><span class="p">,</span> <span class="n">older_than</span><span class="o">=</span><span class="n">stands</span><span class="p">)</span></div>
 
 
 

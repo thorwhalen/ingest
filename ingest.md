@@ -1,4 +1,4 @@
-> built 2026-12-22 17:01 UTC from 64bb68c (main) · ingest 0.0.10. Details: build_info.json
+> built 2026-12-22 17:12 UTC from 8e144a5 (main) · ingest 0.0.12. Details: build_info.json
 
 # index.html.md
 
@@ -283,6 +283,10 @@ there (a `.gitignore`); the record does not list them.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
+
+Unless it is dated before what the source said last: an older version that came late is
+filed as superseded already (`Filed.older_than`). When the dates cannot tell, what
+came last is what the source says now.
 
 An item from another source whose files one record already holds is not filed again: that
 record is returned, with `Filed.again` set. (A known source that now holds what
@@ -594,7 +598,7 @@ the index. [`usage()`](_autosummary/ingest.intake.html.md#ingest.intake.usage) c
 | [`check_size`](_autosummary/ingest.intake.html.md#ingest.intake.check_size)(size, limits)                           | [`TooLarge`](_autosummary/ingest.intake.html.md#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.   |
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
 | [`event`](_autosummary/ingest.intake.html.md#ingest.intake.event)(what, \*[, who, author, source, bytes, ...]) | One line of the log; what is not known is left out.                                                                                |
-| [`usage`](_autosummary/ingest.intake.html.md#ingest.intake.usage)(events, \*[, since])                         | How many events of each kind, and the bytes received, since a date or a time.                                                      |
+| [`usage`](_autosummary/ingest.intake.html.md#ingest.intake.usage)(events, \*[, since, date_of])                | How many events of each kind, and the bytes received, since a date or a time.                                                      |
 
 ### Classes
 
@@ -672,24 +676,27 @@ An item over a cap. `size` is what it weighs, in bytes (at least, when it was no
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', now=None)
+### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', now=None)
 
 One line of the log; what is not known is left out.
 
 `who` is the caller’s word for who sent the item in, `author` the handle the item
-came with: anyone can choose a handle, so one never stands for the other.
+came with: anyone can choose a handle, so one never stands for the other. `dated` is
+the own date of an item that was refused: a record has its own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.intake.usage(events, `*`, since='')
+### ingest.intake.usage(events, \*, since='', date_of=<function <lambda>>)
 
 How many events of each kind, and the bytes received, since a date or a time.
 
 In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
 say who. `refused` are the last refusals that are not settled: neither has that source
 come in since from the same sender, nor was it `dismissed`. An older item of the source
-that is delivered again (a `duplicate` of another size) settles nothing.
+that is delivered again (a `duplicate` of another size), or whose record is dated
+before the refused one (`date_of` gives the date of a record, by its id), settles nothing,
+unless it has the size of the refused one.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1455,9 +1462,12 @@ False
 | [`add_edit`](_autosummary/ingest.record.html.md#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).           |
 |--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
 | [`damaged`](_autosummary/ingest.record.html.md#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong. |
+| [`date_of`](_autosummary/ingest.record.html.md#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).           |
+| [`dated`](_autosummary/ingest.record.html.md#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                    |
 | [`file_item`](_autosummary/ingest.record.html.md#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.       |
 | [`folder_store`](_autosummary/ingest.record.html.md#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
 | [`go_back`](_autosummary/ingest.record.html.md#ingest.record.go_back)(record_id, \*, store)                   | Take it that the source of a record says again what that record holds, whatever it said last.      |
+| [`is_older`](_autosummary/ingest.record.html.md#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.              |
 | [`iter_records`](_autosummary/ingest.record.html.md#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`. |
 | [`read_record`](_autosummary/ingest.record.html.md#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                            |
 | [`reopen`](_autosummary/ingest.record.html.md#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                 |
@@ -1470,7 +1480,7 @@ False
 | [`Filed`](_autosummary/ingest.record.html.md#ingest.record.Filed)(record, created[, superseded, again, ...])   | The result of filing one item: the record, and whether this call created it.   |
 |-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
-### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None)
+### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1482,6 +1492,9 @@ line of the record’s `received_again` that says where and when it came.
 `superseded` is the record this one took the place of: with `created`, a change; without,
 the source went back to what `record` holds. `in_doubt` is the record the source said
 last, when the dates cannot tell going back from an old payload sent again.
+
+`older_than` is the record that stands, when this one was created from an older version
+that came after it: it is superseded from the start.
 
 #### *property* id *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
@@ -1517,6 +1530,20 @@ The folders of records that cannot be read, or that were not filed to the end, w
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+### ingest.record.date_of(record_id, `*`, store)
+
+The last of the dates that a record carries (`""`: none, or no record that can be read).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### ingest.record.dated(item)
+
+The last of the dates that `item` carries, as it is written there (`""`: none).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 ### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
@@ -1530,6 +1557,10 @@ there (a `.gitignore`); the record does not list them.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
+
+Unless it is dated before what the source said last: an older version that came late is
+filed as superseded already (`Filed.older_than`). When the dates cannot tell, what
+came last is what the source says now.
 
 An item from another source whose files one record already holds is not filed again: that
 record is returned, with `Filed.again` set. (A known source that now holds what
@@ -1558,10 +1589,23 @@ The default store: files under `path`, keys `"<record id>/<file>"`, folders made
 
 Take it that the source of a record says again what that record holds, whatever it said last.
 
-When it did is not known, only that it was after what it said before: that date is kept.
+When it did is not known, only that it was after what it said before: that date is kept, or,
+when that has none, the record’s own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.record.is_older(date, than)
+
+Whether `date` is surely before `than`; not when either is missing or cannot be read.
+
+```pycon
+>>> is_older("2031-03-01", "2031-03-04T10:00:00Z"), is_older("2031-03-04", "2031-03-04T10:00:00Z")
+(True, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 ### ingest.record.iter_records(`*`, store, also_read=())
 
@@ -2007,20 +2051,20 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 17:01 UTC** from commit 64bb68c on branch main, for **ingest 0.0.10** (from pyproject.toml).
+This documentation was built on **2026-12-22 17:12 UTC** from commit 8e144a5 on branch main, for **ingest 0.0.12** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.10) is behind the latest release on PyPI (0.0.11): `pip install ingest` gives newer code than these docs describe.
+- The documented version (0.0.12) is ahead of the latest release on PyPI (0.0.11): these docs describe unreleased code.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 64bb68c41831893c7baf41f1a8b058a8bb4270b0 |
+| Commit              | 8e144a54bca7761fe17ea90400b218c87032f914 |
 | Branch              | main                                     |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.0.12                                   |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/thorwhalen/ingest     |
 
@@ -2029,9 +2073,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51116694927                                                                   |
+| Run          | 51119182069                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 64bb68c41831893c7baf41f1a8b058a8bb4270b0 (in the history of the built commit) |
+| Event commit | 23d93dfe45ab35e98f25c25812d695bcc431f01f (in the history of the built commit) |
 
 ## Tools
 
@@ -2056,13 +2100,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.11, newer than the documented version (0.0.10).
+Latest release: 0.0.11, older than the documented version (0.0.12).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 64bb68c41831893c7baf41f1a8b058a8bb4270b0
+git checkout 8e144a54bca7761fe17ea90400b218c87032f914
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

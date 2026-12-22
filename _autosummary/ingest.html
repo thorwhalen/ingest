@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=a83ce22a"></script>
+    <script src="../_static/documentation_options.js?v=3bbcec59"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.10" />
+  <meta name="docsearch:version" content="0.0.12" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -659,6 +659,9 @@ records already in the store, when the caller files a batch (read once, appended
 there (a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>); the record does not list them.</p>
 <p>A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (<code class="docutils literal notranslate"><span class="pre">file:...</span></code>), which says nothing about identity.</p>
+<p>Unless it is dated before what the source said last: an older version that came late is
+filed as superseded already (<code class="xref py py-attr docutils literal notranslate"><span class="pre">Filed.older_than</span></code>). When the dates cannot tell, what
+came last is what the source says now.</p>
 <p>An item from another source whose files one record already holds is not filed again: that
 record is returned, with <code class="xref py py-attr docutils literal notranslate"><span class="pre">Filed.again</span></code> set. (A known source that now holds what
 another one does is a change to that source, so it is filed.)</p>

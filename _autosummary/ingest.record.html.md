@@ -61,9 +61,12 @@ False
 | [`add_edit`](#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).           |
 |--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
 | [`damaged`](#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong. |
+| [`date_of`](#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).           |
+| [`dated`](#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                    |
 | [`file_item`](#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.       |
 | [`folder_store`](#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
 | [`go_back`](#ingest.record.go_back)(record_id, \*, store)                   | Take it that the source of a record says again what that record holds, whatever it said last.      |
+| [`is_older`](#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.              |
 | [`iter_records`](#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`. |
 | [`read_record`](#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                            |
 | [`reopen`](#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                 |
@@ -76,7 +79,7 @@ False
 | [`Filed`](#ingest.record.Filed)(record, created[, superseded, again, ...])   | The result of filing one item: the record, and whether this call created it.   |
 |-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
-### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None)
+### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -88,6 +91,9 @@ line of the record’s `received_again` that says where and when it came.
 `superseded` is the record this one took the place of: with `created`, a change; without,
 the source went back to what `record` holds. `in_doubt` is the record the source said
 last, when the dates cannot tell going back from an old payload sent again.
+
+`older_than` is the record that stands, when this one was created from an older version
+that came after it: it is superseded from the start.
 
 #### *property* id *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
@@ -123,6 +129,20 @@ The folders of records that cannot be read, or that were not filed to the end, w
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
+### ingest.record.date_of(record_id, `*`, store)
+
+The last of the dates that a record carries (`""`: none, or no record that can be read).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### ingest.record.dated(item)
+
+The last of the dates that `item` carries, as it is written there (`""`: none).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
 ### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
@@ -136,6 +156,10 @@ there (a `.gitignore`); the record does not list them.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
+
+Unless it is dated before what the source said last: an older version that came late is
+filed as superseded already (`Filed.older_than`). When the dates cannot tell, what
+came last is what the source says now.
 
 An item from another source whose files one record already holds is not filed again: that
 record is returned, with `Filed.again` set. (A known source that now holds what
@@ -164,10 +188,23 @@ The default store: files under `path`, keys `"<record id>/<file>"`, folders made
 
 Take it that the source of a record says again what that record holds, whatever it said last.
 
-When it did is not known, only that it was after what it said before: that date is kept.
+When it did is not known, only that it was after what it said before: that date is kept, or,
+when that has none, the record’s own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.record.is_older(date, than)
+
+Whether `date` is surely before `than`; not when either is missing or cannot be read.
+
+```pycon
+>>> is_older("2031-03-01", "2031-03-04T10:00:00Z"), is_older("2031-03-04", "2031-03-04T10:00:00Z")
+(True, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 ### ingest.record.iter_records(`*`, store, also_read=())
 
