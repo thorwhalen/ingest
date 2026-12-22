@@ -6,7 +6,7 @@ carries ``ok`` and a one-line ``summary``; longer output is in ``text``. Library
 wants objects uses :mod:`ingest.record`, :mod:`ingest.gate` and :mod:`ingest.report`.
 
 The deterministic half of ingesting lives here: filing (``file``, ``take``), the guide
-(``index``, ``pending``, ``status``, ``verify``), the gate (``gate``, ``asks``,
+(``index``, ``pending``, ``status``, ``verify``), the count of what came in (``usage``), the gate (``gate``, ``asks``,
 ``answer``), the knowledge base's lint (``lint``) and the plan for watching channels
 (``watch_plan``). The other half, reading the material and tying it back, is an agent's,
 following the shipped ``ingest`` skill.
@@ -29,6 +29,8 @@ from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Decision, Proposal, decide
+from ingest.intake import JsonLines, TooLarge, check_size, event
+from ingest.intake import usage as _usage
 from ingest.items import Item, items_from_payload, now_iso, one_item, slugify
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import filing_state, render_digest, render_index
@@ -50,6 +52,7 @@ __all__ = [
     "show",
     "status",
     "take",
+    "usage",
     "verify",
     "watch_plan",
 ]
@@ -67,6 +70,23 @@ def _state_dir(profile: Profile) -> Path:
 
 def _asks(profile: Profile) -> MutableMapping[str, Any]:
     return JsonFile(_state_dir(profile) / "asks.json")
+
+
+def _events(profile: Profile) -> JsonLines:
+    return JsonLines(_state_dir(profile) / "events.jsonl")
+
+
+def _log(profile: Profile, what: str, **said: Any) -> str:
+    """Note an event. The log never costs the work: the reason it could not be written is returned."""
+    try:
+        _events(profile).append(event(what, **said))
+    except OSError as e:
+        return f"not noted in the event log: {e}"
+    return ""
+
+
+def _sender(item: Item, who: str) -> str:
+    return who or ", ".join(item.authors)
 
 
 def _fail(kind: str, message: str) -> dict[str, Any]:
@@ -254,26 +274,46 @@ def _save_digest(digest: str, profile: Profile, *, when: str, record: str = "") 
     return path
 
 
-def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[str, Any]:
+def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str = "") -> dict[str, Any]:
+    unlogged, refused = [], []
+
+    def note(what: str, item: Item, **said: Any) -> None:
+        size = sum(map(len, item.part_bytes().values()))
+        said = {"who": _sender(item, who), "source": item.source, "bytes": size, **said}
+        unlogged.append(_log(profile, what, **said))
+
     try:
         _guard_place(profile)
     except guard.UnsafePlace as e:
+        for item in items:
+            note("failed", item, why="unsafe_place")
         return _fail("unsafe_place", str(e))
     store = _store(profile)
     existing = list(_records(profile, store))  # read once per batch
     results, kept_out, all_filed = [], {}, []
     for item in items:
+        try:
+            check_size(sum(map(len, item.part_bytes().values())), profile.limits)
+        except TooLarge as e:
+            note("refused", item, why=str(e))
+            refused.append({"source": item.source, "title": item.title, "bytes": e.size, "why": str(e)})
+            continue
         names = _excluded(item, profile)
-        filed = _record.file_item(
-            item,
-            store=store,
-            profile=profile.name,
-            absorbed_by=absorbed_by,
-            title_visible=not names,
-            retention=profile.raw.retention,
-            also_read=profile.raw.also_read_schemas,
-            existing=existing,
-        )
+        try:
+            filed = _record.file_item(
+                item,
+                store=store,
+                profile=profile.name,
+                absorbed_by=absorbed_by,
+                title_visible=not names,
+                retention=profile.raw.retention,
+                also_read=profile.raw.also_read_schemas,
+                existing=existing,
+            )
+        except Exception as e:
+            note("failed", item, why=type(e).__name__)
+            raise
+        note("received" if filed.created else "duplicate", item, record=filed.id)
         all_filed.append(filed)
         if not filed.again:  # a copy received again adds no file: the record's own guard stands
             _guard_record(filed.id, names, store)
@@ -298,14 +338,19 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[s
         for r in results
     ]
     lines += [f"kept out of git in {rid}: {', '.join(n)} (and the title)" for rid, n in kept_out.items()]
+    lines += [f"refused: {r['source']}: {r['why']}" for r in refused]
+    lines += sorted(set(filter(None, unlogged)))
     out = {
         "ok": True,
         "summary": f"{profile.name}: {new} new record(s), {len(results) - new} already filed"
         + (f" ({back} back to integrate)" if back else "")
+        + (f", {len(refused)} refused" if refused else "")
         + f"; index {index_path}",
         "records": results,
         "index": str(index_path),
     }
+    if refused:
+        out["refused"] = refused
     if decisions:
         lines += [
             f"{d.mode}: {d.proposal.summary} (ask {d.proposal.key}; {'; '.join(d.notes) or 'default: ' + d.proposal.default})"
@@ -338,6 +383,7 @@ def file(
     authors: str = "",
     url: str = "",
     absorbed_by: str = "",
+    who: str = "",
 ) -> dict[str, Any]:
     """File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
 
@@ -345,10 +391,15 @@ def file(
     again, and an ask says so (integrate them a second time? by default, no).
 
     ``source`` is where it came from (a correspond reference, a URL, a Drive id); ``sent``
-    when it was sent or held (ISO 8601); ``authors`` comma-separated handles.
+    when it was sent or held (ISO 8601); ``authors`` comma-separated handles. ``who`` sent it
+    in, for the event log, when that is not its authors (the user of an app, by the app's id).
+    More than the profile's ``[limits] item_bytes`` is refused, before it is read.
     """
     try:
         p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    try:
         item = Item.from_path(
             path,
             kind=kind,
@@ -357,14 +408,25 @@ def file(
             sent=sent or None,
             authors=[a.strip() for a in authors.split(",") if a.strip()],
             url=url or None,
+            check_size=lambda size: check_size(size, p.limits),
         )
+    except TooLarge as e:
+        origin = source or f"file:{Path(path).expanduser().name}"
+        unlogged = _log(p, "refused", who=who or authors, source=origin, bytes=e.size, why=str(e))
+        return {**_fail("too_large", f"{p.name}: refused {origin}: {e}"), "text": unlogged}
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
-    return _file_items([item], p, absorbed_by)
+    return _file_items([item], p, absorbed_by, who)
 
 
 def take(
-    profile: str, *, payload: str = "", one: bool = False, title: str = "", absorbed_by: str = ""
+    profile: str,
+    *,
+    payload: str = "",
+    one: bool = False,
+    title: str = "",
+    absorbed_by: str = "",
+    who: str = "",
 ) -> dict[str, Any]:
     """File every message of a correspond payload (JSON; ``-`` reads stdin), each as a record, or with ``one`` all as one.
 
@@ -373,7 +435,9 @@ def take(
     ``correspond read --json``'s (``{"messages"}``).
 
     This is the ``command`` of a correspond processing rule: ``correspond set-rule
-    <name> ... --command "ingest take <profile>"``. Exit status 0 settles the items.
+    <name> ... --command "ingest take <profile>"``. Exit status 0 settles the items. One over
+    the profile's ``[limits] item_bytes`` is refused and said, and settled too: it would be
+    refused each time. ``who`` sent them in, for the event log (default: each one's author).
     """
     try:
         p = load_profile(profile)
@@ -388,7 +452,7 @@ def take(
         return {"ok": True, "summary": f"{p.name}: nothing to take", "records": []}
     if one:
         items = [one_item(items, title=title)]
-    return _file_items(items, p, absorbed_by)
+    return _file_items(items, p, absorbed_by, who)
 
 
 def index(profile: str) -> dict[str, Any]:
@@ -440,6 +504,7 @@ def status(
     try:
         p = load_profile(profile)
         store = _store(p)
+        before = (_record.read_record(record, store=store).get("integration") or {}).get("status")
         updated = _record.set_status(
             record,
             state,
@@ -452,7 +517,44 @@ def status(
     except ValueError as e:
         return _fail("invalid", str(e))
     _write_index(p, store)
-    return {"ok": True, "summary": f"{record}: {state}", "integration": updated["integration"]}
+    unlogged = ""
+    if state == "integrated" != before:
+        senders = [
+            e.get("who", "") for e in _events(p) if e.get("record") == record and e["event"] == "received"
+        ]
+        who = senders[-1] if senders else ", ".join(updated.get("authors") or ())
+        unlogged = _log(p, "integrated", who=who, record=record)
+    return {
+        "ok": True,
+        "summary": f"{record}: {state}",
+        "integration": updated["integration"],
+        **({"text": unlogged} if unlogged else {}),
+    }
+
+
+def usage(profile: str, *, since: str = "") -> dict[str, Any]:
+    """Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.
+
+    ``since`` is a date, or a UTC time as the log writes them (``2031-03-04T09:30:00Z``).
+    """
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    log = _events(p)
+    counts = _usage(log, since=since)
+
+    def said(row: dict[str, int]) -> str:
+        return ", ".join(f"{n:,} {'bytes' if what == 'bytes' else what}" for what, n in row.items())
+
+    return {
+        "ok": True,
+        "summary": f"{p.name}: {said(counts['total']) or 'nothing came in'}"
+        + (f" since {since}" if since else ""),
+        "text": "\n".join(f"{who or '(not said)'}: {said(row)}" for who, row in counts["by_who"].items()),
+        **counts,
+        "log": str(log.path),
+    }
 
 
 def edit(record: str, what: str, profile: str) -> dict[str, Any]:
@@ -825,6 +927,7 @@ def show(profile: str) -> dict[str, Any]:
             f"takeaways: {p.distil_dir}" + (f" (template {p.resolve(p.template)})" if p.template else ""),
             f"people: acquaint project {p.acquaint_project or '(none)'}",
         ]
+        + ([f"cap: {p.limits.item_bytes:,} bytes an item"] if p.limits.item_bytes is not None else [])
         + [
             f"{k['kind']:<9} {k['audience']:<7} {'entrenched' if k['entrenched'] else '':<10} {k['resolved']}"
             + ("" if k["exists"] else "  (missing)")
@@ -843,6 +946,7 @@ def show(profile: str) -> dict[str, Any]:
         "gate": dict(p.gate),
         "watch": dict(p.watch),
         "lint": dict(p.lint),
+        "limits": dataclasses.asdict(p.limits),
     }
 
 
@@ -865,6 +969,7 @@ TOOLS = (
     index,
     pending,
     status,
+    usage,
     edit,
     verify,
     lint,

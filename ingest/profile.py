@@ -37,6 +37,9 @@ file's own folder).
     max_asks = 5
     ask_expiry_days = 7
 
+    [limits]                              # caps on what is filed; without them, none
+    item_bytes = 25_000_000               # one item, all its files together
+
     [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
     private_terms = ["Example Client"]    # names that must never appear in kind = "research"
 
@@ -58,6 +61,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from ingest.intake import Limits
 
 __all__ = [
     "AUDIENCES",
@@ -136,6 +141,7 @@ class Profile:
     gate: Mapping[str, Any] = field(default_factory=dict)
     watch: Mapping[str, Any] = field(default_factory=dict)
     lint: Mapping[str, Any] = field(default_factory=dict)
+    limits: Limits = Limits()
     description: str = ""
     source_file: Path | None = None
 
@@ -207,6 +213,7 @@ class Profile:
             gate=_table(data, "gate"),
             watch=_table(data, "watch"),
             lint=_table(data, "lint"),
+            limits=Limits.from_dict(_table(data, "limits")),
             description=data.get("description", ""),
             source_file=source_file,
         )

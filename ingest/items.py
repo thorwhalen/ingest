@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -129,8 +129,12 @@ class Item:
         sent: str | None = None,
         authors: Iterable[str] = (),
         url: str | None = None,
+        check_size: Callable[[int], None] | None = None,
     ) -> Item:
-        """An item from a file, or from every file of a folder (one level, hidden files skipped)."""
+        """An item from a file, or from every file of a folder (one level, hidden files skipped).
+
+        ``check_size`` is given the size of them all, in bytes, before any is read; it raises to refuse.
+        """
         path = Path(path).expanduser()
         if path.is_dir():
             files = sorted(p for p in path.iterdir() if p.is_file() and not p.name.startswith("."))
@@ -140,6 +144,8 @@ class Item:
             raise FileNotFoundError(f"nothing to ingest at {path}")
         if not files:
             raise ValueError(f"the folder {path} holds no files")
+        if check_size is not None:
+            check_size(sum(p.stat().st_size for p in files))
         return cls(
             source=source or f"file:{path.name}",
             parts={p.name: p.read_bytes() for p in files},
