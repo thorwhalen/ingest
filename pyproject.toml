@@ -32,7 +32,7 @@ classifiers = [
 # record.yaml; `cw` builds the CLI from ingest.tools (imported only by __main__).
 dependencies = [
     "cw>=0.1.1,<0.2",
-    "dol>=0.3.100",
+    "dol>=0.4.6",
     "pyyaml>=6",
 ]
 

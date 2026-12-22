@@ -53,11 +53,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
+import weakref
 from collections.abc import Iterator, Mapping, MutableMapping
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +71,7 @@ __all__ = [
     "STATUSES",
     "Filed",
     "add_edit",
+    "damaged",
     "file_item",
     "folder_store",
     "go_back",
@@ -84,6 +85,8 @@ __all__ = [
 
 SCHEMA = "ingest.record/1"
 RECORD_FILE = "record.yaml"
+#: In the folder of a record while it is being filed, with the record's key.
+_FILING = ".ingest-filing"
 #: none: filed, nothing done yet; partial: takeaways written, or tie-back incomplete;
 #: integrated: takeaways and tie-back done (``outstanding`` says what is left to act on).
 STATUSES = ("none", "partial", "integrated")
@@ -97,14 +100,17 @@ def folder_store(path: str | Path) -> MutableMapping[str, bytes]:
 
     path = Path(path).expanduser()
     path.mkdir(parents=True, exist_ok=True)
-    store = mk_dirs_if_missing(Files(str(path)))
+    # atomic: a run that is killed leaves a record as it was, never cut short
+    store = mk_dirs_if_missing(Files(str(path), atomic=True))
     if os.sep != "/":
         from dol import wrap_kvs  # keys stay "<id>/<file>" on every platform
 
         store = wrap_kvs(
             store, key_decoder=lambda k: k.replace(os.sep, "/"), key_encoder=lambda k: k.replace("/", os.sep)
         )
-    store.records_in = path  # so that a record can claim its folder (see _claim)
+    # So that a record can claim its folder. A store that wraps this one has the attribute
+    # too, but may name its records otherwise: hence whose it is.
+    store._ingest_folder = (weakref.ref(store), path)
     return store
 
 
@@ -130,11 +136,36 @@ def iter_records(*, store: Mapping[str, bytes], also_read: tuple[str, ...] = ())
     for record_id in _record_ids(store):
         try:
             record = read_record(record_id, store=store)
-        except yaml.YAMLError:
+        except (yaml.YAMLError, UnicodeDecodeError):
             continue
-        if isinstance(record, dict) and record.get("schema", SCHEMA) in (SCHEMA, *also_read):
+        if record and isinstance(record, dict) and record.get("schema", SCHEMA) in (SCHEMA, *also_read):
             record.setdefault("id", record_id)
             yield record
+
+
+def damaged(*, store: Mapping[str, bytes]) -> dict[str, str]:
+    """The folders of records that cannot be read, or that were not filed to the end, with what is wrong.
+
+    >>> store = {"20310304__a/record.yaml": b"", "20310304__b/a.md": b"x", "notes/a.md": b"y"}
+    >>> damaged(store=store)
+    {'20310304__a': 'its record.yaml is empty', '20310304__b': 'it has no record.yaml'}
+    """
+    wrong = {}
+    for record_id in _record_ids(store):
+        try:
+            record = read_record(record_id, store=store)
+        except (yaml.YAMLError, UnicodeDecodeError):
+            wrong[record_id] = f"its {RECORD_FILE} cannot be read"
+        else:
+            if not record:
+                wrong[record_id] = f"its {RECORD_FILE} is empty"
+            elif not isinstance(record, dict):
+                wrong[record_id] = f"its {RECORD_FILE} is no record"
+    has_one = {record_id.split("/")[0] for record_id in _record_ids(store)}
+    for folder in {k.split("/")[0] for k in store if "/" in k} - has_one:
+        if re.match(r"\w*__", folder):  # as a record's is named; any other is not ours
+            wrong[folder] = f"it has no {RECORD_FILE}"
+    return dict(sorted(wrong.items()))
 
 
 @dataclass(frozen=True)
@@ -367,65 +398,52 @@ def _plain_title(kind: str | None, key: str) -> str:
     return f"{kind} {key[:8]}"
 
 
-def _claim(record_id: str, parts: Mapping[str, bytes], *, store: MutableMapping[str, bytes]) -> bool:
-    """Whether a new record may be written as ``record_id``: nothing is ever written over.
+def _folder_of(store: Mapping[str, bytes]) -> Path | None:
+    """The folder of a :func:`folder_store`; ``None`` for any other, one that wraps it included."""
+    made, path = getattr(store, "_ingest_folder", (None, None))
+    return path if made is not None and made() is store else None
+
+
+def _claim(record_id: str, key: str, *, store: MutableMapping[str, bytes]) -> bool:
+    """Whether the new record of ``key`` may be written as ``record_id``: nothing is ever written over.
 
     What is there may be a record that cannot be read, one of another schema, or one that
-    another run is writing now. Only what a run cut short left of these same ``parts``, with
-    no record, is taken up again. In a folder store the claim makes the folder, which one run
-    alone can do.
+    another run is writing now. Only what a run that was cut short began for this same key,
+    as its :data:`_FILING` says, is taken up again. In a folder store the claim makes the
+    folder, which one run alone can do.
     """
-    if (root := getattr(store, "records_in", None)) is not None:
-        folder = Path(root) / record_id
+    mark, begun = f"{record_id}/{_FILING}", key.encode("ascii")
+    if (root := _folder_of(store)) is not None:
+        folder = root / record_id
         try:
             folder.mkdir()
-            return True
         except FileExistsError:
-            pass
-        if not folder.is_dir():
-            return False
-        # by the folder, not by the store's keys: on some systems two spellings are one folder
-        there = {f.relative_to(folder).as_posix(): f.read_bytes for f in folder.rglob("*") if not f.is_dir()}
+            # by the folder, not by the store's keys: on some systems two spellings are one folder
+            there = folder / _FILING
+            is_mine = there.is_file() and there.read_bytes() == begun
+            return is_mine and not (folder / RECORD_FILE).exists()
+    elif any(k.startswith(f"{record_id}/") for k in store):
+        return store.get(mark) == begun and f"{record_id}/{RECORD_FILE}" not in store
+    store[mark] = begun
+    return True
+
+
+def _is_filed(record_id: str, *, store: MutableMapping[str, bytes]) -> None:
+    """Take away the mark that ``record_id`` is being filed. Nothing else is ever deleted here."""
+    if (root := _folder_of(store)) is not None:
+        (root / record_id / _FILING).unlink(missing_ok=True)
     else:
-        prefix = f"{record_id}/"
-        keys = [k for k in store if k.startswith(prefix)]
-        if not keys:
-            return True
-        there = {k[len(prefix) :]: partial(store.__getitem__, k) for k in keys}
-    return bool(there) and all(name in parts and read() == parts[name] for name, read in there.items())
+        store.pop(f"{record_id}/{_FILING}", None)
 
 
-def _new_id(
-    item: Item, parts: Mapping[str, bytes], *, taken: set[str], title: str, store: MutableMapping[str, bytes]
-) -> str:
+def _new_id(item: Item, key: str, *, taken: set[str], title: str, store: MutableMapping[str, bytes]) -> str:
     """The id of a new record, its folder claimed."""
-    date = (item.sent or item.received)[:10].replace("-", "")
+    date = re.sub(r"\W", "", (item.sent or item.received)[:10])  # any text can be given as a date
     base = f"{date}__{slugify(title or item.kind)}"
     candidate, n = base, 2
-    while candidate in taken or not _claim(candidate, parts, store=store):
+    while candidate in taken or not _claim(candidate, key, store=store):
         candidate, n = f"{base}-{n}", n + 1
     return candidate
-
-
-def _write_new(
-    record: Mapping[str, Any], parts: Mapping[str, bytes], *, store: MutableMapping[str, bytes]
-) -> None:
-    """Write a record and its files, or, when one cannot be written, none of them."""
-    written = []
-    try:
-        for name, data in parts.items():
-            written.append(f"{record['id']}/{name}")
-            store[written[-1]] = data
-        written.append(f"{record['id']}/{RECORD_FILE}")
-        store[written[-1]] = _dump(record)  # last: a record exists only once its files do
-    except BaseException:
-        for key in reversed(written):
-            with suppress(KeyError, OSError):
-                del store[key]
-        if (root := getattr(store, "records_in", None)) is not None:
-            with suppress(OSError):
-                (Path(root) / record["id"]).rmdir()
-        raise
 
 
 def _superseding(new_id: str, source: str) -> tuple[str, str]:
@@ -451,16 +469,34 @@ def _supersede(old: dict[str, Any], new_id: str, *, source: str, store: MutableM
     _update_in_place(old, mark, store=store)
 
 
-def _finish_superseding(
-    record: Mapping[str, Any], existing: list[dict[str, Any]], *, store: MutableMapping[str, bytes]
+def _finish(
+    record: dict[str, Any],
+    existing: list[dict[str, Any]],
+    *,
+    latest: Mapping[str, Any] | None,
+    store: MutableMapping[str, bytes],
 ) -> None:
-    """Note on the record that ``record`` replaced that it did, if the run that filed it was cut short."""
-    old = next((r for r in existing if r["id"] == record.get("supersedes")), None)
-    if old is None or old.get("superseded_by") or old.get("returned") or old.get("schema") != SCHEMA:
+    """Finish what the run that filed ``record``, or one that went back from it, left undone.
+
+    The record it replaced may not say so. And the one its source said last can be marked as
+    superseded only by a going back that was cut short: that source now says it again.
+    """
+    _is_filed(record["id"], store=store)
+    if not latest or record.get("schema") != SCHEMA:
         return
     source = record["source"]["ref"]
-    if not {h.get("event") for h in old.get("history") or ()} & {*_superseding(record["id"], source)}:
-        _supersede(old, record["id"], source=source, store=store)
+    old = next((r for r in existing if r["id"] == record.get("supersedes")), None)
+    if old is not None and old.get("schema") == SCHEMA:
+        if not {h.get("event") for h in old.get("history") or ()} & {*_superseding(record["id"], source)}:
+            _supersede(old, record["id"], source=source, store=store)
+    if latest["id"] == record["id"] and (by := record.get("superseded_by")):
+
+        def stands(r):
+            del r["superseded_by"]
+            event = f"{source} still says it: going back to {by} was not finished"
+            r.setdefault("history", []).append({"at": now_iso(), "event": event})
+
+        _update_in_place(record, stands, store=store)
 
 
 def _go_back(
@@ -515,6 +551,7 @@ def file_item(
     retention: str = "",
     also_read: tuple[str, ...] = (),
     existing: list[dict[str, Any]] | None = None,
+    beside: Mapping[str, bytes] | None = None,
 ) -> Filed:
     """File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.
 
@@ -522,6 +559,8 @@ def file_item(
     when some of its parts must stay out of git: a first line is content too). ``retention``
     names the profile's retention class, recorded with the record. ``existing`` is the list of
     records already in the store, when the caller files a batch (read once, appended to here).
+    ``beside`` are files that a new record's folder must have before any of the item's own is
+    there (a ``.gitignore``); the record does not list them.
 
     A changed item supersedes the earlier record of the same source, unless the source is
     only a file name (``file:...``), which says nothing about identity.
@@ -534,13 +573,18 @@ def file_item(
     going back when it is dated later, an old payload when it is dated earlier, and in doubt
     otherwise (see :class:`Filed`).
 
-    No record is ever written over, whatever is in the store. But two runs at once can each
-    miss what the other files: let one at a time read ``existing`` and file, as
-    :mod:`ingest.tools` does.
+    No record is ever written over, whatever is in the store, and no file is deleted: what a
+    run that was cut short began is taken up when the same item is filed again. But two runs
+    at once can each miss what the other files: let one at a time read ``existing`` and file,
+    as :mod:`ingest.tools` does.
     """
     parts = item.part_bytes()
-    if RECORD_FILE in parts:
-        raise ValueError(f"an item may not carry a part named {RECORD_FILE}")
+    for name in parts:
+        *folders, last = name.split("/")
+        if last in (RECORD_FILE, _FILING) or {"", ".", ".."} & {*folders, last}:
+            raise ValueError(f"an item may not carry a part named {name}")
+        if name in (beside or {}):
+            raise ValueError(f"the item has a {name} of its own, where its folder needs another")
     key = _key(item, parts)
     if existing is None:
         existing = list(iter_records(store=store, also_read=also_read))
@@ -548,9 +592,9 @@ def file_item(
     dates = _dates(item.sent, item.native)
     for record in existing:
         if record.get("key") == key:
+            _finish(record, existing, latest=latest, store=store)
             if latest is None or latest["id"] == record["id"]:
                 if latest:
-                    _finish_superseding(record, existing, store=store)
                     _say_again(record, dates, store=store)
                 return Filed(record=record, created=False)
             later = _is_newer(dates, latest)
@@ -569,7 +613,7 @@ def file_item(
         return Filed(record=held, created=False, again=again)
     supersedes = latest["id"] if latest else None
     title = item.title if title_visible else _plain_title(item.kind, key)
-    record_id = _new_id(item, parts, taken={r["id"] for r in existing}, title=title, store=store)
+    record_id = _new_id(item, key, taken={r["id"] for r in existing}, title=title, store=store)
     record = {
         "schema": SCHEMA,
         "id": record_id,
@@ -596,7 +640,10 @@ def file_item(
     native = {k: v for k, v in (item.native or {}).items() if v not in (None, "")}
     if native:
         record["native"] = native
-    _write_new(record, parts, store=store)
+    for name, data in {**(beside or {}), **parts}.items():
+        store[f"{record_id}/{name}"] = data
+    store[f"{record_id}/{RECORD_FILE}"] = _dump(record)  # last: a record exists only once its files do
+    _is_filed(record_id, store=store)
     existing.append(record)
     if latest:
         _supersede(latest, record_id, source=item.source, store=store)

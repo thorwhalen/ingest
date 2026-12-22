@@ -131,11 +131,10 @@ def _guard_place(profile: Profile) -> None:
             ignore.write_text("# ingest: this place is not committed (profile [raw] commit = false)\n*\n")
 
 
-def _guard_record(record_id: str, names: list[str], store: MutableMapping[str, bytes]) -> None:
-    if names:
-        store[f"{record_id}/.gitignore"] = (
-            "\n".join(guard.gitignore_line(n) for n in sorted(names)) + "\n"
-        ).encode("utf-8")
+def _guard_file(names: list[str]) -> dict[str, bytes]:
+    """The file that keeps the parts ``names`` of a record out of git, by its name."""
+    lines = "".join(guard.gitignore_line(n) + "\n" for n in sorted(names))
+    return {".gitignore": lines.encode("utf-8")} if names else {}
 
 
 def _write_index(profile: Profile, store: MutableMapping[str, bytes]) -> Path:
@@ -332,9 +331,10 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
                 retention=profile.raw.retention,
                 also_read=profile.raw.also_read_schemas,
                 existing=existing,
+                beside=_guard_file(names),
             )
-            if not filed.again:  # a copy received again adds no file: the record's own guard stands
-                _guard_record(filed.id, names, store)
+            if not filed.created and not filed.again:  # (a copy received again adds no file)
+                store.update({f"{filed.id}/{name}": data for name, data in _guard_file(names).items()})
         except TooLarge as e:
             is_unknown = bool(note("refused", item, why=str(e)))
             refused.append({"source": item.source, "bytes": e.size, "why": str(e), "logged": not is_unknown})
@@ -629,7 +629,10 @@ def edit(record: str, what: str, profile: str) -> dict[str, Any]:
 
 
 def verify(profile: str) -> dict[str, Any]:
-    """Fixity check of every record: files whose bytes no longer match the hash taken when filed."""
+    """Fixity check of every record: files whose bytes no longer match the hash taken when filed.
+
+    Names too the folders whose record cannot be read or is missing, which nothing else shows.
+    """
     try:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
@@ -642,12 +645,17 @@ def verify(profile: str) -> dict[str, Any]:
         mismatched = _record.verify(r["id"], store=store)
         if mismatched:
             bad[r["id"]] = mismatched
+    damaged = _record.damaged(store=store)
+    lines = [f"{rid}: {', '.join(names)}" for rid, names in bad.items()]
+    lines += [f"{rid}: {why}" for rid, why in damaged.items()]
     return {
-        "ok": not bad,
-        "error_kind": "fixity" if bad else None,
-        "summary": f"{p.name}: {n} record(s) checked, {len(bad)} changed since filed",
-        "text": "\n".join(f"{rid}: {', '.join(names)}" for rid, names in bad.items()),
+        "ok": not bad and not damaged,
+        "error_kind": "fixity" if bad else "damaged" if damaged else None,
+        "summary": f"{p.name}: {n} record(s) checked, {len(bad)} changed since filed"
+        + (f"; {len(damaged)} folder(s) without a record that can be read" if damaged else ""),
+        "text": "\n".join(lines),
         "changed": bad,
+        "damaged": damaged,
     }
 
 
