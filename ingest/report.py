@@ -29,7 +29,7 @@ __all__ = ["filing_state", "pending", "render_digest", "render_index"]
 def filing_state(filed: Mapping[str, Any]) -> str:
     """What filing one item did, in the words of the digest and of the command's output."""
     if filed.get("_created", True):
-        return "new"
+        return "older version" if filed.get("_older_than") else "new"
     if filed.get("_again"):
         return "received again"
     return "back to integrate" if filed.get("_superseded") else "already filed"

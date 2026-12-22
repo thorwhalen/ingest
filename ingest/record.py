@@ -73,9 +73,12 @@ __all__ = [
     "Filed",
     "add_edit",
     "damaged",
+    "date_of",
+    "dated",
     "file_item",
     "folder_store",
     "go_back",
+    "is_older",
     "iter_records",
     "read_record",
     "reopen",
@@ -180,6 +183,9 @@ class Filed:
     ``superseded`` is the record this one took the place of: with ``created``, a change; without,
     the source went back to what ``record`` holds. ``in_doubt`` is the record the source said
     last, when the dates cannot tell going back from an old payload sent again.
+
+    ``older_than`` is the record that stands, when this one was created from an older version
+    that came after it: it is superseded from the start.
     """
 
     record: Mapping[str, Any]
@@ -187,6 +193,7 @@ class Filed:
     superseded: str | None = None
     again: Mapping[str, Any] | None = None
     in_doubt: Mapping[str, Any] | None = None
+    older_than: str | None = None
 
     @property
     def id(self) -> str:
@@ -224,6 +231,7 @@ def _latest(records: list[dict[str, Any]]) -> dict[str, Any]:
     """
     left = [r.get("supersedes") for r in records]
     left += [line.get("over") for r in records for line in r.get("returned") or ()]
+    left += [r["id"] for r in records if r.get("older_than")]  # it had moved on when this one came
     live = [r for r in records if 1 + len(r.get("returned") or ()) > left.count(r["id"])]
     return max(live or records, key=_arrived)
 
@@ -239,11 +247,39 @@ def said_last(ref: str, records: list[dict[str, Any]]) -> dict[str, Any] | None:
     return _latest(of_source) if of_source else None
 
 
-def _dates(sent: Any, native: Mapping[str, Any] | None) -> dict[str, str]:
+def _dates(sent: Any, native: Any) -> dict[str, str]:
     """The dates an item or a record carries of its own: sent, last edited, last message of a thread."""
-    native = native or {}
+    native = native if isinstance(native, Mapping) else {}  # a record of another schema may differ
     dates = {"sent": sent, "edited": native.get("edited"), "last_sent": native.get("last_sent")}
     return {k: str(v) for k, v in dates.items() if v}
+
+
+def _last_date(sent: Any, native: Any) -> str:
+    dates = _dates(sent, native)
+    return next((dates[k] for k in ("last_sent", "edited", "sent") if k in dates), "")
+
+
+def dated(item: Item) -> str:
+    """The last of the dates that ``item`` carries, as it is written there (``""``: none)."""
+    return _last_date(item.sent, item.native)
+
+
+def date_of(record_id: str, *, store: Mapping[str, bytes]) -> str:
+    """The last of the dates that a record carries (``""``: none, or no record that can be read)."""
+    try:
+        record = read_record(record_id, store=store)
+    except (KeyError, yaml.YAMLError, UnicodeDecodeError):
+        return ""
+    return _last_date(record.get("sent"), record.get("native")) if isinstance(record, dict) else ""
+
+
+def is_older(date: str, than: str) -> bool:
+    """Whether ``date`` is surely before ``than``; not when either is missing or cannot be read.
+
+    >>> is_older("2031-03-01", "2031-03-04T10:00:00Z"), is_older("2031-03-04", "2031-03-04T10:00:00Z")
+    (True, False)
+    """
+    return _is_later({"sent": date}, {"sent": than}) is False
 
 
 def _dates_of(record: Mapping[str, Any]) -> dict[str, str]:
@@ -545,12 +581,14 @@ def _go_back(
 def go_back(record_id: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
     """Take it that the source of a record says again what that record holds, whatever it said last.
 
-    When it did is not known, only that it was after what it said before: that date is kept.
+    When it did is not known, only that it was after what it said before: that date is kept, or,
+    when that has none, the record's own.
     """
     record = read_record(record_id, store=store)
     latest = said_last(record["source"]["ref"], list(iter_records(store=store)))
     if latest and latest["id"] != record_id:
-        _go_back(record, latest, _dates_of(latest), store=store)
+        dates = next((d for d in map(_dates_of, (latest, record)) if _span(d)), {})
+        _go_back(record, latest, dates, store=store)
     return record
 
 
@@ -590,6 +628,10 @@ def file_item(
     A changed item supersedes the earlier record of the same source, unless the source is
     only a file name (``file:...``), which says nothing about identity.
 
+    Unless it is dated before what the source said last: an older version that came late is
+    filed as superseded already (:attr:`Filed.older_than`). When the dates cannot tell, what
+    came last is what the source says now.
+
     An item from another source whose files one record already holds is not filed again: that
     record is returned, with :attr:`Filed.again` set. (A known source that now holds what
     another one does is a change to that source, so it is filed.)
@@ -615,6 +657,8 @@ def file_item(
         existing = list(iter_records(store=store, also_read=also_read))
     latest = said_last(item.source, existing)
     dates = _dates(item.sent, item.native)
+    # Dated before something its source said, not only before the last: that may have no date.
+    comes_late = any(_is_newer(dates, r) is False for r in _of_source(item.source, existing))
     for record in existing:
         if record.get("key") == key:
             _finish(record, existing, latest=latest, store=store)
@@ -622,7 +666,7 @@ def file_item(
                 if latest:
                     _say_again(record, dates, store=store)
                 return Filed(record=record, created=False)
-            later = _is_newer(dates, latest)
+            later = False if comes_late else _is_newer(dates, latest)
             if later:
                 _go_back(record, latest, dates, store=store)
             return Filed(
@@ -636,7 +680,11 @@ def file_item(
         shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
         again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
         return Filed(record=held, created=False, again=again)
-    supersedes = latest["id"] if latest else None
+    if comes_late and (held := _holder(parts, key, existing, store=store)) and (line := _line_of(held, key)):
+        # its source once sent what another one's record holds, and has moved on: noted then
+        return Filed(record=held, created=False, again=line)
+    stands = latest["id"] if comes_late else None
+    supersedes = latest["id"] if latest and not comes_late else None
     title = item.title if title_visible else _plain_title(item.kind, key)
     record_id = _new_id(item, key, taken={r["id"] for r in existing}, title=title, store=store)
     record = {
@@ -662,6 +710,9 @@ def file_item(
         "retention": retention,
         "history": [{"at": now_iso(), "event": "filed"}],
     }
+    if stands:
+        record.update(older_than=stands, superseded_by=stands)
+        record["history"][0]["event"] = f"filed; {item.source} had said {stands} since"
     native = {k: v for k, v in (item.native or {}).items() if v not in (None, "")}
     if native:
         record["native"] = native
@@ -670,9 +721,9 @@ def file_item(
     store[f"{record_id}/{RECORD_FILE}"] = _dump(record)  # last: a record exists only once its files do
     _is_filed(record_id, store=store)
     existing.append(record)
-    if latest:
+    if supersedes:
         _supersede(latest, record_id, source=item.source, store=store)
-    return Filed(record=record, created=True, superseded=supersedes)
+    return Filed(record=record, created=True, superseded=supersedes, older_than=stands)
 
 
 def _update(record_id: str, change, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:

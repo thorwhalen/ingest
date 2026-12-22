@@ -452,3 +452,172 @@ def test_a_mark_that_goes_while_it_is_read_is_no_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "read_bytes", gone)
     assert record._claim("20310304__menu", "x", store=store) is False
+
+
+@pytest.fixture
+def send(profile, tmp_path):
+    """Send ``text`` as what ``source`` says, dated a day of March 2031 (``None``: undated)."""
+
+    def send(text, day, source="doc:1", year=2031):
+        page = tmp_path / "prices.csv"
+        page.write_text(text)
+        sent = f"{year}-03-{day:02}" if day else ""
+        done = tools.file(str(page), str(profile), source=source, sent=sent)
+        return done["records"][0]["id"] if done["ok"] else None, done
+
+    return send
+
+
+def _waiting(profile):
+    return [r["id"] for r in tools.pending(str(profile))["records"]]
+
+
+def test_an_older_version_that_comes_late_does_not_take_over(profile, send):
+    new, _ = send("rye,5", 7)
+    old, done = send("rye,4", 1)
+    assert _waiting(profile) == [new] and old != new
+    assert f"older version: {profile.parent / 'raw' / old} (dated before {new}, which stands)" in done["text"]
+    held = read_record(old, store=folder_store(profile.parent / "raw"))
+    assert held["superseded_by"] == held["older_than"] == new and held["supersedes"] is None
+    between, _ = send("rye,4.5", 3)  # nor do the next ones, of whatever age
+    assert _waiting(profile) == [new]
+    assert send("rye,4", 1)[1]["records"][0]["_created"] is False
+    newest, _ = send("rye,6", 9)  # and what comes after replaces the one that stood
+    assert _waiting(profile) == [newest]
+    assert read_record(new, store=folder_store(profile.parent / "raw"))["superseded_by"] == newest
+
+
+def test_a_source_can_go_back_to_a_version_that_came_late(profile, send):
+    new, _ = send("rye,5", 7)
+    old, _ = send("rye,4", 1)
+    assert send("rye,4", 9)[0] == old
+    assert _waiting(profile) == [old]
+    assert send("rye,5", 11)[0] == new
+    assert _waiting(profile) == [new]
+
+
+@pytest.mark.parametrize("first, second", [(None, 1), (7, None), (7, 7), (None, None)])
+def test_when_the_dates_cannot_tell_the_last_to_come_stands(profile, send, first, second):
+    send("rye,5", first)
+    last, done = send("rye,4", second)
+    assert _waiting(profile) == [last] and done["records"][0]["_older_than"] is None
+
+
+def test_the_first_words_of_a_second_source_sent_again_change_nothing(profile, send):
+    first, _ = send("rye,4", 1)
+    assert send("rye,4", 2, "mail:9")[0] == first
+    moved, _ = send("rye,5", 7, "mail:9")
+    folders = sorted(f.name for f in (profile.parent / "raw").iterdir())
+    again, done = send("rye,4", 2, "mail:9")
+    assert again == first and done["text"].startswith("received again:") and "decisions" not in done
+    assert _waiting(profile) == [first, moved]
+    assert sorted(f.name for f in (profile.parent / "raw").iterdir()) == folders
+
+
+def test_an_older_version_that_another_source_sends_too_waits(profile, send):
+    new, _ = send("rye,5", 7)
+    old, _ = send("rye,4", 1)
+    assert send("rye,4", 8, "mail:9")[0] == old
+    assert _waiting(profile) == [old, new]
+
+
+def test_an_older_version_that_comes_late_does_not_settle_a_refusal(profile, send):
+    send("rye,5", 7)
+    assert send("rye,6 " * 400, 9)[1]["error_kind"] == "too_large"
+    for text, day in [("rye,4", 1), ("rye,5.5", 8)]:  # the second is what stands for now
+        assert "not noted" not in send(text, day)[1]["text"]
+        assert len(tools.usage(str(profile))["refused"]) == 1
+    send("rye,7", 11)
+    use = tools.usage(str(profile))
+    assert use["refused"] == [] and use["total"]["received"] == 4
+
+
+def test_a_run_killed_at_any_write_leaves_the_newer_text_standing(tmp_path, monkeypatch):
+    def steps(profile):
+        for text, day in [("Price is 5", 17), ("Price is 4", 11), ("Price is 6", 19), ("Price is 4.5", 13)]:
+            _say(profile, text, day)
+
+    n = 0
+    for n, stopped in enumerate(_every_way_to_stop(tmp_path, monkeypatch, steps), 1):
+        steps(stopped)
+        assert [t for t, waits, _ in _state(stopped) if waits] == ["Price is 6"], n
+        assert tools.verify(str(stopped))["ok"]
+    assert n >= 13
+
+
+def test_a_first_version_that_comes_after_a_refused_one_does_not_settle_it(profile, send):
+    send("rye,6 " * 400, 9)
+    send("rye,4", 1)
+    assert len(tools.usage(str(profile))["refused"]) == 1
+
+
+def test_an_undated_text_does_not_let_an_older_one_take_over(profile, send):
+    send("rye,5", 7)
+    undated, _ = send("rye,6", None)
+    _, done = send("rye,4", 1)
+    assert _waiting(profile) == [undated] and done["records"][0]["_older_than"] == undated
+
+
+def test_the_words_of_a_second_source_are_filed_again_when_the_copy_is_gone(profile, send):
+    first, _ = send("rye,4", 1)
+    send("rye,4", 2, "mail:9")
+    send("rye,5", 7, "mail:9")
+    (profile.parent / "raw" / first / "prices.csv").unlink()
+    again, done = send("rye,4", 2, "mail:9")
+    assert again != first and done["records"][0]["_created"]
+    assert (profile.parent / "raw" / again / "prices.csv").read_text() == "rye,4"
+
+
+def test_what_a_second_source_sends_again_leaves_the_guard_of_the_first(profile, monkeypatch, tmp_path):
+    """The names that stay out of git are those of the record, not of what came again."""
+    monkeypatch.setattr(tools.guard, "check_commit_place", lambda place: "PRIVATE")
+    profile.write_text(profile.read_text().replace("commit = false", 'commit = true\nnever_commit = ["*.csv"]'))
+
+    def file(name, text, source, day):
+        (tmp_path / name).write_text(text)
+        done = tools.file(str(tmp_path / name), str(profile), source=source, sent=f"2031-03-{day:02}")
+        return done["records"][0]["id"]
+
+    first = file("one.csv", "rye,4", "doc:1", 1)
+    file("two.csv", "rye,4", "mail:9", 2)
+    file("two.csv", "rye,5", "mail:9", 7)
+    assert file("two.csv", "rye,4", "mail:9", 2) == first
+    assert (profile.parent / "raw" / first / ".gitignore").read_text() == "/one.csv\n"
+
+
+def test_an_older_version_sent_twice_asks_nothing(profile, send):
+    send("rye,5", 7)
+    undated, _ = send("rye,6", None)
+    send("rye,4", 1)
+    _, done = send("rye,4", 1)
+    assert "decisions" not in done and _waiting(profile) == [undated]
+
+
+def test_a_yes_to_going_back_keeps_a_date_to_compare_with(profile, send):
+    back, _ = send("rye,5", 7, year=2021)
+    send("rye,6", None)
+    send("rye,5", 7, year=2021)  # an old payload, or the source going back
+    [key] = tools.asks(str(profile))["asks"]
+    assert tools.answer(key, "yes", str(profile))["ok"] and _waiting(profile) == [back]
+    _, done = send("rye,4", 1, year=2021)
+    assert _waiting(profile) == [back] and done["records"][0]["_older_than"] == back
+
+
+def test_the_refused_text_with_its_date_corrected_settles_the_refusal(profile, send):
+    long = "rye,6 " * 400
+    send(long, 9)
+    profile.write_text(profile.read_text().replace("900", "9000"))
+    send(long, 8)
+    assert tools.usage(str(profile))["refused"] == []
+
+
+def test_a_record_of_another_schema_does_not_stop_the_count(profile, send):
+    profile.write_text(profile.read_text().replace("[raw]", '[raw]\nalso_read_schemas = ["old/1"]'))
+    send("rye,5", 7)
+    old = profile.parent / "raw" / "20300101__old"
+    old.mkdir()
+    (old / "record.yaml").write_text("schema: old/1\nid: 20300101__old\ntitle: x\nnative: telegram\n")
+    send("rye,6 " * 400, 9)
+    send("rye,5.5", 8)
+    assert tools.pending(str(profile))["ok"] and len(tools.usage(str(profile))["refused"]) == 1
+    assert record.date_of("20300101__old", store=folder_store(profile.parent / "raw")) == ""
