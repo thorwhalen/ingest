@@ -154,7 +154,8 @@ This is the `command` of a correspond processing rule: `correspond set-rule
 <name> ... --command "ingest take <profile>"`. Exit status 0 settles the items. One over
 the profile’s `[limits] item_bytes` is refused, and settled too: it would be refused each
 time. A rule’s runner shows nothing of a run that ends well, so `pending` counts what was
-refused and `usage` names it. `who` sent them in, for the event log.
+refused and `usage` names it; when that log cannot be written the run fails instead.
+`who` sent them in, for the event log.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -173,6 +174,8 @@ settled otherwise.
 ### ingest.tools.verify(profile)
 
 Fixity check of every record: files whose bytes no longer match the hash taken when filed.
+
+Names too the folders whose record cannot be read or is missing, which nothing else shows.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

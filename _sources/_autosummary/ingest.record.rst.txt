@@ -15,6 +15,7 @@ ingest.record
    .. autosummary::
    
       add_edit
+      damaged
       file_item
       folder_store
       go_back

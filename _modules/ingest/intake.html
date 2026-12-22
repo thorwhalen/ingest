@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f7cdbf68"></script>
+    <script src="../../_static/documentation_options.js?v=a83ce22a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.9" />
+  <meta name="docsearch:version" content="0.0.10" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -910,7 +910,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    In all (``total``), ``by_who`` sent them, and ``by_author`` for those whose caller did not</span>
 <span class="sd">    say who. ``refused`` are the last refusals that are not settled: neither has that source</span>
-<span class="sd">    come in since from the same sender, nor was it ``dismissed``.</span>
+<span class="sd">    come in since from the same sender, nor was it ``dismissed``. An older item of the source</span>
+<span class="sd">    that is delivered again (a ``duplicate`` of another size) settles nothing.</span>
 <span class="sd">    """</span>
     <span class="n">since</span> <span class="o">=</span> <span class="n">_utc</span><span class="p">(</span><span class="n">since</span><span class="p">)</span> <span class="k">if</span> <span class="n">since</span> <span class="k">else</span> <span class="s2">""</span>
     <span class="n">counts</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"total"</span><span class="p">:</span> <span class="p">{},</span> <span class="s2">"by_who"</span><span class="p">:</span> <span class="p">{},</span> <span class="s2">"by_author"</span><span class="p">:</span> <span class="p">{}}</span>
@@ -927,7 +928,8 @@ window.runMermaid = runMermaid;</script>
             <span class="k">if</span> <span class="n">what</span> <span class="o">==</span> <span class="s2">"received"</span><span class="p">:</span>
                 <span class="n">size</span> <span class="o">=</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"bytes"</span><span class="p">)</span>
                 <span class="n">row</span><span class="p">[</span><span class="s2">"bytes"</span><span class="p">]</span> <span class="o">=</span> <span class="n">row</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"bytes"</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">size</span> <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">size</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">int</span> <span class="k">else</span> <span class="mi">0</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">what</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"refused"</span><span class="p">,</span> <span class="s2">"received"</span><span class="p">,</span> <span class="s2">"duplicate"</span><span class="p">):</span>
+        <span class="n">same</span> <span class="o">=</span> <span class="n">what</span> <span class="o">==</span> <span class="s2">"duplicate"</span> <span class="ow">and</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"bytes"</span><span class="p">)</span> <span class="o">==</span> <span class="n">refused</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">sent</span><span class="p">,</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"bytes"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">same</span> <span class="ow">or</span> <span class="n">what</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"refused"</span><span class="p">,</span> <span class="s2">"received"</span><span class="p">):</span>
             <span class="n">refused</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">sent</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">what</span> <span class="o">==</span> <span class="s2">"refused"</span><span class="p">:</span>
             <span class="n">refused</span><span class="p">[</span><span class="n">sent</span><span class="p">]</span> <span class="o">=</span> <span class="n">e</span>

@@ -60,6 +60,7 @@ False
 
 | [`add_edit`](#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).           |
 |--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| [`damaged`](#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong. |
 | [`file_item`](#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.       |
 | [`folder_store`](#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
 | [`go_back`](#ingest.record.go_back)(record_id, \*, store)                   | Take it that the source of a record says again what that record holds, whatever it said last.      |
@@ -109,7 +110,20 @@ Record a deviation of the copy from what was captured (a redaction, a display-na
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
+### ingest.record.damaged(`*`, store)
+
+The folders of records that cannot be read, or that were not filed to the end, with what is wrong.
+
+```pycon
+>>> store = {"20310304__a/record.yaml": b"", "20310304__b/a.md": b"x", "notes/a.md": b"y"}
+>>> damaged(store=store)
+{'20310304__a': 'its record.yaml is empty', '20310304__b': 'it has no record.yaml'}
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -117,6 +131,8 @@ File `item` verbatim with its `record.yaml`; a no-op when the same content is al
 when some of its parts must stay out of git: a first line is content too). `retention`
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
+`beside` are files that a new record’s folder must have before any of the item’s own is
+there (a `.gitignore`); the record does not list them.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
@@ -128,6 +144,11 @@ another one does is a change to that source, so it is filed.)
 An item that holds what its source said before, and not what it said last, is the source
 going back when it is dated later, an old payload when it is dated earlier, and in doubt
 otherwise (see [`Filed`](#ingest.record.Filed)).
+
+No record is ever written over, whatever is in the store, and no file is deleted: what a
+run that was cut short began is taken up when the same item is filed again. But two runs
+at once can each miss what the other files: let one at a time read `existing` and file,
+as [`ingest.tools`](ingest.tools.html.md#module-ingest.tools) does.
 
 * **Return type:**
   [`Filed`](#ingest.record.Filed)

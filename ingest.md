@@ -1,4 +1,4 @@
-> built 2026-12-22 15:56 UTC from 323212a (main) · ingest 0.0.9. Details: build_info.json
+> built 2026-12-22 17:01 UTC from 64bb68c (main) · ingest 0.0.10. Details: build_info.json
 
 # index.html.md
 
@@ -86,6 +86,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **Records hold other people’s words.** They are personal data: keep them where the project’s own rules allow, set a `retention` class in the profile, and pseudonymise before filing where the project requires it (correspond’s `deidentify=` does so at sync time).
 - **Records are never rewritten.** Only the integration status, the edit trail, the history, the notes of what came again (`received_again`, `returned`, `last_said`) and a `superseded_by` link change. Records of an older schema can share the index (`[raw] also_read_schemas`).
 - **The profile knows who reads what.** Before the gate decides, each proposal’s target is looked up in the profile, and the stricter of the agent’s claim and the profile’s wins. A shared knowledge base is never edited without your yes, even if the agent forgot to say so.
+- **Two runs at once, or one that is cut short, lose nothing.** Runs over one raw place wait for each other (a lock in the state folder, so on one machine), a record never takes a folder that is there already, and a run that stopped halfway is finished by filing the item again.
 - **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it.
 - **People are not this package’s business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
 - **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
@@ -269,7 +270,7 @@ the rule runs, so the agent never has to repeat it. `policy` replaces `default_r
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Decision`](_autosummary/ingest.gate.html.md#ingest.gate.Decision)]
 
-### ingest.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
+### ingest.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -277,6 +278,8 @@ File `item` verbatim with its `record.yaml`; a no-op when the same content is al
 when some of its parts must stay out of git: a first line is content too). `retention`
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
+`beside` are files that a new record’s folder must have before any of the item’s own is
+there (a `.gitignore`); the record does not list them.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
@@ -288,6 +291,11 @@ another one does is a change to that source, so it is filed.)
 An item that holds what its source said before, and not what it said last, is the source
 going back when it is dated later, an old payload when it is dated earlier, and in doubt
 otherwise (see `Filed`).
+
+No record is ever written over, whatever is in the store, and no file is deleted: what a
+run that was cut short began is taken up when the same item is filed again. But two runs
+at once can each miss what the other files: let one at a time read `existing` and file,
+as [`ingest.tools`](_autosummary/ingest.tools.html.md#module-ingest.tools) does.
 
 * **Return type:**
   [`Filed`](_autosummary/ingest.record.html.md#ingest.record.Filed)
@@ -680,7 +688,8 @@ How many events of each kind, and the bytes received, since a date or a time.
 
 In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
 say who. `refused` are the last refusals that are not settled: neither has that source
-come in since from the same sender, nor was it `dismissed`.
+come in since from the same sender, nor was it `dismissed`. An older item of the source
+that is delivered again (a `duplicate` of another size) settles nothing.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1445,6 +1454,7 @@ False
 
 | [`add_edit`](_autosummary/ingest.record.html.md#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).           |
 |--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| [`damaged`](_autosummary/ingest.record.html.md#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong. |
 | [`file_item`](_autosummary/ingest.record.html.md#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.       |
 | [`folder_store`](_autosummary/ingest.record.html.md#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
 | [`go_back`](_autosummary/ingest.record.html.md#ingest.record.go_back)(record_id, \*, store)                   | Take it that the source of a record says again what that record holds, whatever it said last.      |
@@ -1494,7 +1504,20 @@ Record a deviation of the copy from what was captured (a redaction, a display-na
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
+### ingest.record.damaged(`*`, store)
+
+The folders of records that cannot be read, or that were not filed to the end, with what is wrong.
+
+```pycon
+>>> store = {"20310304__a/record.yaml": b"", "20310304__b/a.md": b"x", "notes/a.md": b"y"}
+>>> damaged(store=store)
+{'20310304__a': 'its record.yaml is empty', '20310304__b': 'it has no record.yaml'}
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -1502,6 +1525,8 @@ File `item` verbatim with its `record.yaml`; a no-op when the same content is al
 when some of its parts must stay out of git: a first line is content too). `retention`
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
+`beside` are files that a new record’s folder must have before any of the item’s own is
+there (a `.gitignore`); the record does not list them.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
@@ -1513,6 +1538,11 @@ another one does is a change to that source, so it is filed.)
 An item that holds what its source said before, and not what it said last, is the source
 going back when it is dated later, an old payload when it is dated earlier, and in doubt
 otherwise (see [`Filed`](_autosummary/ingest.record.html.md#ingest.record.Filed)).
+
+No record is ever written over, whatever is in the store, and no file is deleted: what a
+run that was cut short began is taken up when the same item is filed again. But two runs
+at once can each miss what the other files: let one at a time read `existing` and file,
+as [`ingest.tools`](_autosummary/ingest.tools.html.md#module-ingest.tools) does.
 
 * **Return type:**
   [`Filed`](_autosummary/ingest.record.html.md#ingest.record.Filed)
@@ -1664,12 +1694,13 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 
 ### Functions
 
-| [`answer_ask`](_autosummary/ingest.state.html.md#ingest.state.answer_ask)(key, answer, \*, asks)            | Close an ask with the owner's answer.                                                      |
-|-----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| [`data_root`](_autosummary/ingest.state.html.md#ingest.state.data_root)()                                  | The package's state folder: `$INGEST_DATA_DIR`, else `~/.local/share/ingest`.              |
-| [`expire_asks`](_autosummary/ingest.state.html.md#ingest.state.expire_asks)(\*, asks[, now])                 | Resolve every open ask past its expiry to its default; return the ones resolved now.       |
-| [`open_ask`](_autosummary/ingest.state.html.md#ingest.state.open_ask)(proposal, \*, record_id, asks, ...) | Record an ask as open (a no-op returning the existing entry when its key is already open). |
-| [`open_keys`](_autosummary/ingest.state.html.md#ingest.state.open_keys)(asks)                              | The keys of asks still open.                                                               |
+| [`one_at_a_time`](_autosummary/ingest.state.html.md#ingest.state.one_at_a_time)(place)                         | Let one run at a time, on this machine, read and change what is in the folder `place`; others wait.   |
+|-----------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| [`answer_ask`](_autosummary/ingest.state.html.md#ingest.state.answer_ask)(key, answer, \*, asks)            | Close an ask with the owner's answer.                                                                 |
+| [`data_root`](_autosummary/ingest.state.html.md#ingest.state.data_root)()                                  | The package's state folder: `$INGEST_DATA_DIR`, else `~/.local/share/ingest`.                         |
+| [`expire_asks`](_autosummary/ingest.state.html.md#ingest.state.expire_asks)(\*, asks[, now])                 | Resolve every open ask past its expiry to its default; return the ones resolved now.                  |
+| [`open_ask`](_autosummary/ingest.state.html.md#ingest.state.open_ask)(proposal, \*, record_id, asks, ...) | Record an ask as open (a no-op returning the existing entry when its key is already open).            |
+| [`open_keys`](_autosummary/ingest.state.html.md#ingest.state.open_keys)(asks)                              | The keys of asks still open.                                                                          |
 
 ### Classes
 
@@ -1681,6 +1712,18 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 Bases: [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)
 
 A `MutableMapping` kept as one JSON file, written whole on every change.
+
+A change is made to the file as it is then, not as it was when it was first read, so two
+that write different keys keep each other’s.
+
+```pycon
+>>> import tempfile
+>>> path = Path(tempfile.mkdtemp()) / "asks.json"
+>>> one, two = JsonFile(path), JsonFile(path)
+>>> one["a"], two["b"] = 1, 2
+>>> dict(JsonFile(path))
+{'a': 1, 'b': 2}
+```
 
 ### ingest.state.answer_ask(key, answer, `*`, asks)
 
@@ -1702,6 +1745,16 @@ Resolve every open ask past its expiry to its default; return the ones resolved 
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Mapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
+
+### ingest.state.one_at_a_time(place)
+
+Let one run at a time, on this machine, read and change what is in the folder `place`; others wait.
+
+The lock is in the state folder, not in `place`, which may be under git. Where the state
+folder cannot be written the work goes on without it. Not to be nested.
+
+* **Return type:**
+  [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`None`](https://docs.python.org/3/builtins/constants.html#None)]
 
 ### ingest.state.open_ask(proposal, `*`, record_id, asks, expiry_days, now=None)
 
@@ -1876,7 +1929,8 @@ This is the `command` of a correspond processing rule: `correspond set-rule
 <name> ... --command "ingest take <profile>"`. Exit status 0 settles the items. One over
 the profile’s `[limits] item_bytes` is refused, and settled too: it would be refused each
 time. A rule’s runner shows nothing of a run that ends well, so `pending` counts what was
-refused and `usage` names it. `who` sent them in, for the event log.
+refused and `usage` names it; when that log cannot be written the run fails instead.
+`who` sent them in, for the event log.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1895,6 +1949,8 @@ settled otherwise.
 ### ingest.tools.verify(profile)
 
 Fixity check of every record: files whose bytes no longer match the hash taken when filed.
+
+Names too the folders whose record cannot be read or is missing, which nothing else shows.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1951,16 +2007,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 15:56 UTC** from commit 323212a on branch main, for **ingest 0.0.9** (from pyproject.toml).
+This documentation was built on **2026-12-22 17:01 UTC** from commit 64bb68c on branch main, for **ingest 0.0.10** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.10) is behind the latest release on PyPI (0.0.11): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 323212a3614031edce8ac69e8ce891326f3c65e5 |
+| Commit              | 64bb68c41831893c7baf41f1a8b058a8bb4270b0 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -1971,9 +2029,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51101879334                                                                   |
+| Run          | 51116694927                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 323212a3614031edce8ac69e8ce891326f3c65e5 (in the history of the built commit) |
+| Event commit | 64bb68c41831893c7baf41f1a8b058a8bb4270b0 (in the history of the built commit) |
 
 ## Tools
 
@@ -1998,13 +2056,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.9, the same as the documented version.
+Latest release: 0.0.11, newer than the documented version (0.0.10).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 323212a3614031edce8ac69e8ce891326f3c65e5
+git checkout 64bb68c41831893c7baf41f1a8b058a8bb4270b0
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

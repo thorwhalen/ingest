@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f7cdbf68"></script>
+    <script src="../_static/documentation_options.js?v=a83ce22a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.9" />
+  <meta name="docsearch:version" content="0.0.10" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -455,31 +455,34 @@ nothing: whether to integrate it a second time is a question for the gate.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.add_edit" title="ingest.record.add_edit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">add_edit</span></code></a>(record_id, what, *, store)</p></td>
 <td><p>Record a deviation of the copy from what was captured (a redaction, a display-name fix).</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.file_item" title="ingest.record.file_item"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_item</span></code></a>(item, *, store[, profile, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.damaged" title="ingest.record.damaged"><code class="xref py py-obj docutils literal notranslate"><span class="pre">damaged</span></code></a>(*, store)</p></td>
+<td><p>The folders of records that cannot be read, or that were not filed to the end, with what is wrong.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.file_item" title="ingest.record.file_item"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_item</span></code></a>(item, *, store[, profile, ...])</p></td>
 <td><p>File <code class="docutils literal notranslate"><span class="pre">item</span></code> verbatim with its <code class="docutils literal notranslate"><span class="pre">record.yaml</span></code>; a no-op when the same content is already filed.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.folder_store" title="ingest.record.folder_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folder_store</span></code></a>(path)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.folder_store" title="ingest.record.folder_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folder_store</span></code></a>(path)</p></td>
 <td><p>The default store: files under <code class="docutils literal notranslate"><span class="pre">path</span></code>, keys <code class="docutils literal notranslate"><span class="pre">&quot;&lt;record</span> <span class="pre">id&gt;/&lt;file&gt;&quot;</span></code>, folders made as needed.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.go_back" title="ingest.record.go_back"><code class="xref py py-obj docutils literal notranslate"><span class="pre">go_back</span></code></a>(record_id, *, store)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.go_back" title="ingest.record.go_back"><code class="xref py py-obj docutils literal notranslate"><span class="pre">go_back</span></code></a>(record_id, *, store)</p></td>
 <td><p>Take it that the source of a record says again what that record holds, whatever it said last.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.iter_records" title="ingest.record.iter_records"><code class="xref py py-obj docutils literal notranslate"><span class="pre">iter_records</span></code></a>(*, store[, also_read])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.iter_records" title="ingest.record.iter_records"><code class="xref py py-obj docutils literal notranslate"><span class="pre">iter_records</span></code></a>(*, store[, also_read])</p></td>
 <td><p>Every readable record in the store, oldest id first: this schema, plus those named in <code class="docutils literal notranslate"><span class="pre">also_read</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.read_record" title="ingest.record.read_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_record</span></code></a>(record_id, *, store)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.read_record" title="ingest.record.read_record"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_record</span></code></a>(record_id, *, store)</p></td>
 <td><p>The parsed <code class="docutils literal notranslate"><span class="pre">record.yaml</span></code> of one record.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.reopen" title="ingest.record.reopen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reopen</span></code></a>(record_id, why, *, store)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.reopen" title="ingest.record.reopen"><code class="xref py py-obj docutils literal notranslate"><span class="pre">reopen</span></code></a>(record_id, why, *, store)</p></td>
 <td><p>Put a record back among those to integrate, whatever became of it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.said_last" title="ingest.record.said_last"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_last</span></code></a>(ref, records)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.said_last" title="ingest.record.said_last"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_last</span></code></a>(ref, records)</p></td>
 <td><p>Which of <code class="docutils literal notranslate"><span class="pre">records</span></code> holds what the source <code class="docutils literal notranslate"><span class="pre">ref</span></code> said last (<code class="docutils literal notranslate"><span class="pre">None</span></code> for an unknown source).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.set_status" title="ingest.record.set_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_status</span></code></a>(record_id, status, *, store[, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.set_status" title="ingest.record.set_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_status</span></code></a>(record_id, status, *, store[, ...])</p></td>
 <td><p>Move a record's integration status, adding where it went and what is still outstanding.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.verify" title="ingest.record.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(record_id, *, store)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.verify" title="ingest.record.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(record_id, *, store)</p></td>
 <td><p>Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).</p></td>
 </tr>
 </tbody>
@@ -541,13 +544,31 @@ integrated: takeaways and tie-back done (<code class="docutils literal notransla
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="ingest.record.damaged">
+<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">damaged</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#damaged"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.damaged" title="Link to this definition">#</a></dt>
+<dd><p>The folders of records that cannot be read, or that were not filed to the end, with what is wrong.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">store</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"20310304__a/record.yaml"</span><span class="p">:</span> <span class="sa">b</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"20310304__b/a.md"</span><span class="p">:</span> <span class="sa">b</span><span class="s2">"x"</span><span class="p">,</span> <span class="s2">"notes/a.md"</span><span class="p">:</span> <span class="sa">b</span><span class="s2">"y"</span><span class="p">}</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">damaged</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+<span class="go">{'20310304__a': 'its record.yaml is empty', '20310304__b': 'it has no record.yaml'}</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="ingest.record.file_item">
-<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">file_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">item</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">absorbed_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title_visible</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retention</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">also_read</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">existing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#file_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.file_item" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">file_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">item</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">absorbed_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title_visible</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retention</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">also_read</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">existing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beside</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#file_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.file_item" title="Link to this definition">#</a></dt>
 <dd><p>File <code class="docutils literal notranslate"><span class="pre">item</span></code> verbatim with its <code class="docutils literal notranslate"><span class="pre">record.yaml</span></code>; a no-op when the same content is already filed.</p>
 <p><code class="docutils literal notranslate"><span class="pre">title_visible=False</span></code> keeps the item’s own words out of the record’s id and title (used
 when some of its parts must stay out of git: a first line is content too). <code class="docutils literal notranslate"><span class="pre">retention</span></code>
 names the profile’s retention class, recorded with the record. <code class="docutils literal notranslate"><span class="pre">existing</span></code> is the list of
-records already in the store, when the caller files a batch (read once, appended to here).</p>
+records already in the store, when the caller files a batch (read once, appended to here).
+<code class="docutils literal notranslate"><span class="pre">beside</span></code> are files that a new record’s folder must have before any of the item’s own is
+there (a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>); the record does not list them.</p>
 <p>A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (<code class="docutils literal notranslate"><span class="pre">file:...</span></code>), which says nothing about identity.</p>
 <p>An item from another source whose files one record already holds is not filed again: that
@@ -556,6 +577,10 @@ another one does is a change to that source, so it is filed.)</p>
 <p>An item that holds what its source said before, and not what it said last, is the source
 going back when it is dated later, an old payload when it is dated earlier, and in doubt
 otherwise (see <a class="reference internal" href="#ingest.record.Filed" title="ingest.record.Filed"><code class="xref py py-class docutils literal notranslate"><span class="pre">Filed</span></code></a>).</p>
+<p>No record is ever written over, whatever is in the store, and no file is deleted: what a
+run that was cut short began is taken up when the same item is filed again. But two runs
+at once can each miss what the other files: let one at a time read <code class="docutils literal notranslate"><span class="pre">existing</span></code> and file,
+as <a class="reference internal" href="ingest.tools.html#module-ingest.tools" title="ingest.tools"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.tools</span></code></a> does.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="#ingest.record.Filed" title="ingest.record.Filed"><code class="xref py py-class docutils literal notranslate"><span class="pre">Filed</span></code></a></span></p>
@@ -710,6 +735,7 @@ filed again, so the original’s hash keeps meaning the original.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.STATUSES"><code class="docutils literal notranslate"><span class="pre">STATUSES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.add_edit"><code class="docutils literal notranslate"><span class="pre">add_edit()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.damaged"><code class="docutils literal notranslate"><span class="pre">damaged()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.file_item"><code class="docutils literal notranslate"><span class="pre">file_item()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.folder_store"><code class="docutils literal notranslate"><span class="pre">folder_store()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.go_back"><code class="docutils literal notranslate"><span class="pre">go_back()</span></code></a></li>

@@ -8,6 +8,7 @@ ingest.state
 
    .. autosummary::
    
+      one_at_a_time
       answer_ask
       data_root
       expire_asks

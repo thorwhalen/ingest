@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f7cdbf68"></script>
+    <script src="../_static/documentation_options.js?v=a83ce22a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.9" />
+  <meta name="docsearch:version" content="0.0.10" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -416,19 +416,22 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 <p class="rubric">Functions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.state.answer_ask" title="ingest.state.answer_ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">answer_ask</span></code></a>(key, answer, *, asks)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.state.one_at_a_time" title="ingest.state.one_at_a_time"><code class="xref py py-obj docutils literal notranslate"><span class="pre">one_at_a_time</span></code></a>(place)</p></td>
+<td><p>Let one run at a time, on this machine, read and change what is in the folder <code class="docutils literal notranslate"><span class="pre">place</span></code>; others wait.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.state.answer_ask" title="ingest.state.answer_ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">answer_ask</span></code></a>(key, answer, *, asks)</p></td>
 <td><p>Close an ask with the owner's answer.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.state.data_root" title="ingest.state.data_root"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_root</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.state.data_root" title="ingest.state.data_root"><code class="xref py py-obj docutils literal notranslate"><span class="pre">data_root</span></code></a>()</p></td>
 <td><p>The package's state folder: <code class="docutils literal notranslate"><span class="pre">$INGEST_DATA_DIR</span></code>, else <code class="docutils literal notranslate"><span class="pre">~/.local/share/ingest</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.state.expire_asks" title="ingest.state.expire_asks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">expire_asks</span></code></a>(*, asks[, now])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.state.expire_asks" title="ingest.state.expire_asks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">expire_asks</span></code></a>(*, asks[, now])</p></td>
 <td><p>Resolve every open ask past its expiry to its default; return the ones resolved now.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.state.open_ask" title="ingest.state.open_ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_ask</span></code></a>(proposal, *, record_id, asks, ...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.state.open_ask" title="ingest.state.open_ask"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_ask</span></code></a>(proposal, *, record_id, asks, ...)</p></td>
 <td><p>Record an ask as open (a no-op returning the existing entry when its key is already open).</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.state.open_keys" title="ingest.state.open_keys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_keys</span></code></a>(asks)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.state.open_keys" title="ingest.state.open_keys"><code class="xref py py-obj docutils literal notranslate"><span class="pre">open_keys</span></code></a>(asks)</p></td>
 <td><p>The keys of asks still open.</p></td>
 </tr>
 </tbody>
@@ -448,6 +451,16 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.state.</span></span><span class="sig-name descname"><span class="pre">JsonFile</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/state.html#JsonFile"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.state.JsonFile" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">MutableMapping</span></code></a></p>
 <p>A <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> kept as one JSON file, written whole on every change.</p>
+<p>A change is made to the file as it is then, not as it was when it was first read, so two
+that write different keys keep each other’s.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">tempfile</span><span class="o">.</span><span class="n">mkdtemp</span><span class="p">())</span> <span class="o">/</span> <span class="s2">"asks.json"</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">one</span><span class="p">,</span> <span class="n">two</span> <span class="o">=</span> <span class="n">JsonFile</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">JsonFile</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">one</span><span class="p">[</span><span class="s2">"a"</span><span class="p">],</span> <span class="n">two</span><span class="p">[</span><span class="s2">"b"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">dict</span><span class="p">(</span><span class="n">JsonFile</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+<span class="go">{'a': 1, 'b': 2}</span>
+</pre></div>
+</div>
 <dl class="field-list simple">
 </dl>
 </dd></dl>
@@ -481,6 +494,19 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Mapping</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.state.one_at_a_time">
+<span class="sig-prename descclassname"><span class="pre">ingest.state.</span></span><span class="sig-name descname"><span class="pre">one_at_a_time</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">place</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/state.html#one_at_a_time"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.state.one_at_a_time" title="Link to this definition">#</a></dt>
+<dd><p>Let one run at a time, on this machine, read and change what is in the folder <code class="docutils literal notranslate"><span class="pre">place</span></code>; others wait.</p>
+<p>The lock is in the state folder, not in <code class="docutils literal notranslate"><span class="pre">place</span></code>, which may be under git. Where the state
+folder cannot be written the work goes on without it. Not to be nested.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Iterator</span></code></a>[<span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -560,6 +586,7 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.state.answer_ask"><code class="docutils literal notranslate"><span class="pre">answer_ask()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.state.data_root"><code class="docutils literal notranslate"><span class="pre">data_root()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.state.expire_asks"><code class="docutils literal notranslate"><span class="pre">expire_asks()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.state.one_at_a_time"><code class="docutils literal notranslate"><span class="pre">one_at_a_time()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.state.open_ask"><code class="docutils literal notranslate"><span class="pre">open_ask()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.state.open_keys"><code class="docutils literal notranslate"><span class="pre">open_keys()</span></code></a></li>
 </ul>

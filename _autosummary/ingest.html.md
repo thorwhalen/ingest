@@ -165,7 +165,7 @@ the rule runs, so the agent never has to repeat it. `policy` replaces `default_r
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Decision`](ingest.gate.html.md#ingest.gate.Decision)]
 
-### ingest.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None)
+### ingest.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -173,6 +173,8 @@ File `item` verbatim with its `record.yaml`; a no-op when the same content is al
 when some of its parts must stay out of git: a first line is content too). `retention`
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
+`beside` are files that a new record’s folder must have before any of the item’s own is
+there (a `.gitignore`); the record does not list them.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
@@ -184,6 +186,11 @@ another one does is a change to that source, so it is filed.)
 An item that holds what its source said before, and not what it said last, is the source
 going back when it is dated later, an old payload when it is dated earlier, and in doubt
 otherwise (see `Filed`).
+
+No record is ever written over, whatever is in the store, and no file is deleted: what a
+run that was cut short began is taken up when the same item is filed again. But two runs
+at once can each miss what the other files: let one at a time read `existing` and file,
+as [`ingest.tools`](ingest.tools.html.md#module-ingest.tools) does.
 
 * **Return type:**
   [`Filed`](ingest.record.html.md#ingest.record.Filed)

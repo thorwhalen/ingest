@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=f7cdbf68"></script>
+    <script src="../../_static/documentation_options.js?v=a83ce22a"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.9" />
+  <meta name="docsearch:version" content="0.0.10" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -767,7 +767,10 @@ window.runMermaid = runMermaid;</script>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">suppress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span><span class="p">,</span> <span class="n">timezone</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
@@ -783,6 +786,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"STATUSES"</span><span class="p">,</span>
     <span class="s2">"Filed"</span><span class="p">,</span>
     <span class="s2">"add_edit"</span><span class="p">,</span>
+    <span class="s2">"damaged"</span><span class="p">,</span>
     <span class="s2">"file_item"</span><span class="p">,</span>
     <span class="s2">"folder_store"</span><span class="p">,</span>
     <span class="s2">"go_back"</span><span class="p">,</span>
@@ -796,6 +800,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="n">SCHEMA</span> <span class="o">=</span> <span class="s2">"ingest.record/1"</span>
 <span class="n">RECORD_FILE</span> <span class="o">=</span> <span class="s2">"record.yaml"</span>
+<span class="c1">#: In the folder of a record while it is being filed, with the record's key.</span>
+<span class="n">_FILING</span> <span class="o">=</span> <span class="s2">".ingest-filing"</span>
 <span class="c1">#: none: filed, nothing done yet; partial: takeaways written, or tie-back incomplete;</span>
 <span class="c1">#: integrated: takeaways and tie-back done (``outstanding`` says what is left to act on).</span>
 <span class="n">STATUSES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"none"</span><span class="p">,</span> <span class="s2">"partial"</span><span class="p">,</span> <span class="s2">"integrated"</span><span class="p">)</span>
@@ -811,14 +817,18 @@ window.runMermaid = runMermaid;</script>
 
     <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
     <span class="n">path</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">store</span> <span class="o">=</span> <span class="n">mk_dirs_if_missing</span><span class="p">(</span><span class="n">Files</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)))</span>
-    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span> <span class="o">==</span> <span class="s2">"/"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">store</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">dol</span><span class="w"> </span><span class="kn">import</span> <span class="n">wrap_kvs</span>  <span class="c1"># keys stay "&lt;id&gt;/&lt;file&gt;" on every platform</span>
+    <span class="c1"># atomic: a run that is killed leaves a record as it was, never cut short</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="n">mk_dirs_if_missing</span><span class="p">(</span><span class="n">Files</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">atomic</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span> <span class="o">!=</span> <span class="s2">"/"</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">dol</span><span class="w"> </span><span class="kn">import</span> <span class="n">wrap_kvs</span>  <span class="c1"># keys stay "&lt;id&gt;/&lt;file&gt;" on every platform</span>
 
-    <span class="k">return</span> <span class="n">wrap_kvs</span><span class="p">(</span>
-        <span class="n">store</span><span class="p">,</span> <span class="n">key_decoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">k</span><span class="p">:</span> <span class="n">k</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">),</span> <span class="n">key_encoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">k</span><span class="p">:</span> <span class="n">k</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="p">)</span>
-    <span class="p">)</span></div>
+        <span class="n">store</span> <span class="o">=</span> <span class="n">wrap_kvs</span><span class="p">(</span>
+            <span class="n">store</span><span class="p">,</span> <span class="n">key_decoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">k</span><span class="p">:</span> <span class="n">k</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">),</span> <span class="n">key_encoder</span><span class="o">=</span><span class="k">lambda</span> <span class="n">k</span><span class="p">:</span> <span class="n">k</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="c1"># So that a record can claim its folder. A store that wraps this one has the attribute</span>
+    <span class="c1"># too, but may name its records otherwise: hence whose it is.</span>
+    <span class="n">store</span><span class="o">.</span><span class="n">_ingest_folder</span> <span class="o">=</span> <span class="p">(</span><span class="n">weakref</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">store</span><span class="p">),</span> <span class="n">path</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">store</span></div>
 
 
 
@@ -849,11 +859,40 @@ window.runMermaid = runMermaid;</script>
     <span class="k">for</span> <span class="n">record_id</span> <span class="ow">in</span> <span class="n">_record_ids</span><span class="p">(</span><span class="n">store</span><span class="p">):</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">record</span> <span class="o">=</span> <span class="n">read_record</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
-        <span class="k">except</span> <span class="n">yaml</span><span class="o">.</span><span class="n">YAMLError</span><span class="p">:</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">yaml</span><span class="o">.</span><span class="n">YAMLError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">):</span>
             <span class="k">continue</span>
-        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">,</span> <span class="n">SCHEMA</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="n">SCHEMA</span><span class="p">,</span> <span class="o">*</span><span class="n">also_read</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">record</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">,</span> <span class="n">SCHEMA</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="n">SCHEMA</span><span class="p">,</span> <span class="o">*</span><span class="n">also_read</span><span class="p">):</span>
             <span class="n">record</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"id"</span><span class="p">,</span> <span class="n">record_id</span><span class="p">)</span>
             <span class="k">yield</span> <span class="n">record</span></div>
+
+
+
+<div class="viewcode-block" id="damaged">
+<a class="viewcode-back" href="../../_autosummary/ingest.record.html#ingest.damaged">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">damaged</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The folders of records that cannot be read, or that were not filed to the end, with what is wrong.</span>
+
+<span class="sd">    &gt;&gt;&gt; store = {"20310304__a/record.yaml": b"", "20310304__b/a.md": b"x", "notes/a.md": b"y"}</span>
+<span class="sd">    &gt;&gt;&gt; damaged(store=store)</span>
+<span class="sd">    {'20310304__a': 'its record.yaml is empty', '20310304__b': 'it has no record.yaml'}</span>
+<span class="sd">    """</span>
+    <span class="n">wrong</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">record_id</span> <span class="ow">in</span> <span class="n">_record_ids</span><span class="p">(</span><span class="n">store</span><span class="p">):</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">record</span> <span class="o">=</span> <span class="n">read_record</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="n">yaml</span><span class="o">.</span><span class="n">YAMLError</span><span class="p">,</span> <span class="ne">UnicodeDecodeError</span><span class="p">):</span>
+            <span class="n">wrong</span><span class="p">[</span><span class="n">record_id</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"its </span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2"> cannot be read"</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">record</span><span class="p">:</span>
+                <span class="n">wrong</span><span class="p">[</span><span class="n">record_id</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"its </span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2"> is empty"</span>
+            <span class="k">elif</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="nb">dict</span><span class="p">):</span>
+                <span class="n">wrong</span><span class="p">[</span><span class="n">record_id</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"its </span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2"> is no record"</span>
+    <span class="n">has_one</span> <span class="o">=</span> <span class="p">{</span><span class="n">record_id</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">record_id</span> <span class="ow">in</span> <span class="n">_record_ids</span><span class="p">(</span><span class="n">store</span><span class="p">)}</span>
+    <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="p">{</span><span class="n">k</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">store</span> <span class="k">if</span> <span class="s2">"/"</span> <span class="ow">in</span> <span class="n">k</span><span class="p">}</span> <span class="o">-</span> <span class="n">has_one</span><span class="p">:</span>
+        <span class="c1"># named as a record's is, or marked as one: any other is not ours</span>
+        <span class="k">if</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\d\w*?__\w"</span><span class="p">,</span> <span class="n">folder</span><span class="p">)</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">_FILING</span><span class="si">}</span><span class="s2">"</span> <span class="ow">in</span> <span class="n">store</span><span class="p">:</span>
+            <span class="n">wrong</span><span class="p">[</span><span class="n">folder</span><span class="p">]</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"it has no </span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">wrong</span><span class="o">.</span><span class="n">items</span><span class="p">()))</span></div>
 
 
 
@@ -1093,28 +1132,128 @@ window.runMermaid = runMermaid;</script>
     <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">kind</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">key</span><span class="p">[:</span><span class="mi">8</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_new_id</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">Item</span><span class="p">,</span> <span class="n">taken</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="o">*</span><span class="p">,</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-    <span class="n">date</span> <span class="o">=</span> <span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">sent</span> <span class="ow">or</span> <span class="n">item</span><span class="o">.</span><span class="n">received</span><span class="p">)[:</span><span class="mi">10</span><span class="p">]</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_folder_of</span><span class="p">(</span><span class="n">store</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The folder of a :func:`folder_store`; ``None`` for any other, one that wraps it included."""</span>
+    <span class="n">made</span><span class="p">,</span> <span class="n">path</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="s2">"_ingest_folder"</span><span class="p">,</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">path</span> <span class="k">if</span> <span class="n">made</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">made</span><span class="p">()</span> <span class="ow">is</span> <span class="n">store</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_claim</span><span class="p">(</span><span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether the new record of ``key`` may be written as ``record_id``: nothing is ever written over.</span>
+
+<span class="sd">    What is there may be a record that cannot be read, one of another schema, or one that</span>
+<span class="sd">    another run is writing now. Only what a run that was cut short began for this same key,</span>
+<span class="sd">    as its :data:`_FILING` says, is taken up again. In a folder store the claim makes the</span>
+<span class="sd">    folder, which one run alone can do.</span>
+<span class="sd">    """</span>
+    <span class="n">mark</span><span class="p">,</span> <span class="n">begun</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">_FILING</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">key</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">root</span> <span class="o">:=</span> <span class="n">_folder_of</span><span class="p">(</span><span class="n">store</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">folder</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">record_id</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">folder</span><span class="o">.</span><span class="n">mkdir</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">FileExistsError</span><span class="p">:</span>
+            <span class="c1"># by the folder, not by the store's keys: on some systems two spellings are one folder</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">is_mine</span> <span class="o">=</span> <span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">_FILING</span><span class="p">)</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span> <span class="o">==</span> <span class="n">begun</span>
+            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># no mark, or its run has just filed it</span>
+                <span class="k">return</span> <span class="kc">False</span>
+            <span class="k">return</span> <span class="n">is_mine</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+    <span class="k">elif</span> <span class="nb">any</span><span class="p">(</span><span class="n">k</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/"</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">store</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">store</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">mark</span><span class="p">)</span> <span class="o">==</span> <span class="n">begun</span> <span class="ow">and</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2">"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">store</span>
+    <span class="n">store</span><span class="p">[</span><span class="n">mark</span><span class="p">]</span> <span class="o">=</span> <span class="n">begun</span>
+    <span class="k">return</span> <span class="kc">True</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_filed</span><span class="p">(</span><span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Take away the mark that ``record_id`` is being filed. Nothing else is ever deleted here.</span>
+
+<span class="sd">    A mark that cannot be taken away does no harm beside a record.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">root</span> <span class="o">:=</span> <span class="n">_folder_of</span><span class="p">(</span><span class="n">store</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">dol.atomic</span><span class="w"> </span><span class="kn">import</span> <span class="n">atomic_delete</span>
+
+        <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+            <span class="n">atomic_delete</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">record_id</span> <span class="o">/</span> <span class="n">_FILING</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">with</span> <span class="n">suppress</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>  <span class="c1"># a store may refuse to delete, in its own words</span>
+            <span class="k">del</span> <span class="n">store</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">_FILING</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_part</span><span class="p">(</span><span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">bytes</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write a file of a record that is being filed, under its own name from the first byte.</span>
+
+<span class="sd">    An atomic write would do nothing for it, since the record comes last, and one that is</span>
+<span class="sd">    killed leaves the text under a name that the record's ``.gitignore`` does not have.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">root</span> <span class="o">:=</span> <span class="n">_folder_of</span><span class="p">(</span><span class="n">store</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">record_id</span> <span class="o">/</span> <span class="n">name</span>
+        <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">path</span><span class="o">.</span><span class="n">write_bytes</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">store</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_new_id</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">Item</span><span class="p">,</span> <span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">taken</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">title</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The id of a new record, its folder claimed."""</span>
+    <span class="n">date</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\W"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">sent</span> <span class="ow">or</span> <span class="n">item</span><span class="o">.</span><span class="n">received</span><span class="p">)[:</span><span class="mi">10</span><span class="p">])</span>  <span class="c1"># any text can be given as a date</span>
     <span class="n">base</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">date</span><span class="si">}</span><span class="s2">__</span><span class="si">{</span><span class="n">slugify</span><span class="p">(</span><span class="n">title</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">item</span><span class="o">.</span><span class="n">kind</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
     <span class="n">candidate</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="n">base</span><span class="p">,</span> <span class="mi">2</span>
-    <span class="k">while</span> <span class="n">candidate</span> <span class="ow">in</span> <span class="n">taken</span><span class="p">:</span>
+    <span class="k">while</span> <span class="n">candidate</span> <span class="ow">in</span> <span class="n">taken</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_claim</span><span class="p">(</span><span class="n">candidate</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">):</span>
         <span class="n">candidate</span><span class="p">,</span> <span class="n">n</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">base</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">n</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span>
     <span class="k">return</span> <span class="n">candidate</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_superseding</span><span class="p">(</span><span class="n">new_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What the history of a record says when another took its place: usually, and when others sent it."""</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"superseded by </span><span class="si">{</span><span class="n">new_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> now says </span><span class="si">{</span><span class="n">new_id</span><span class="si">}</span><span class="s2">; still to integrate, as others sent it"</span><span class="p">,</span>
+    <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_supersede</span><span class="p">(</span><span class="n">old</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">new_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Note on ``old`` that ``source`` now says what ``new_id`` holds."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">mark</span><span class="p">(</span><span class="n">old</span><span class="p">):</span>
-        <span class="n">event</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"superseded by </span><span class="si">{</span><span class="n">new_id</span><span class="si">}</span><span class="s2">"</span>
+        <span class="n">event</span><span class="p">,</span> <span class="n">event_if_others</span> <span class="o">=</span> <span class="n">_superseding</span><span class="p">(</span><span class="n">new_id</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">old</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"received_again"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_to_integrate</span><span class="p">(</span><span class="n">old</span><span class="p">):</span>
             <span class="c1"># another source sent it too, and nobody has integrated what that one said</span>
-            <span class="n">event</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> now says </span><span class="si">{</span><span class="n">new_id</span><span class="si">}</span><span class="s2">; still to integrate, as others sent it"</span>
+            <span class="n">event</span> <span class="o">=</span> <span class="n">event_if_others</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">old</span><span class="p">[</span><span class="s2">"superseded_by"</span><span class="p">]</span> <span class="o">=</span> <span class="n">new_id</span>
         <span class="n">old</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"history"</span><span class="p">,</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"at"</span><span class="p">:</span> <span class="n">now_iso</span><span class="p">(),</span> <span class="s2">"event"</span><span class="p">:</span> <span class="n">event</span><span class="p">})</span>
 
     <span class="n">_update_in_place</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">mark</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_finish</span><span class="p">(</span>
+    <span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span>
+    <span class="n">existing</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">latest</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Finish what the run that filed ``record``, or one that went back from it, left undone.</span>
+
+<span class="sd">    The record it replaced may not say so. And the one its source said last can be marked as</span>
+<span class="sd">    superseded only by a going back that was cut short: that source now says it again.</span>
+<span class="sd">    """</span>
+    <span class="n">_is_filed</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">latest</span> <span class="ow">or</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">)</span> <span class="o">!=</span> <span class="n">SCHEMA</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">source</span> <span class="o">=</span> <span class="n">record</span><span class="p">[</span><span class="s2">"source"</span><span class="p">][</span><span class="s2">"ref"</span><span class="p">]</span>
+    <span class="n">old</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">existing</span> <span class="k">if</span> <span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="o">==</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"supersedes"</span><span class="p">)),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">old</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">old</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"schema"</span><span class="p">)</span> <span class="o">==</span> <span class="n">SCHEMA</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="p">{</span><span class="n">h</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"event"</span><span class="p">)</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">old</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"history"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">()}</span> <span class="o">&amp;</span> <span class="p">{</span><span class="o">*</span><span class="n">_superseding</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">source</span><span class="p">)}:</span>
+            <span class="n">_supersede</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">],</span> <span class="n">source</span><span class="o">=</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="o">==</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="ow">and</span> <span class="p">(</span><span class="n">by</span> <span class="o">:=</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"superseded_by"</span><span class="p">)):</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">stands</span><span class="p">(</span><span class="n">r</span><span class="p">):</span>
+            <span class="k">del</span> <span class="n">r</span><span class="p">[</span><span class="s2">"superseded_by"</span><span class="p">]</span>
+            <span class="n">event</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> still says it: going back to </span><span class="si">{</span><span class="n">by</span><span class="si">}</span><span class="s2"> was not finished"</span>
+            <span class="n">r</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="s2">"history"</span><span class="p">,</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="s2">"at"</span><span class="p">:</span> <span class="n">now_iso</span><span class="p">(),</span> <span class="s2">"event"</span><span class="p">:</span> <span class="n">event</span><span class="p">})</span>
+
+        <span class="n">_update_in_place</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">stands</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_go_back</span><span class="p">(</span>
@@ -1174,6 +1313,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">retention</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
     <span class="n">also_read</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">existing</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">beside</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Filed</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.</span>
 
@@ -1181,6 +1321,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    when some of its parts must stay out of git: a first line is content too). ``retention``</span>
 <span class="sd">    names the profile's retention class, recorded with the record. ``existing`` is the list of</span>
 <span class="sd">    records already in the store, when the caller files a batch (read once, appended to here).</span>
+<span class="sd">    ``beside`` are files that a new record's folder must have before any of the item's own is</span>
+<span class="sd">    there (a ``.gitignore``); the record does not list them.</span>
 
 <span class="sd">    A changed item supersedes the earlier record of the same source, unless the source is</span>
 <span class="sd">    only a file name (``file:...``), which says nothing about identity.</span>
@@ -1192,10 +1334,19 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    An item that holds what its source said before, and not what it said last, is the source</span>
 <span class="sd">    going back when it is dated later, an old payload when it is dated earlier, and in doubt</span>
 <span class="sd">    otherwise (see :class:`Filed`).</span>
+
+<span class="sd">    No record is ever written over, whatever is in the store, and no file is deleted: what a</span>
+<span class="sd">    run that was cut short began is taken up when the same item is filed again. But two runs</span>
+<span class="sd">    at once can each miss what the other files: let one at a time read ``existing`` and file,</span>
+<span class="sd">    as :mod:`ingest.tools` does.</span>
 <span class="sd">    """</span>
     <span class="n">parts</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">part_bytes</span><span class="p">()</span>
-    <span class="k">if</span> <span class="n">RECORD_FILE</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"an item may not carry a part named </span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">parts</span><span class="p">:</span>
+        <span class="o">*</span><span class="n">folders</span><span class="p">,</span> <span class="n">last</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">last</span> <span class="ow">in</span> <span class="p">(</span><span class="n">RECORD_FILE</span><span class="p">,</span> <span class="n">_FILING</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{</span><span class="s2">""</span><span class="p">,</span> <span class="s2">"."</span><span class="p">,</span> <span class="s2">".."</span><span class="p">}</span> <span class="o">&amp;</span> <span class="p">{</span><span class="o">*</span><span class="n">folders</span><span class="p">,</span> <span class="n">last</span><span class="p">}:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"an item may not carry a part named </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">beside</span> <span class="ow">or</span> <span class="p">{}):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the item has a </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> of its own, where its folder needs another"</span><span class="p">)</span>
     <span class="n">key</span> <span class="o">=</span> <span class="n">_key</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">parts</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">existing</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">iter_records</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span> <span class="n">also_read</span><span class="o">=</span><span class="n">also_read</span><span class="p">))</span>
@@ -1203,6 +1354,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">dates</span> <span class="o">=</span> <span class="n">_dates</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">sent</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">native</span><span class="p">)</span>
     <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">existing</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">)</span> <span class="o">==</span> <span class="n">key</span><span class="p">:</span>
+            <span class="n">_finish</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">existing</span><span class="p">,</span> <span class="n">latest</span><span class="o">=</span><span class="n">latest</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">latest</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="o">==</span> <span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]:</span>
                 <span class="k">if</span> <span class="n">latest</span><span class="p">:</span>
                     <span class="n">_say_again</span><span class="p">(</span><span class="n">record</span><span class="p">,</span> <span class="n">dates</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
@@ -1223,7 +1375,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">held</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="n">again</span><span class="p">)</span>
     <span class="n">supersedes</span> <span class="o">=</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">if</span> <span class="n">latest</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">title</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">title</span> <span class="k">if</span> <span class="n">title_visible</span> <span class="k">else</span> <span class="n">_plain_title</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>
-    <span class="n">record_id</span> <span class="o">=</span> <span class="n">_new_id</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">existing</span><span class="p">},</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">)</span>
+    <span class="n">record_id</span> <span class="o">=</span> <span class="n">_new_id</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">taken</span><span class="o">=</span><span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">existing</span><span class="p">},</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
     <span class="n">record</span> <span class="o">=</span> <span class="p">{</span>
         <span class="s2">"schema"</span><span class="p">:</span> <span class="n">SCHEMA</span><span class="p">,</span>
         <span class="s2">"id"</span><span class="p">:</span> <span class="n">record_id</span><span class="p">,</span>
@@ -1250,9 +1402,10 @@ window.runMermaid = runMermaid;</script>
     <span class="n">native</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">native</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="s2">""</span><span class="p">)}</span>
     <span class="k">if</span> <span class="n">native</span><span class="p">:</span>
         <span class="n">record</span><span class="p">[</span><span class="s2">"native"</span><span class="p">]</span> <span class="o">=</span> <span class="n">native</span>
-    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">data</span> <span class="ow">in</span> <span class="n">parts</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
-        <span class="n">store</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">data</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">data</span> <span class="ow">in</span> <span class="p">{</span><span class="o">**</span><span class="p">(</span><span class="n">beside</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="o">**</span><span class="n">parts</span><span class="p">}</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+        <span class="n">_write_part</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">data</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
     <span class="n">store</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">record_id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">RECORD_FILE</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_dump</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>  <span class="c1"># last: a record exists only once its files do</span>
+    <span class="n">_is_filed</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
     <span class="n">existing</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">latest</span><span class="p">:</span>
         <span class="n">_supersede</span><span class="p">(</span><span class="n">latest</span><span class="p">,</span> <span class="n">record_id</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>

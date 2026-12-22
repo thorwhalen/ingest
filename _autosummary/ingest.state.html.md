@@ -20,12 +20,13 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 
 ### Functions
 
-| [`answer_ask`](#ingest.state.answer_ask)(key, answer, \*, asks)            | Close an ask with the owner's answer.                                                      |
-|-----------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-| [`data_root`](#ingest.state.data_root)()                                  | The package's state folder: `$INGEST_DATA_DIR`, else `~/.local/share/ingest`.              |
-| [`expire_asks`](#ingest.state.expire_asks)(\*, asks[, now])                 | Resolve every open ask past its expiry to its default; return the ones resolved now.       |
-| [`open_ask`](#ingest.state.open_ask)(proposal, \*, record_id, asks, ...) | Record an ask as open (a no-op returning the existing entry when its key is already open). |
-| [`open_keys`](#ingest.state.open_keys)(asks)                              | The keys of asks still open.                                                               |
+| [`one_at_a_time`](#ingest.state.one_at_a_time)(place)                         | Let one run at a time, on this machine, read and change what is in the folder `place`; others wait.   |
+|-----------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| [`answer_ask`](#ingest.state.answer_ask)(key, answer, \*, asks)            | Close an ask with the owner's answer.                                                                 |
+| [`data_root`](#ingest.state.data_root)()                                  | The package's state folder: `$INGEST_DATA_DIR`, else `~/.local/share/ingest`.                         |
+| [`expire_asks`](#ingest.state.expire_asks)(\*, asks[, now])                 | Resolve every open ask past its expiry to its default; return the ones resolved now.                  |
+| [`open_ask`](#ingest.state.open_ask)(proposal, \*, record_id, asks, ...) | Record an ask as open (a no-op returning the existing entry when its key is already open).            |
+| [`open_keys`](#ingest.state.open_keys)(asks)                              | The keys of asks still open.                                                                          |
 
 ### Classes
 
@@ -37,6 +38,18 @@ proposal, the record it came from, when it was asked, when it expires, and its s
 Bases: [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)
 
 A `MutableMapping` kept as one JSON file, written whole on every change.
+
+A change is made to the file as it is then, not as it was when it was first read, so two
+that write different keys keep each other’s.
+
+```pycon
+>>> import tempfile
+>>> path = Path(tempfile.mkdtemp()) / "asks.json"
+>>> one, two = JsonFile(path), JsonFile(path)
+>>> one["a"], two["b"] = 1, 2
+>>> dict(JsonFile(path))
+{'a': 1, 'b': 2}
+```
 
 ### ingest.state.answer_ask(key, answer, `*`, asks)
 
@@ -58,6 +71,16 @@ Resolve every open ask past its expiry to its default; return the ones resolved 
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Mapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
+
+### ingest.state.one_at_a_time(place)
+
+Let one run at a time, on this machine, read and change what is in the folder `place`; others wait.
+
+The lock is in the state folder, not in `place`, which may be under git. Where the state
+folder cannot be written the work goes on without it. Not to be nested.
+
+* **Return type:**
+  [`Iterator`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterator)[[`None`](https://docs.python.org/3/builtins/constants.html#None)]
 
 ### ingest.state.open_ask(proposal, `*`, record_id, asks, expiry_days, now=None)
 

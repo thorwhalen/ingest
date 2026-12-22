@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f7cdbf68"></script>
+    <script src="../_static/documentation_options.js?v=a83ce22a"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.9" />
+  <meta name="docsearch:version" content="0.0.10" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -624,7 +624,8 @@ thread), titled <code class="docutils literal notranslate"><span class="pre">tit
 <span class="pre">&lt;name&gt;</span> <span class="pre">...</span> <span class="pre">--command</span> <span class="pre">&quot;ingest</span> <span class="pre">take</span> <span class="pre">&lt;profile&gt;&quot;</span></code>. Exit status 0 settles the items. One over
 the profile’s <code class="docutils literal notranslate"><span class="pre">[limits]</span> <span class="pre">item_bytes</span></code> is refused, and settled too: it would be refused each
 time. A rule’s runner shows nothing of a run that ends well, so <code class="docutils literal notranslate"><span class="pre">pending</span></code> counts what was
-refused and <code class="docutils literal notranslate"><span class="pre">usage</span></code> names it. <code class="docutils literal notranslate"><span class="pre">who</span></code> sent them in, for the event log.</p>
+refused and <code class="docutils literal notranslate"><span class="pre">usage</span></code> names it; when that log cannot be written the run fails instead.
+<code class="docutils literal notranslate"><span class="pre">who</span></code> sent them in, for the event log.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -650,6 +651,7 @@ settled otherwise.</p>
 <dt class="sig sig-object py" id="ingest.tools.verify">
 <span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">verify</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/tools.html#verify"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.tools.verify" title="Link to this definition">#</a></dt>
 <dd><p>Fixity check of every record: files whose bytes no longer match the hash taken when filed.</p>
+<p>Names too the folders whose record cannot be read or is missing, which nothing else shows.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>

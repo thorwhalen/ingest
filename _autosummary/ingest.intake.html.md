@@ -132,7 +132,8 @@ How many events of each kind, and the bytes received, since a date or a time.
 
 In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
 say who. `refused` are the last refusals that are not settled: neither has that source
-come in since from the same sender, nor was it `dismissed`.
+come in since from the same sender, nor was it `dismissed`. An older item of the source
+that is delivered again (a `duplicate` of another size) settles nothing.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
