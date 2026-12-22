@@ -41,13 +41,15 @@ class JsonFile(MutableMapping):
 
     def __init__(self, path: str | Path):
         self.path = Path(path).expanduser()
-        self._data: dict[str, Any] = json.loads(self.path.read_text()) if self.path.exists() else {}
+        self._data: dict[str, Any] = (
+            json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        )
 
     def _save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.touch(mode=0o600)
-        tmp.write_text(json.dumps(self._data, indent=2, ensure_ascii=False, sort_keys=True))
+        tmp.write_text(json.dumps(self._data, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8")
         tmp.replace(self.path)
 
     def __getitem__(self, k):

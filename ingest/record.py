@@ -147,45 +147,80 @@ def _key(item: Item, parts: Mapping[str, bytes]) -> str:
     return h.hexdigest()[:24]
 
 
+def _to_integrate(record: Mapping[str, Any]) -> bool:
+    status = (record.get("integration") or {}).get("status", "none")
+    return status != "integrated" and not record.get("superseded_by")
+
+
+def _line_of(record: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
+    """The ``received_again`` line of one arrival, if ``record`` has it."""
+    return next((a for a in record.get("received_again") or () if a.get("key") == key), None)
+
+
 def _holder(
-    parts: Mapping[str, bytes], existing: list[dict[str, Any]], *, store: Mapping[str, bytes]
+    parts: Mapping[str, bytes], key: str, existing: list[dict[str, Any]], *, store: Mapping[str, bytes]
 ) -> dict[str, Any] | None:
     """The record that already holds every one of these files, under any name, or ``None``.
 
     The stored bytes are hashed again: a copy that was changed, or is missing here (kept out
-    of git on another machine), must never be the reason a new one is not filed.
+    of git on another machine), must never be the reason a new one is not filed. Of several
+    records, the one that already noted this arrival (``key``), else one still to be
+    integrated, else one that nothing superseded.
     """
     wanted = {_sha256(data) for data in parts.values() if data}
     if not wanted:
         return None  # empty files are identical and say nothing
-    for record in existing:
-        if record.get("schema") != SCHEMA:
-            continue
-        held = {f.get("sha256"): f.get("name") for f in record.get("files", []) if isinstance(f, Mapping)}
-        if wanted <= set(held) and all(
-            _sha256(store.get(f"{record['id']}/{held[digest]}") or b"") == digest for digest in wanted
-        ):
-            return record
-    return None
+    empty = {name for name, data in parts.items() if not data}  # all an empty file says is its name
+
+    def holds(record):
+        files = {f.get("sha256"): f.get("name") for f in record.get("files", []) if isinstance(f, Mapping)}
+        names = {f.get("name") for f in record.get("files", []) if isinstance(f, Mapping)}
+        return (
+            wanted <= set(files)
+            and empty <= names
+            and all(_sha256(store.get(f"{record['id']}/{files[d]}") or b"") == d for d in wanted)
+        )
+
+    return min(
+        (r for r in existing if r.get("schema") == SCHEMA and holds(r)),
+        key=lambda r: (_line_of(r, key) is None, not _to_integrate(r), bool(r.get("superseded_by"))),
+        default=None,
+    )
 
 
 def _receive_again(
-    item: Item, key: str, record: dict[str, Any], *, store: MutableMapping[str, bytes]
+    item: Item, key: str, record: dict[str, Any], *, store: MutableMapping[str, bytes], title: str
 ) -> Mapping[str, Any]:
-    """Note on ``record`` that the same material came again; once per arrival."""
+    """Note on ``record`` that the same material came again; once per arrival.
+
+    ``round`` counts how often the record had been reopened by then. It is there only when
+    the record was no longer waiting to be integrated, so that there is something to ask.
+    """
+    if line := _line_of(record, key):
+        return line
     entry = {
         "key": key,
         "at": now_iso(),
         "source": {"ref": item.source, "url": item.url},
+        "title": title,
+        "files": sorted(item.parts),
         "sent": item.sent,
         "authors": list(item.authors),
     }
+    if not _to_integrate(record):
+        events = (str(h.get("event", "")) for h in record.get("history") or ())
+        entry["round"] = sum(event.startswith(REOPENED) for event in events)
 
     def note(r):
         r.setdefault("received_again", []).append(entry)
 
     record.update(_update(record["id"], note, store=store))
     return entry
+
+
+def _plain_title(kind: str | None, key: str) -> str:
+    """The title of a record whose own words must stay out of git."""
+    return f"{kind} {key[:8]}"
 
 
 def _new_id(item: Item, taken: set[str], *, title: str) -> str:
@@ -231,9 +266,6 @@ def file_item(
     for record in existing:
         if record.get("key") == key:
             return Filed(record=record, created=False)
-        for again in record.get("received_again") or ():
-            if again.get("key") == key:
-                return Filed(record=record, created=False, again=again)
     earlier = (
         []
         if item.source.startswith("file:")
@@ -243,11 +275,13 @@ def file_item(
             if (r.get("source") or {}).get("ref") == item.source and r.get("schema") == SCHEMA
         ]
     )
-    if not earlier and (held := _holder(parts, existing, store=store)):
-        again = _receive_again(item, key, held, store=store)
+    if not earlier and (held := _holder(parts, key, existing, store=store)):
+        # the same content under another name is as private as the copy already held
+        shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
+        again = _receive_again(item, key, held, store=store, title=item.title if shown else "")
         return Filed(record=held, created=False, again=again)
     supersedes = earlier[-1]["id"] if earlier else None
-    title = item.title if title_visible else f"{item.kind} {key[:8]}"
+    title = item.title if title_visible else _plain_title(item.kind, key)
     record_id = _new_id(item, {r["id"] for r in existing}, title=title)
     record = {
         "schema": SCHEMA,
@@ -282,10 +316,15 @@ def file_item(
     if supersedes:
 
         def mark(old):
-            old["superseded_by"] = record_id
-            old.setdefault("history", []).append({"at": now_iso(), "event": f"superseded by {record_id}"})
+            event = f"superseded by {record_id}"
+            if old.get("received_again") and _to_integrate(old):
+                # another source sent it too, and nobody has integrated what that one said
+                event = f"{item.source} now says {record_id}; still to integrate, as others sent it"
+            else:
+                old["superseded_by"] = record_id
+            old.setdefault("history", []).append({"at": now_iso(), "event": event})
 
-        _update(supersedes, mark, store=store)
+        earlier[-1].update(_update(supersedes, mark, store=store))
     return Filed(record=record, created=True, superseded=supersedes)
 
 

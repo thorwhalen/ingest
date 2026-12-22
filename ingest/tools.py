@@ -145,18 +145,18 @@ def _completer(profile: Profile):
 def _again_proposal(record: dict[str, Any], again: dict[str, Any]) -> Proposal:
     """Whether to integrate, a second time, material that came again. One question per round.
 
-    The key holds how often the record was reopened: a no stands for later copies too, and a
-    yes, once done, does not answer for the next copy.
+    The key holds how often the record had been reopened when the copy came: a no stands for
+    later copies too, and a yes, once done, does not answer for the next copy.
     """
-    rounds = sum(str(h.get("event", "")).startswith(_record.REOPENED) for h in record.get("history") or ())
     first = str(record.get("sent") or record.get("received") or "")[:10]
     status = (record.get("integration") or {}).get("status", "none")
+    named = f' ("{again["title"]}")' if again.get("title") not in ("", None, record.get("title")) else ""
     return Proposal(
         verb="noop",
         target=record["id"],
         target_kind="record",
         summary=(
-            f'{again["source"]["ref"]} is identical to "{record.get("title") or record["id"]}" '
+            f'{again["source"]["ref"]}{named} is identical to "{record.get("title") or record["id"]}" '
             f"of {first}: integrate it again?"
         ),
         proposed="integrate the same material a second time",
@@ -167,7 +167,7 @@ def _again_proposal(record: dict[str, Any], again: dict[str, Any]) -> Proposal:
         ),
         default="do not integrate it again",
         duplicate=True,
-        key=hashlib.sha256(f"duplicate|{record['id']}|{rounds}".encode()).hexdigest()[:16],
+        key=hashlib.sha256(f"duplicate|{record['id']}|{again['round']}".encode()).hexdigest()[:16],
     )
 
 
@@ -175,7 +175,7 @@ def _ask_of_duplicates(filed: list[_record.Filed], profile: Profile) -> list[Dec
     """Gate the copies received again, except those whose record is still to be integrated anyway."""
     proposals = {}
     for f in filed:
-        if f.again and not _pending([f.record]):
+        if f.again and "round" in f.again and not _pending([f.record]):
             p = _again_proposal(f.record, f.again)
             proposals.setdefault(p.key, p)
     if not proposals:
@@ -267,7 +267,9 @@ def _file_items(items: list[Item], profile: Profile, absorbed_by: str) -> dict[s
     if any(d.mode == "ask" for d in decisions):
         when = now_iso()
         digest = render_digest(profile=profile.name, filed=results, decisions=decisions, when=when)
-        out["digest"] = str(_save_digest(digest, profile, when=when, record="received-again"))
+        out["digest"] = str(
+            _save_digest(digest, profile, when=when, record=f"again-{decisions[0].proposal.target}")
+        )
     return {**out, "text": "\n".join(lines)}
 
 
@@ -440,7 +442,11 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
     """
     try:
         p = load_profile(profile)
-        text = findings if findings.lstrip()[:1] in ("{", "[") else Path(findings).expanduser().read_text()
+        text = (
+            findings
+            if findings.lstrip()[:1] in ("{", "[")
+            else Path(findings).expanduser().read_text(encoding="utf-8")
+        )
         data = json.loads(text)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
@@ -643,8 +649,9 @@ def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
 def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
     """Close an ask with the owner's answer (the agent then acts on it).
 
-    Whether to integrate a copy again is acted on here: a reply that starts with "yes" puts
-    the record back among those to integrate, and any other leaves it as it is.
+    Whether to integrate a copy again is acted on here, so the reply starts with "yes" (the
+    record goes back among those to integrate) or "no"; any other leaves the ask open. A yes
+    may correct an earlier no.
     """
     try:
         p = load_profile(profile)
@@ -656,16 +663,20 @@ def answer(key: str, reply: str, profile: str) -> dict[str, Any]:
         return _fail("not_found", f"no ask {key!r}")
     done = ""
     if asked["proposal"].get("duplicate"):
-        record, done = asked["proposal"]["target"], ": not integrated again"
-        if re.match(r"\s*yes\b", reply, re.I):
-            if asked["state"] == "answered":
-                return _fail("invalid", f"ask {key} was answered already: {asked.get('answer')!r}")
+        record, said = asked["proposal"]["target"], re.match(r"\W*(yes|y|no|n)\b", reply, re.I)
+        if not said:
+            return _fail("invalid", f"start the reply with yes or no (integrate {record} again?): {reply!r}")
+        if asked.get("reopened"):
+            return _fail("invalid", f"ask {key} was answered yes already: {record} was put back to integrate")
+        done = ": not integrated again"
+        if said[1].lower().startswith("y"):
             store = _store(p)
             try:
                 _record.reopen(record, "integrate again: the same material came again", store=store)
             except KeyError:
                 return _fail("not_found", f"no record {record!r}")
             _write_index(p, store)
+            ledger[key] = {**asked, "reopened": now_iso()}
             done = f": {record} is to integrate again"
     entry = _answer_ask(key, reply, asks=ledger)
     return {"ok": True, "summary": f"ask {key} answered{done}", "ask": dict(entry)}

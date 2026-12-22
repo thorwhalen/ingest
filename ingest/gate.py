@@ -221,7 +221,9 @@ def decide(
             if state == "open":
                 mode, notes = "digest", (f"asked on {str(earlier.get('asked_at', ''))[:10]}: still open",)
             elif state == "answered":
-                mode, notes = "act", (f"settled: the owner answered {earlier.get('answer', '')!r}",)
+                # a yes about a duplicate was acted on when it was given, and a no is nothing to do
+                mode = "digest" if p.duplicate else "act"
+                notes = (f"settled: the owner answered {earlier.get('answer', '')!r}",)
             else:
                 mode, notes = (
                     "digest",
