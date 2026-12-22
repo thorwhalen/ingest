@@ -8,8 +8,9 @@ wants objects uses [`ingest.record`](ingest.record.html.md#module-ingest.record)
 
 The deterministic half of ingesting lives here: filing (`file`, `take`), the guide
 (`index`, `pending`, `status`, `verify`), the gate (`gate`, `asks`,
-`answer`) and the plan for watching channels (`watch_plan`). The other half, reading
-the material and tying it back, is an agent’s, following the shipped `ingest` skill.
+`answer`), the knowledge base’s lint (`lint`) and the plan for watching channels
+(`watch_plan`). The other half, reading the material and tying it back, is an agent’s,
+following the shipped `ingest` skill.
 
 ### Module Attributes
 
@@ -25,6 +26,7 @@ the material and tying it back, is an agent’s, following the shipped `ingest` 
 | [`file`](#ingest.tools.file)(path, profile, \*[, kind, title, ...])     | File a file, or every file of a folder, verbatim as one record of the profile (idempotent).                     |
 | [`gate`](#ingest.tools.gate)(findings, profile, \*[, record, write])    | Classify a tie-back's proposals into act / digest / ask, and write the run's digest.                            |
 | [`index`](#ingest.tools.index)(profile)                                  | Regenerate the profile's INDEX.md, the guide to its raw material.                                               |
+| [`lint`](#ingest.tools.lint)(profile)                                   | Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.            |
 | [`pending`](#ingest.tools.pending)(profile)                                | The records not yet integrated, oldest first, with what is outstanding.                                         |
 | [`profiles`](#ingest.tools.profiles)()                                      | The profiles found by name, and where.                                                                          |
 | [`show`](#ingest.tools.show)(profile)                                   | The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.      |
@@ -33,7 +35,7 @@ the material and tying it back, is an agent’s, following the shipped `ingest` 
 | [`verify`](#ingest.tools.verify)(profile)                                 | Fixity check of every record: files whose bytes no longer match the hash taken when filed.                      |
 | [`watch_plan`](#ingest.tools.watch_plan)(profile)                             | The correspond and whenthen commands that make the profile's channels watched (printed, not run).               |
 
-### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function edit>, <function verify>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
+### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
 
 Every operation, in the order the CLI lists them.
 
@@ -84,6 +86,18 @@ resolve to their default. With `write` (default), the digest is saved under the 
 ### ingest.tools.index(profile)
 
 Regenerate the profile’s INDEX.md, the guide to its raw material.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.lint(profile)
+
+Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.
+
+Reads the profile’s `facts` and `questions` targets, and compares every other page with
+them (see [`ingest.lint`](ingest.lint.html.md#module-ingest.lint)). Nothing is written. The result has the shape `gate` takes;
+a proposal about a sentence is a `candidate`, to be read before it is acted on. A register
+or research folder that is missing or cannot be read is an error, never a clean result.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

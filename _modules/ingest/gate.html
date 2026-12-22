@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=282f96c0"></script>
+    <script src="../../_static/documentation_options.js?v=1fd71caa"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.5" />
+  <meta name="docsearch:version" content="0.0.6" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -812,6 +812,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">sends</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">deletes</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="n">money</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="n">candidate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>  <span class="c1"># code matched it and nobody has read it yet: told, never applied or asked</span>
     <span class="n">default</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"leave as a proposal"</span>
     <span class="n">place</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">may_be_shown_to</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
@@ -887,6 +888,8 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="s2">"ask"</span><span class="p">,</span> <span class="s2">"it deletes something"</span>
     <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">money</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"ask"</span><span class="p">,</span> <span class="s2">"it touches money or a commitment"</span>
+    <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">candidate</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"digest"</span><span class="p">,</span> <span class="s2">"a candidate nobody has read yet: told, nothing changed"</span>
     <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">audience</span> <span class="ow">in</span> <span class="n">policy</span><span class="p">[</span><span class="s2">"ask_audiences"</span><span class="p">]:</span>
         <span class="c1"># never written without the owner's yes: a confirmation there is told, not recorded in place</span>
         <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">verb</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"noop"</span><span class="p">,</span> <span class="s2">"confirms"</span><span class="p">):</span>

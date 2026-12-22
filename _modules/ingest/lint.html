@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../../" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="alternate" type="text/markdown" href="lint.html.md">
+<link rel="describedby" href="../../llms.txt" type="text/markdown">
+    <title>ingest.lint &#8212; ingest</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/epythet.css?v=5430c087" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="../../_static/documentation_options.js?v=1fd71caa"></script>
+    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../_static/copybutton.js?v=fd10adb8"></script>
+    <script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.12.1/dist/mermaid.esm.min.mjs";
+
+
+
+
+
+const initStyles = () => {
+    const defaultStyle = document.createElement('style');
+    defaultStyle.textContent = "pre.mermaid {\n    /* Same as .mermaid-container > pre */\n    display: block;\n    width: 100%;\n}\n\npre.mermaid > svg {\n    /* Same as .mermaid-container > pre > svg */\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}";
+    document.head.appendChild(defaultStyle);
+
+    const fullscreenStyle = document.createElement('style');
+    fullscreenStyle.textContent = ".mermaid-container {\n    position: relative;\n    display: flex;\n    flex-direction: row;\n    width: 100%;\n}\n\n.mermaid-container > pre {\n    display: block;\n    width: 100%;\n}\n\n.mermaid-container > pre > svg {\n    height: 500px;\n    width: 100%;\n    max-width: 100% !important;\n}\n\n.mermaid-fullscreen-btn {\n    position: absolute;\n    width: 28px;\n    height: 28px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.3);\n    border-radius: 4px;\n    cursor: pointer;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    transition: all 0.2s;\n    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);\n    font-size: 14px;\n    line-height: 1;\n    padding: 0;\n    color: #333;\n}\n\n.mermaid-fullscreen-btn:hover {\n    opacity: 100% !important;\n    background: rgba(255, 255, 255, 1);\n    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-btn.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.3);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-btn.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 3px 10px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal {\n    display: none;\n    position: fixed !important;\n    top: 0 !important;\n    left: 0 !important;\n    width: 95vw;\n    height: 100vh;\n    background: rgba(255, 255, 255, 0.98);\n    z-index: 9999;\n    padding: 20px;\n    overflow: auto;\n}\n\n.mermaid-fullscreen-modal.dark-theme {\n    background: rgba(0, 0, 0, 0.98);\n}\n\n.mermaid-fullscreen-modal.active {\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen {\n    position: relative;\n    width: 95vw;\n    height: 90vh;\n    max-width: 95vw;\n    max-height: 90vh;\n    background: white;\n    border-radius: 8px;\n    padding: 20px;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);\n    overflow: auto;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen.dark-theme {\n    background: #1a1a1a;\n    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);\n}\n\n.mermaid-container-fullscreen pre.mermaid {\n    width: 100%;\n    height: 100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.mermaid-container-fullscreen .mermaid svg {\n    height: 100% !important;\n    width: 100% !important;\n    cursor: grab;\n}\n\n.mermaid-fullscreen-close {\n    position: fixed !important;\n    top: 20px !important;\n    right: 20px !important;\n    width: 40px;\n    height: 40px;\n    background: rgba(255, 255, 255, 0.95);\n    border: 1px solid rgba(0, 0, 0, 0.2);\n    border-radius: 50%;\n    cursor: pointer;\n    z-index: 10000;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);\n    transition: all 0.2s;\n    font-size: 24px;\n    line-height: 1;\n    color: #333;\n}\n\n.mermaid-fullscreen-close:hover {\n    background: white;\n    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);\n    transform: scale(1.1);\n}\n\n.mermaid-fullscreen-close.dark-theme {\n    background: rgba(50, 50, 50, 0.95);\n    border: 1px solid rgba(255, 255, 255, 0.2);\n    color: #e0e0e0;\n}\n\n.mermaid-fullscreen-close.dark-theme:hover {\n    background: rgba(60, 60, 60, 1);\n    box-shadow: 0 6px 16px rgba(255, 255, 255, 0.2);\n}\n\n.mermaid-fullscreen-modal .mermaid-fullscreen-btn {\n    display: none !important;\n}";
+    document.head.appendChild(fullscreenStyle);
+}
+
+// Detect if page has dark background
+const isDarkTheme = () => {
+    // We use a set of heuristics:
+    // 1. Check for common dark mode classes or attributes
+    // 2. Check computed background color brightness
+    if (document.documentElement.classList.contains('dark') ||
+        document.documentElement.getAttribute('data-theme') === 'dark' ||
+        document.body.classList.contains('dark') ||
+        document.body.getAttribute('data-theme') === 'dark') {
+        // console.log("Dark theme detected via class/attribute");
+        return true;
+    }
+    if (document.documentElement.classList.contains('light') ||
+        document.documentElement.getAttribute('data-theme') === 'light' ||
+        document.body.classList.contains('light') ||
+        document.body.getAttribute('data-theme') === 'light') {
+        // console.log("Light theme detected via class/attribute");
+        return false;
+    }
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        // console.log("Dark theme detected via prefers-color-scheme");
+        return true;
+    }
+    const bgColor = window.getComputedStyle(document.body).backgroundColor;
+    const match = bgColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+        const r = parseInt(match[1]);
+        const g = parseInt(match[2]);
+        const b = parseInt(match[3]);
+        const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+        // console.log("Background color brightness:", brightness);
+        return brightness < 128;
+    }
+    // console.log("No dark or light theme detected, defaulting to light theme");
+    return false;
+};
+
+let darkTheme = isDarkTheme();
+let modal = null;
+let modalContent = null;
+let previousScrollOffset = [window.scrollX, window.scrollY];
+let _lazyObserver = null;
+let _renderQueue = Promise.resolve();
+let closeModal = () => {};
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+        closeModal();
+    }
+});
+
+// Apply d3 zoom to each SVG. Idempotent: an SVG already wrapped is skipped,
+// so this is safe to call both for the initial batch and for diagrams that
+// render lazily once they become visible.
+const addZoomToSvgs = (svgs) => {
+    svgs.each(function() {
+        if (this.getAttribute('data-zoom-applied') === 'true') return;
+        var svg = d3.select(this);
+        svg.html("<g class='wrapper'>" + svg.html() + "</g>");
+        var inner = svg.select("g");
+        var zoom = d3.zoom().on("zoom", function(event) {
+            inner.attr("transform", event.transform);
+        });
+        svg.call(zoom);
+        this.setAttribute('data-zoom-applied', 'true');
+    });
+};
+
+const runMermaid = async (rerun) => {
+    console.log("Running mermaid diagrams, rerun =", rerun);
+    // clear all existing mermaid charts
+    let all_mermaids = document.querySelectorAll(".mermaid");
+
+    if (rerun) {
+        // Disconnect any previous lazy rendering observer
+        if (_lazyObserver) {
+            _lazyObserver.disconnect();
+            _lazyObserver = null;
+        }
+
+        all_mermaids.forEach((el) => {
+            el.removeAttribute('data-mermaid-deferred');
+            el.removeAttribute('data-mermaid-render-failed');
+            if(!el.hasAttribute("data-original-code")) {
+                // store original code
+                // console.log(`Storing original code for first run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+            if(el.getAttribute("data-processed") === "true") {
+                // remove and restore original
+                el.removeAttribute("data-processed");
+                // console.log(`Restoring original code for re-run: `, el.getAttribute('data-original-code'));
+                el.innerHTML = el.getAttribute('data-original-code');
+            } else {
+                // store original code
+                // console.log(`Storing original code for re-run: `, el.innerHTML);
+                el.setAttribute('data-original-code', el.innerHTML);
+            }
+        });
+
+        // Separate visible and hidden elements. Mermaid's layout engine measures
+        // text dimensions via the DOM, which fails for elements hidden by a parent
+        // (e.g., Reveal.js non-active slides, sphinx-design unopened tabs),
+        // producing broken SVGs. Render visible elements now, defer hidden ones.
+        const visible = [];
+        const hidden = [];
+        all_mermaids.forEach((el) => {
+            // offsetParent is null for display:none ancestors.
+            // getClientRects().length > 0 catches position:fixed elements
+            // (which also have null offsetParent but are still visible).
+            if (el.offsetParent !== null || el.getClientRects().length > 0) {
+                visible.push(el);
+            } else {
+                hidden.push(el);
+                el.setAttribute('data-mermaid-deferred', 'true');
+            }
+        });
+
+        if (visible.length > 0) {
+            try {
+                await mermaid.run({ nodes: visible });
+            } catch (e) {
+                console.error("Mermaid rendering failed:", e);
+            }
+        }
+
+        // Lazily render hidden elements when they become visible.
+        // Uses a promise chain (_renderQueue) to serialize rendering,
+        // since IntersectionObserver may report multiple entries at once
+        // and mermaid.run() is not safe to call concurrently.
+        if (hidden.length > 0) {
+            if (typeof IntersectionObserver === 'undefined') {
+                console.warn("IntersectionObserver not available; hidden mermaid diagrams will not render.");
+            } else {
+                _renderQueue = Promise.resolve();
+                _lazyObserver = new IntersectionObserver((entries) => {
+                    for (const entry of entries) {
+                        if (entry.isIntersecting && entry.target.getAttribute("data-processed") !== "true") {
+                            _lazyObserver.unobserve(entry.target);
+                            const el = entry.target;
+                            _renderQueue = _renderQueue.then(async () => {
+                                try {
+                                    await mermaid.run({ nodes: [el] });
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    // Apply zoom to the now-rendered diagram, matching
+                                    // the decoration visible diagrams receive.
+                                    if (false) {
+                                        addZoomToSvgs(d3.selectAll("").select(function() {
+                                            return this.querySelector("svg");
+                                        }));
+                                    }
+                                } catch (e) {
+                                    console.error("Mermaid deferred rendering failed:", e);
+                                    el.removeAttribute('data-mermaid-deferred');
+                                    el.setAttribute('data-mermaid-render-failed', 'true');
+                                }
+                            });
+                        }
+                    }
+                });
+                hidden.forEach((el) => _lazyObserver.observe(el));
+            }
+        }
+    }
+
+    all_mermaids = document.querySelectorAll(".mermaid");
+    // Exclude deferred (hidden) and render-failed elements from completion checks
+    const mermaids_active = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])");
+    const mermaids_processed = document.querySelectorAll(".mermaid:not([data-mermaid-deferred]):not([data-mermaid-render-failed])[data-processed='true']");
+
+    if (false) {
+        const mermaids_to_add_zoom = 0 === -1 ? mermaids_active.length : 0;
+        if(mermaids_to_add_zoom > 0) {
+            var svgs = d3.selectAll("").select(function() {
+                return this.querySelector("svg");
+            });
+            // Wait until every active (visible) diagram has rendered. Deferred
+            // diagrams are excluded, so a fixed d3_node_count that counts a
+            // hidden diagram no longer loops forever waiting for its SVG.
+            if(mermaids_active.length !== mermaids_processed.length) {
+                setTimeout(() => runMermaid(false), 200);
+                return;
+            }
+            addZoomToSvgs(svgs);
+        }
+    } else if(mermaids_active.length !== mermaids_processed.length) {
+        // Wait for mermaid to process all diagrams
+        setTimeout(() => runMermaid(false), 200);
+        return;
+    }
+
+    // Stop here if not adding fullscreen capability
+    if (!true) return;
+
+    if (modal !== null ) {
+        // Destroy existing modal
+        modal.remove();
+        modal = null;
+        modalContent = null;
+    }
+
+    modal = document.createElement('div');
+    modal.className = 'mermaid-fullscreen-modal' + (darkTheme ? ' dark-theme' : '');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'Fullscreen diagram viewer');
+    modal.innerHTML = `
+        <button class="mermaid-fullscreen-close${darkTheme ? ' dark-theme' : ''}" aria-label="Close fullscreen">✕</button>
+        <div class="mermaid-container-fullscreen${darkTheme ? ' dark-theme' : ''}"></div>
+    `;
+    document.body.appendChild(modal);
+
+    modalContent = modal.querySelector('.mermaid-container-fullscreen');
+    const closeBtn = modal.querySelector('.mermaid-fullscreen-close');
+
+    closeModal = () => {
+        modal.classList.remove('active');
+        modalContent.innerHTML = '';
+        document.body.style.overflow = ''
+        window.scrollTo({left: previousScrollOffset[0], top: previousScrollOffset[1], behavior: 'instant'});
+    };
+
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+    document.querySelectorAll('.mermaid').forEach((mermaidDiv) => {
+        if (mermaidDiv.parentNode.classList.contains('mermaid-container') ||
+            mermaidDiv.closest('.mermaid-fullscreen-modal')) {
+            // Already processed, adjust button class if needed
+            const existingBtn = mermaidDiv.parentNode.querySelector('.mermaid-fullscreen-btn');
+            if (existingBtn) {
+                existingBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+            }
+            return;
+        }
+
+        const container = document.createElement('div');
+        container.className = 'mermaid-container';
+        mermaidDiv.parentNode.insertBefore(container, mermaidDiv);
+        container.appendChild(mermaidDiv);
+
+        const fullscreenBtn = document.createElement('button');
+        fullscreenBtn.className = 'mermaid-fullscreen-btn' + (darkTheme ? ' dark-theme' : '');
+        fullscreenBtn.setAttribute('aria-label', 'View diagram in fullscreen');
+        fullscreenBtn.textContent = "\u26f6";
+        fullscreenBtn.style.opacity = "50%";
+
+        // Calculate dynamic position based on diagram's margin and padding
+        const diagramStyle = window.getComputedStyle(mermaidDiv);
+        const marginTop = parseFloat(diagramStyle.marginTop) || 0;
+        const marginRight = parseFloat(diagramStyle.marginRight) || 0;
+        const paddingTop = parseFloat(diagramStyle.paddingTop) || 0;
+        const paddingRight = parseFloat(diagramStyle.paddingRight) || 0;
+        fullscreenBtn.style.top = `${marginTop + paddingTop + 4}px`;
+        fullscreenBtn.style.right = `${marginRight + paddingRight + 4}px`;
+
+        fullscreenBtn.addEventListener('click', () => {
+            previousScrollOffset = [window.scrollX, window.scrollY];
+            const clone = mermaidDiv.cloneNode(true);
+            modalContent.innerHTML = '';
+            modalContent.appendChild(clone);
+
+            const svg = clone.querySelector('svg');
+            if (svg) {
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.height = 'auto';
+                svg.style.maxWidth = '100%';
+                svg.style.display = 'block';
+
+                if (false) {
+                    setTimeout(() => {
+                        const g = svg.querySelector('g');
+                        if (g) {
+                            var svgD3 = d3.select(svg);
+                            svgD3.html("<g class='wrapper'>" + svgD3.html() + "</g>");
+                            var inner = svgD3.select("g");
+                            var zoom = d3.zoom().on("zoom", function(event) {
+                                inner.attr("transform", event.transform);
+                            });
+                            svgD3.call(zoom);
+                        }
+                    }, 100);
+                }
+            }
+
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        });
+        container.appendChild(fullscreenBtn);
+    });
+};
+
+
+
+const load = async () => {
+    initStyles();
+
+
+    await runMermaid(true);
+
+    const reRunIfThemeChanges = async () => {
+        const newDarkTheme = isDarkTheme();
+        if (newDarkTheme !== darkTheme) {
+            darkTheme = newDarkTheme;
+            console.log("Theme change detected, re-running mermaid with", darkTheme ? "dark" : "default", "theme");
+            await mermaid.initialize(
+                {...{"startOnLoad": false},
+                ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+                }
+            );
+            await runMermaid(true);
+        }
+    };
+
+    // Update theme classes when theme changes
+    const themeObserver = new MutationObserver(reRunIfThemeChanges);
+    themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+    themeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'style', 'data-theme']
+    });
+};
+
+
+
+
+
+console.log("Initializing mermaid with", darkTheme ? "dark" : "default", "theme");
+mermaid.initialize(
+    {...{"startOnLoad": false},
+    ...{ darkMode: darkTheme, theme: darkTheme ? "dark" : "default" },
+    }
+);
+
+window.addEventListener("load", load);
+window.runMermaid = runMermaid;</script>
+    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/ingest/lint';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="../../genindex.html" />
+    <link rel="search" title="Search" href="../../search.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.0.6" />
+  
+    
+    <script src="../../_static/searchtools.js"></script>
+    <script src="../../_static/language_data.js"></script>
+    <script src="../../searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="../../index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">ingest</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../ai-agents.html">
+    For AI agents
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/thorwhalen/ingest" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar hide-on-wide">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../api.html">
+    API reference
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../../ai-agents.html">
+    For AI agents
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/thorwhalen/ingest" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-square-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="../index.html" class="nav-link">Module code</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">ingest.lint</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <h1>Source code for ingest.lint</h1><div class="highlight"><pre>
+<span></span><span class="c1"># SPDX-License-Identifier: MIT</span>
+<span class="sd">"""Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.</span>
+
+<span class="sd">This module compares the pages of a knowledge base with its registers (:mod:`ingest.kb`</span>
+<span class="sd">reads both) and returns :class:`~ingest.gate.Proposal` objects. The checks (:data:`CHECKS`):</span>
+
+<span class="sd">- ``superseded``: a page states what the register has marked superseded;</span>
+<span class="sd">- ``estimate``: a page states an estimate with nothing that says it is one;</span>
+<span class="sd">- ``answered``: a page's "to ask" list holds a question the register marks answered;</span>
+<span class="sd">- ``specific``: a page of generic research states a fact of this project, or a private term;</span>
+<span class="sd">- ``unregistered``: a page cites an id the register lacks, or gives a figure no row holds;</span>
+<span class="sd">- ``unsourced``: a register row with no source that is not marked an estimate;</span>
+<span class="sd">- ``behind``: material kept arriving after the register's last change.</span>
+
+<span class="sd">Code cannot tell what a sentence means: it matches wording by shared words, and even a</span>
+<span class="sd">sentence that cites a superseded id may be telling the change. A finding about a sentence is</span>
+<span class="sd">therefore a **candidate**: the gate tells it and changes nothing until someone has read it</span>
+<span class="sd">and cleared the flag. Only a private term, a row with no source and a register that is</span>
+<span class="sd">behind are found for certain.</span>
+
+<span class="sd">&gt;&gt;&gt; facts = parse_register('''</span>
+<span class="sd">... | Id | Fact | Status | Source | Date |</span>
+<span class="sd">... |---|---|---|---|---|</span>
+<span class="sd">... | F01 | ~~The oven arrives on Monday~~ | superseded by F02 on 2031-03-05 | a | 2031-03-01 |</span>
+<span class="sd">... | F02 | The oven arrives on Thursday | stated (ada) | b | 2031-03-05 |</span>
+<span class="sd">... ''')</span>
+<span class="sd">&gt;&gt;&gt; [f] = check_superseded(Page("plan.md", "Hire a van: the oven arrives on Monday."), facts=facts)</span>
+<span class="sd">&gt;&gt;&gt; f.check, f.proposal.verb, f.proposal.place, f.proposal.proposed</span>
+<span class="sd">('superseded', 'supersedes', 'line 1', 'The oven arrives on Thursday [F02]')</span>
+<span class="sd">&gt;&gt;&gt; f.proposal.candidate</span>
+<span class="sd">True</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">unicodedata</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">Sequence</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">Proposal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.kb</span><span class="w"> </span><span class="kn">import</span> <span class="n">Page</span><span class="p">,</span> <span class="n">Row</span><span class="p">,</span> <span class="n">Sentence</span><span class="p">,</span> <span class="n">content_words</span><span class="p">,</span> <span class="n">current_rows</span><span class="p">,</span> <span class="n">find_term</span><span class="p">,</span> <span class="n">parse_day</span><span class="p">,</span> <span class="n">parse_register</span>
+
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"CHECKS"</span><span class="p">,</span>
+    <span class="s2">"DEFAULT_SETTINGS"</span><span class="p">,</span>
+    <span class="s2">"Finding"</span><span class="p">,</span>
+    <span class="s2">"check_answered"</span><span class="p">,</span>
+    <span class="s2">"check_behind"</span><span class="p">,</span>
+    <span class="s2">"check_estimates"</span><span class="p">,</span>
+    <span class="s2">"check_private"</span><span class="p">,</span>
+    <span class="s2">"check_specific"</span><span class="p">,</span>
+    <span class="s2">"check_superseded"</span><span class="p">,</span>
+    <span class="s2">"check_unregistered"</span><span class="p">,</span>
+    <span class="s2">"check_unsourced"</span><span class="p">,</span>
+    <span class="s2">"lint_pages"</span><span class="p">,</span>
+    <span class="s2">"lint_settings"</span><span class="p">,</span>
+<span class="p">]</span>
+
+<span class="n">CHECKS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"superseded"</span><span class="p">,</span> <span class="s2">"estimate"</span><span class="p">,</span> <span class="s2">"answered"</span><span class="p">,</span> <span class="s2">"specific"</span><span class="p">,</span> <span class="s2">"unregistered"</span><span class="p">,</span> <span class="s2">"unsourced"</span><span class="p">,</span> <span class="s2">"behind"</span><span class="p">)</span>
+
+<span class="c1">#: The defaults; a profile's ``[lint]`` table overrides any key.</span>
+<span class="n">DEFAULT_SETTINGS</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="c1"># the share of a row's words a sentence must hold to count as stating it</span>
+    <span class="s2">"min_overlap"</span><span class="p">:</span> <span class="mf">0.6</span><span class="p">,</span>
+    <span class="c1"># material this many days newer than the facts register means integration is behind</span>
+    <span class="s2">"stale_days"</span><span class="p">:</span> <span class="mi">14</span><span class="p">,</span>
+    <span class="c1"># names that must never appear in generic research (the client, its people, its products)</span>
+    <span class="s2">"private_terms"</span><span class="p">:</span> <span class="p">[],</span>
+<span class="p">}</span>
+
+
+<div class="viewcode-block" id="lint_settings">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.lint_settings">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">lint_settings</span><span class="p">(</span><span class="n">overrides</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The defaults with a profile's ``[lint]`` table over them; a wrong key or type is a ``ValueError``.</span>
+
+<span class="sd">    &gt;&gt;&gt; lint_settings({"private_terms": "Ada"})</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ValueError: private_terms must be a list of names, not 'Ada'</span>
+<span class="sd">    """</span>
+    <span class="n">given</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">(</span><span class="n">overrides</span> <span class="ow">or</span> <span class="p">{})</span>
+    <span class="k">if</span> <span class="n">unknown</span> <span class="o">:=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">given</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="o">-</span> <span class="n">DEFAULT_SETTINGS</span><span class="o">.</span><span class="n">keys</span><span class="p">()):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"unknown key(s) </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">unknown</span><span class="p">)</span><span class="si">}</span><span class="s2">; it takes </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">DEFAULT_SETTINGS</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">DEFAULT_SETTINGS</span><span class="p">,</span> <span class="o">**</span><span class="n">given</span><span class="p">}</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="n">s</span><span class="p">[</span><span class="s2">"private_terms"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="nb">isinstance</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">terms</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"private_terms must be a list of names, not </span><span class="si">{</span><span class="n">terms</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">most</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"min_overlap"</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="s2">"stale_days"</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">inf</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="nb">bool</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">s</span><span class="p">[</span><span class="n">key</span><span class="p">],</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="ow">or</span> <span class="ow">not</span> <span class="mi">0</span> <span class="o">&lt;</span> <span class="n">s</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="n">most</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> must be a number above 0</span><span class="si">{</span><span class="s1">' and at most 1'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">most</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">s</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">s</span></div>
+
+
+
+<span class="n">_NAMED</span> <span class="o">=</span> <span class="mf">0.95</span>  <span class="c1"># confidence when the page names the id, or the private term, itself</span>
+<span class="n">_FIGURE</span> <span class="o">=</span> <span class="mf">0.3</span>  <span class="c1"># a figure no row holds: often harmless</span>
+
+<span class="n">_AMOUNT</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"(?:[$€£~]?\s?\d|an?\b|half\b|one\b|two\b|three\b|four\b|five\b|six\b|ten\b)"</span>
+<span class="n">_HEDGE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">rf</span><span class="s2">"[~≈]\s?\d|\babout\s+</span><span class="si">{</span><span class="n">_AMOUNT</span><span class="si">}</span><span class="s2">|(?&lt;!\bin )(?&lt;!\bfrom )(?&lt;!\bsince )(?&lt;!\buntil )(?&lt;!\bby )\bmay\b(?!\s+\d)"</span>
+    <span class="sa">r</span><span class="s2">"|\b(estimat\w*|around|roughly|approximately|approx|circa|rough|likely|probably|perhaps|maybe|might|could|assum\w*"</span>
+    <span class="sa">r</span><span class="s2">"|guess\w*|expect\w*|we think|we believe|up to|between|project(?:ed|ion)s?|forecast|or so)\b|\b(?:est|ca?)\.\s"</span><span class="p">,</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">_NEGATION</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"not|never|cannot|\w+n['’]t|instead|rather"</span><span class="p">)</span>
+<span class="n">_REACH</span> <span class="o">=</span> <span class="mi">4</span>  <span class="c1"># how many words after a negation it may deny</span>
+<span class="n">_TO_ASK</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\b(to ask|open questions?|questions? (?:for|to)|still open)\b"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">)</span>
+<span class="n">_ANSWERS</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\b(answers?|answered|closed|done|said|told|notes?|repl(?:y|ies|ied))\b"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">)</span>
+<span class="n">_FIGURES</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:%|percent\b|euros?\b|dollars?\b|pounds?\b)|\b\d[\d.,]*\d\b"</span><span class="p">)</span>
+<span class="n">_MONTH</span> <span class="o">=</span> <span class="sa">r</span><span class="s2">"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"</span>
+<span class="n">_NOT_FIGURES</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
+    <span class="sa">rf</span><span class="s2">"\b\d</span><span class="se">{{</span><span class="s2">1,2</span><span class="se">}}</span><span class="s2">(?:st|nd|rd|th)?\s</span><span class="si">{</span><span class="n">_MONTH</span><span class="si">}</span><span class="s2">(?:\s\d</span><span class="se">{{</span><span class="s2">4</span><span class="se">}}</span><span class="s2">)?\b|\b</span><span class="si">{</span><span class="n">_MONTH</span><span class="si">}</span><span class="s2">\s\d</span><span class="se">{{</span><span class="s2">1,2</span><span class="se">}}</span><span class="s2">(?:,?\s\d</span><span class="se">{{</span><span class="s2">4</span><span class="se">}}</span><span class="s2">)?\b"</span>
+    <span class="sa">r</span><span class="s2">"|\b\d{1,2}/\d{1,2}/\d{2,4}\b|\b(?:19|20)\d</span><span class="si">{2}</span><span class="s2">(?:-\d</span><span class="si">{2}</span><span class="s2">){0,2}\b|\b\d{1,2}[:h]\d</span><span class="si">{2}</span><span class="s2">\b|\+\d[\d ]{6,}\d"</span>
+    <span class="sa">r</span><span class="s2">"|(?:\b(?:iso|section|version|page|step|chapter|figure|table|room|line|no)\.?|§|#)\s?\d[\d.]*"</span><span class="p">,</span>
+    <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">,</span>
+<span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_overlap</span><span class="p">(</span><span class="n">words</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">sentence</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The share of ``words`` the sentence holds; 0 when fewer than two are shared."""</span>
+    <span class="n">shared</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">words</span> <span class="o">&amp;</span> <span class="n">sentence</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">shared</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">words</span><span class="p">)</span> <span class="k">if</span> <span class="n">shared</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="k">else</span> <span class="mf">0.0</span>
+
+
+<div class="viewcode-block" id="Finding">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.Finding">[docs]</a>
+<span class="nd">@dataclass</span><span class="p">(</span><span class="n">frozen</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Finding</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a check found: its name and the change it proposes."""</span>
+
+    <span class="n">check</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">proposal</span><span class="p">:</span> <span class="n">Proposal</span>
+
+<div class="viewcode-block" id="Finding.to_dict">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.Finding.to_dict">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">to_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">        </span><span class="sd">"""A proposal as ``findings.json`` holds it, with the check's name added."""</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"check"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">check</span><span class="p">,</span> <span class="o">**</span><span class="bp">self</span><span class="o">.</span><span class="n">proposal</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()}</span></div>
+</div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_finding</span><span class="p">(</span>
+    <span class="n">check</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="n">s</span><span class="p">:</span> <span class="n">Sentence</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">about</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">proposed</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">candidate</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span> <span class="o">**</span><span class="n">proposal</span><span class="p">:</span> <span class="n">Any</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Finding</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""A finding on one sentence: a candidate, unless the check is certain of it.</span>
+
+<span class="sd">    Its key names the claim and the change proposed: an edit above the line does not reopen a</span>
+<span class="sd">    settled ask, and an answer never settles a proposal the owner has not seen.</span>
+<span class="sd">    """</span>
+    <span class="n">claim</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\w+"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">said</span><span class="o">.</span><span class="n">lower</span><span class="p">()))</span>
+    <span class="n">basis</span> <span class="o">=</span> <span class="s2">"|"</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="n">check</span><span class="p">,</span> <span class="n">page</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">about</span><span class="p">,</span> <span class="n">proposed</span><span class="p">,</span> <span class="n">claim</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">nth</span><span class="p">)))</span>
+    <span class="k">return</span> <span class="n">Finding</span><span class="p">(</span>
+        <span class="n">check</span><span class="p">,</span>
+        <span class="n">Proposal</span><span class="p">(</span>
+            <span class="n">target</span><span class="o">=</span><span class="n">page</span><span class="o">.</span><span class="n">path</span><span class="p">,</span>
+            <span class="n">target_kind</span><span class="o">=</span><span class="n">page</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span>
+            <span class="n">audience</span><span class="o">=</span><span class="n">page</span><span class="o">.</span><span class="n">audience</span><span class="p">,</span>
+            <span class="n">place</span><span class="o">=</span><span class="sa">f</span><span class="s2">"line </span><span class="si">{</span><span class="n">s</span><span class="o">.</span><span class="n">line</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">current</span><span class="o">=</span><span class="n">s</span><span class="o">.</span><span class="n">text</span><span class="p">,</span>
+            <span class="n">proposed</span><span class="o">=</span><span class="n">proposed</span><span class="p">,</span>
+            <span class="n">key</span><span class="o">=</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">basis</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">16</span><span class="p">],</span>
+            <span class="n">candidate</span><span class="o">=</span><span class="n">candidate</span><span class="p">,</span>
+            <span class="o">**</span><span class="n">proposal</span><span class="p">,</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_states</span><span class="p">(</span><span class="n">s</span><span class="p">:</span> <span class="n">Sentence</span><span class="p">,</span> <span class="n">row</span><span class="p">:</span> <span class="n">Row</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">min_overlap</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How sure it is that the sentence states the row: cited, or enough of its words; else 0."""</span>
+    <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">ref</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">cited</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_NAMED</span>
+    <span class="n">share</span> <span class="o">=</span> <span class="n">_overlap</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">words</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">words</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">round</span><span class="p">(</span><span class="n">share</span> <span class="o">*</span> <span class="mf">0.9</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span> <span class="k">if</span> <span class="n">share</span> <span class="o">&gt;=</span> <span class="n">min_overlap</span> <span class="k">else</span> <span class="mf">0.0</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_is_closer_to</span><span class="p">(</span><span class="n">others</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Row</span><span class="p">],</span> <span class="n">s</span><span class="p">:</span> <span class="n">Sentence</span><span class="p">,</span> <span class="n">row</span><span class="p">:</span> <span class="n">Row</span><span class="p">,</span> <span class="n">words</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether another row says ``words`` of the sentence too, and at least as much of the rest."""</span>
+    <span class="n">share</span> <span class="o">=</span> <span class="n">_overlap</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">words</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">words</span><span class="p">)</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">words</span> <span class="o">&amp;</span> <span class="n">s</span><span class="o">.</span><span class="n">words</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">said</span> <span class="o">&lt;=</span> <span class="n">r</span><span class="o">.</span><span class="n">words</span> <span class="ow">and</span> <span class="n">_overlap</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">words</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">words</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="n">share</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">others</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_denies</span><span class="p">(</span><span class="n">s</span><span class="p">:</span> <span class="n">Sentence</span><span class="p">,</span> <span class="n">words</span><span class="p">:</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Whether a negation comes shortly before one of ``words`` ("not April", "won't arrive on Monday")."""</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\w'’.,:]+"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">said</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span>
+        <span class="n">_NEGATION</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="n">word</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">words</span><span class="o">.</span><span class="n">isdisjoint</span><span class="p">(</span><span class="n">content_words</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">said</span><span class="p">[</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span> <span class="p">:</span> <span class="n">n</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">_REACH</span><span class="p">])))</span>
+        <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">word</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">said</span><span class="p">)</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="check_superseded">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_superseded">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_superseded</span><span class="p">(</span>
+    <span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">facts</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">],</span> <span class="n">min_overlap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DEFAULT_SETTINGS</span><span class="p">[</span><span class="s2">"min_overlap"</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Sentences that cite a superseded row, or still say what its replacement changed."""</span>
+    <span class="n">by_ref</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="o">.</span><span class="n">ref</span><span class="p">:</span> <span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span><span class="p">}</span>
+    <span class="n">holds</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">is_superseded</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="p">(</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">is_superseded</span><span class="p">):</span>
+        <span class="n">new</span> <span class="o">=</span> <span class="n">current_rows</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">by_ref</span><span class="p">)</span>
+        <span class="c1"># The old wording is stale only in what changed.</span>
+        <span class="n">dropped</span> <span class="o">=</span> <span class="n">row</span><span class="o">.</span><span class="n">words</span><span class="o">.</span><span class="n">difference</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">words</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">new</span><span class="p">))</span>
+        <span class="n">proposed</span> <span class="o">=</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">text</span><span class="si">}</span><span class="s2"> [</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">]"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">new</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">page</span><span class="o">.</span><span class="n">sentences</span><span class="p">:</span>
+            <span class="n">sure</span> <span class="o">=</span> <span class="n">_states</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">min_overlap</span><span class="o">=</span><span class="n">min_overlap</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">sure</span> <span class="ow">or</span> <span class="n">s</span><span class="o">.</span><span class="n">is_history</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">ref</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">cited</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">new</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_denies</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">dropped</span><span class="p">):</span>  <span class="c1"># it tells the change itself</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">ref</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">cited</span> <span class="ow">and</span> <span class="p">(</span>
+                <span class="n">dropped</span><span class="o">.</span><span class="n">isdisjoint</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">words</span><span class="p">)</span>
+                <span class="ow">or</span> <span class="n">_is_closer_to</span><span class="p">(</span><span class="n">new</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">())</span>
+                <span class="ow">or</span> <span class="n">_is_closer_to</span><span class="p">(</span><span class="n">holds</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">dropped</span><span class="p">)</span>
+            <span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">_finding</span><span class="p">(</span>
+                    <span class="s2">"superseded"</span><span class="p">,</span>
+                    <span class="n">page</span><span class="p">,</span>
+                    <span class="n">s</span><span class="p">,</span>
+                    <span class="n">about</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                    <span class="n">verb</span><span class="o">=</span><span class="s2">"supersedes"</span><span class="p">,</span>
+                    <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"states </span><span class="si">{</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">, which is superseded"</span><span class="p">,</span>
+                    <span class="n">proposed</span><span class="o">=</span><span class="n">proposed</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"remove it, or say it is no longer so (</span><span class="si">{</span><span class="n">row</span><span class="o">.</span><span class="n">status</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                    <span class="n">why</span><span class="o">=</span><span class="s2">"the facts register marks it superseded"</span><span class="p">,</span>
+                    <span class="n">evidence</span><span class="o">=</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">evidence</span><span class="p">(),),</span>
+                    <span class="n">confidence</span><span class="o">=</span><span class="n">sure</span><span class="p">,</span>
+                    <span class="n">weight</span><span class="o">=</span><span class="s2">"high"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<div class="viewcode-block" id="check_estimates">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_estimates">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_estimates</span><span class="p">(</span>
+    <span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">facts</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">],</span> <span class="n">min_overlap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DEFAULT_SETTINGS</span><span class="p">[</span><span class="s2">"min_overlap"</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Sentences that state an estimate as if it were known."""</span>
+    <span class="n">known</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">is_estimate</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">r</span><span class="o">.</span><span class="n">is_superseded</span><span class="p">]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="p">(</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span> <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">is_estimate</span><span class="p">):</span>
+        <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">page</span><span class="o">.</span><span class="n">sentences</span><span class="p">:</span>
+            <span class="n">sure</span> <span class="o">=</span> <span class="n">_states</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">min_overlap</span><span class="o">=</span><span class="n">min_overlap</span><span class="p">)</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">sure</span> <span class="ow">or</span> <span class="n">s</span><span class="o">.</span><span class="n">is_history</span> <span class="ow">or</span> <span class="n">_HEDGE</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">((</span><span class="n">s</span><span class="o">.</span><span class="n">said</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">citations</span><span class="p">,</span> <span class="o">*</span><span class="n">s</span><span class="o">.</span><span class="n">headings</span><span class="p">))):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">ref</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">cited</span> <span class="ow">and</span> <span class="n">_is_closer_to</span><span class="p">(</span><span class="n">known</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">row</span><span class="o">.</span><span class="n">words</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">_finding</span><span class="p">(</span>
+                    <span class="s2">"estimate"</span><span class="p">,</span>
+                    <span class="n">page</span><span class="p">,</span>
+                    <span class="n">s</span><span class="p">,</span>
+                    <span class="n">about</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                    <span class="n">verb</span><span class="o">=</span><span class="s2">"refines"</span><span class="p">,</span>
+                    <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"states </span><span class="si">{</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">, an estimate, as a fact"</span><span class="p">,</span>
+                    <span class="n">proposed</span><span class="o">=</span><span class="sa">f</span><span class="s2">"say it is an estimate, and cite [</span><span class="si">{</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">]"</span><span class="p">,</span>
+                    <span class="n">why</span><span class="o">=</span><span class="s2">"a reader cannot tell it from something we were told"</span><span class="p">,</span>
+                    <span class="n">evidence</span><span class="o">=</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">evidence</span><span class="p">(),),</span>
+                    <span class="n">confidence</span><span class="o">=</span><span class="n">sure</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<div class="viewcode-block" id="check_answered">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_answered">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_answered</span><span class="p">(</span>
+    <span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">questions</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">],</span> <span class="n">min_overlap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DEFAULT_SETTINGS</span><span class="p">[</span><span class="s2">"min_overlap"</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Items of a "to ask" or "open questions" list that the question register marks answered."""</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">leads</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="n">Row</span><span class="p">,</span> <span class="n">s</span><span class="p">:</span> <span class="n">Sentence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether the item is headed by the question's id, as in ``Q1: which day?``."""</span>
+        <span class="n">lead</span> <span class="o">=</span> <span class="sa">rf</span><span class="s2">"[\W_]*</span><span class="si">{</span><span class="n">re</span><span class="o">.</span><span class="n">escape</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="si">}</span><span class="s2">(?:[*_`\]]|\s*(?:$|[:.)–—]|-\s))"</span>
+        <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="p">)</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">lead</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">text</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">bool</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">words</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">closeness</span><span class="p">(</span><span class="n">row</span><span class="p">:</span> <span class="n">Row</span><span class="p">,</span> <span class="n">s</span><span class="p">:</span> <span class="n">Sentence</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">leads</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">s</span><span class="p">)</span> <span class="ow">or</span> <span class="n">row</span><span class="o">.</span><span class="n">ref</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">cited</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_NAMED</span>
+        <span class="k">return</span> <span class="nb">round</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">_overlap</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">words</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">words</span><span class="p">),</span> <span class="n">_overlap</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">words</span><span class="p">,</span> <span class="n">row</span><span class="o">.</span><span class="n">words</span><span class="p">))</span> <span class="o">*</span> <span class="mf">0.9</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">page</span><span class="o">.</span><span class="n">sentences</span><span class="p">:</span>
+        <span class="c1"># Under "To ask", by topic or by person; but "What she said" below it holds answers.</span>
+        <span class="n">listed</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">_TO_ASK</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">h</span><span class="p">)</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">headings</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_ANSWERS</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">headings</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">listed</span> <span class="ow">or</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\W*\[x\]"</span><span class="p">,</span> <span class="n">s</span><span class="o">.</span><span class="n">text</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="c1"># The best match only, over every question: an open one worded alike must win over an answered one.</span>
+        <span class="n">best</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">questions</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">row</span><span class="p">:</span> <span class="n">closeness</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">s</span><span class="p">),</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">best</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">best</span><span class="o">.</span><span class="n">is_answered</span> <span class="ow">or</span> <span class="n">closeness</span><span class="p">(</span><span class="n">best</span><span class="p">,</span> <span class="n">s</span><span class="p">)</span> <span class="o">&lt;</span> <span class="n">min_overlap</span> <span class="o">*</span> <span class="mf">0.9</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">_finding</span><span class="p">(</span>
+                <span class="s2">"answered"</span><span class="p">,</span>
+                <span class="n">page</span><span class="p">,</span>
+                <span class="n">s</span><span class="p">,</span>
+                <span class="n">about</span><span class="o">=</span><span class="n">best</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">verb</span><span class="o">=</span><span class="s2">"supersedes"</span><span class="p">,</span>
+                <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"lists </span><span class="si">{</span><span class="n">best</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2"> as to ask, but it is answered"</span><span class="p">,</span>
+                <span class="n">proposed</span><span class="o">=</span><span class="sa">f</span><span class="s2">"drop it from the list: </span><span class="si">{</span><span class="n">best</span><span class="o">.</span><span class="n">answer</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'see '</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">best</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+                <span class="n">why</span><span class="o">=</span><span class="s2">"asking again what someone answered costs their goodwill"</span><span class="p">,</span>
+                <span class="n">evidence</span><span class="o">=</span><span class="p">(</span><span class="n">best</span><span class="o">.</span><span class="n">evidence</span><span class="p">(),),</span>
+                <span class="n">confidence</span><span class="o">=</span><span class="n">closeness</span><span class="p">(</span><span class="n">best</span><span class="p">,</span> <span class="n">s</span><span class="p">),</span>
+                <span class="n">weight</span><span class="o">=</span><span class="s2">"high"</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_misplaced</span><span class="p">(</span><span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="n">s</span><span class="p">:</span> <span class="n">Sentence</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">proposal</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Finding</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">_finding</span><span class="p">(</span>
+        <span class="s2">"specific"</span><span class="p">,</span>
+        <span class="n">page</span><span class="p">,</span>
+        <span class="n">s</span><span class="p">,</span>
+        <span class="n">about</span><span class="o">=</span><span class="n">what</span><span class="p">,</span>
+        <span class="n">verb</span><span class="o">=</span><span class="s2">"refines"</span><span class="p">,</span>
+        <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"generic research holds </span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+        <span class="n">proposed</span><span class="o">=</span><span class="s2">"move it to a page about this project, or word it so that it names nobody"</span><span class="p">,</span>
+        <span class="n">why</span><span class="o">=</span><span class="s2">"this folder may be reused or published"</span><span class="p">,</span>
+        <span class="n">weight</span><span class="o">=</span><span class="s2">"high"</span><span class="p">,</span>
+        <span class="o">**</span><span class="n">proposal</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="check_specific">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_specific">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_specific</span><span class="p">(</span>
+    <span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">facts</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">],</span> <span class="n">min_overlap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DEFAULT_SETTINGS</span><span class="p">[</span><span class="s2">"min_overlap"</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Sentences of a generic research page that hold a fact of this project."""</span>
+    <span class="n">by_ref</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="o">.</span><span class="n">ref</span><span class="p">:</span> <span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span><span class="p">}</span>
+    <span class="n">ours</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span> <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">is_general</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="o">*</span><span class="n">current_rows</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">by_ref</span><span class="p">)))]</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">page</span><span class="o">.</span><span class="n">sentences</span><span class="p">:</span>
+        <span class="n">row</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">ours</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">r</span><span class="p">:</span> <span class="n">_states</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">r</span><span class="p">,</span> <span class="n">min_overlap</span><span class="o">=</span><span class="n">min_overlap</span><span class="p">),</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">row</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="p">(</span><span class="n">sure</span> <span class="o">:=</span> <span class="n">_states</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">row</span><span class="p">,</span> <span class="n">min_overlap</span><span class="o">=</span><span class="n">min_overlap</span><span class="p">)):</span>
+            <span class="k">continue</span>
+        <span class="n">what</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">, a fact of this project"</span>
+        <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_misplaced</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">what</span><span class="p">,</span> <span class="n">evidence</span><span class="o">=</span><span class="p">(</span><span class="n">row</span><span class="o">.</span><span class="n">evidence</span><span class="p">(),),</span> <span class="n">confidence</span><span class="o">=</span><span class="n">sure</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_excerpt</span><span class="p">(</span><span class="n">line</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">column</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">room</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">120</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The part of a line around a column: a data file can be one line of a megabyte."""</span>
+    <span class="n">start</span><span class="p">,</span> <span class="n">end</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">column</span> <span class="o">-</span> <span class="n">room</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">column</span> <span class="o">+</span> <span class="n">room</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">'…'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">start</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}{</span><span class="n">line</span><span class="p">[</span><span class="n">start</span><span class="p">:</span><span class="n">end</span><span class="p">]</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="si">}{</span><span class="s1">'…'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">end</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">"</span>
+
+
+<div class="viewcode-block" id="check_private">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_private">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_private</span><span class="p">(</span><span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">private_terms</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every line of a generic research page, or its path, that holds a private term.</span>
+
+<span class="sd">    It reads the raw text, headings, comments, code and links included: whatever is in the</span>
+<span class="sd">    file is published with it.</span>
+<span class="sd">    """</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">unicodedata</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="s2">"NFC"</span><span class="p">,</span> <span class="n">page</span><span class="o">.</span><span class="n">text</span><span class="p">)</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="n">text</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">term</span> <span class="ow">in</span> <span class="p">(</span><span class="n">unicodedata</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="s2">"NFC"</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">private_terms</span><span class="p">):</span>
+        <span class="n">what</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"the private term </span><span class="si">{</span><span class="n">term</span><span class="si">!r}</span><span class="s2">"</span>
+        <span class="n">at</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># line number: where the term is in it</span>
+        <span class="k">for</span> <span class="n">start</span> <span class="ow">in</span> <span class="n">find_term</span><span class="p">(</span><span class="n">term</span><span class="p">,</span> <span class="n">text</span><span class="p">):</span>
+            <span class="n">at</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">text</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">start</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">start</span> <span class="o">-</span> <span class="n">text</span><span class="o">.</span><span class="n">rfind</span><span class="p">(</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">start</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">nth</span><span class="p">,</span> <span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">column</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">at</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="mi">1</span><span class="p">):</span>
+            <span class="n">s</span> <span class="o">=</span> <span class="n">Sentence</span><span class="p">(</span><span class="n">_excerpt</span><span class="p">(</span><span class="n">lines</span><span class="p">[</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">],</span> <span class="n">column</span><span class="p">),</span> <span class="n">n</span><span class="p">,</span> <span class="n">nth</span><span class="o">=</span><span class="n">nth</span><span class="p">)</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_misplaced</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">s</span><span class="p">,</span> <span class="n">what</span><span class="p">,</span> <span class="n">evidence</span><span class="o">=</span><span class="p">(</span><span class="n">term</span><span class="p">,),</span> <span class="n">confidence</span><span class="o">=</span><span class="n">_NAMED</span><span class="p">,</span> <span class="n">candidate</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">find_term</span><span class="p">(</span><span class="n">term</span><span class="p">,</span> <span class="n">unicodedata</span><span class="o">.</span><span class="n">normalize</span><span class="p">(</span><span class="s2">"NFC"</span><span class="p">,</span> <span class="n">page</span><span class="o">.</span><span class="n">name</span> <span class="ow">or</span> <span class="n">page</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">rsplit</span><span class="p">(</span><span class="s2">"/"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)[</span><span class="o">-</span><span class="mi">1</span><span class="p">])):</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_misplaced</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">Sentence</span><span class="p">(</span><span class="n">page</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">what</span><span class="p">,</span> <span class="n">evidence</span><span class="o">=</span><span class="p">(</span><span class="n">term</span><span class="p">,),</span> <span class="n">confidence</span><span class="o">=</span><span class="n">_NAMED</span><span class="p">,</span> <span class="n">candidate</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_figures</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">frozenset</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The figures of a text (money, shares, numbers of two digits or more), without dates, times or references.</span>
+
+<span class="sd">    &gt;&gt;&gt; sorted(_figures("On 4 March 2031 at 9:30 we paid €1,200, or 5%, for 3 trays of 24 (see page 118)."))</span>
+<span class="sd">    ['1200', '24', '5']</span>
+<span class="sd">    """</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">_FIGURES</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="n">_NOT_FIGURES</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">" "</span><span class="p">,</span> <span class="n">text</span><span class="p">))</span>
+    <span class="k">return</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^\d.]"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">f</span><span class="p">)</span><span class="o">.</span><span class="n">strip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">found</span><span class="p">)</span> <span class="o">-</span> <span class="p">{</span><span class="s2">""</span><span class="p">}</span>
+
+
+<div class="viewcode-block" id="check_unregistered">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_unregistered">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_unregistered</span><span class="p">(</span><span class="n">page</span><span class="p">:</span> <span class="n">Page</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">facts</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">],</span> <span class="n">questions</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">]</span> <span class="o">=</span> <span class="p">())</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Cited ids no register has, and figures that no row holds."""</span>
+    <span class="n">known</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="o">.</span><span class="n">ref</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">facts</span><span class="p">,</span> <span class="o">*</span><span class="n">questions</span><span class="p">)}</span>
+    <span class="n">prefixes</span> <span class="o">=</span> <span class="p">{</span><span class="n">_prefix</span><span class="p">(</span><span class="n">ref</span><span class="p">)</span> <span class="k">for</span> <span class="n">ref</span> <span class="ow">in</span> <span class="n">known</span><span class="p">}</span> <span class="o">-</span> <span class="p">{</span><span class="s2">""</span><span class="p">}</span>
+    <span class="n">held</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">()</span><span class="o">.</span><span class="n">union</span><span class="p">(</span><span class="o">*</span><span class="p">(</span><span class="n">_figures</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">text</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">answer</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">facts</span><span class="p">,</span> <span class="o">*</span><span class="n">questions</span><span class="p">)))</span>
+    <span class="n">out</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">page</span><span class="o">.</span><span class="n">sentences</span><span class="p">:</span>
+        <span class="n">unknown</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">s</span><span class="o">.</span><span class="n">cited</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">known</span> <span class="ow">and</span> <span class="n">_prefix</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="ow">in</span> <span class="n">prefixes</span><span class="p">]</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">unknown</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">_finding</span><span class="p">(</span>
+                    <span class="s2">"unregistered"</span><span class="p">,</span>
+                    <span class="n">page</span><span class="p">,</span>
+                    <span class="n">s</span><span class="p">,</span>
+                    <span class="n">about</span><span class="o">=</span><span class="n">i</span><span class="p">,</span>
+                    <span class="n">verb</span><span class="o">=</span><span class="s2">"refines"</span><span class="p">,</span>
+                    <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"cites </span><span class="si">{</span><span class="n">i</span><span class="si">}</span><span class="s2">, which no register has"</span><span class="p">,</span>
+                    <span class="n">proposed</span><span class="o">=</span><span class="s2">"cite the right row, or add the missing one"</span><span class="p">,</span>
+                    <span class="n">why</span><span class="o">=</span><span class="s2">"a reader cannot check it"</span><span class="p">,</span>
+                    <span class="n">confidence</span><span class="o">=</span><span class="n">_NAMED</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+        <span class="n">missing</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">_figures</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">said</span><span class="p">)</span> <span class="o">-</span> <span class="n">held</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">missing</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">unknown</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">s</span><span class="o">.</span><span class="n">is_history</span><span class="p">:</span>
+            <span class="n">out</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">_finding</span><span class="p">(</span>
+                    <span class="s2">"unregistered"</span><span class="p">,</span>
+                    <span class="n">page</span><span class="p">,</span>
+                    <span class="n">s</span><span class="p">,</span>
+                    <span class="n">about</span><span class="o">=</span><span class="s2">"figure"</span><span class="p">,</span>
+                    <span class="n">verb</span><span class="o">=</span><span class="s2">"refines"</span><span class="p">,</span>
+                    <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"gives a figure no register row holds (</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                    <span class="n">proposed</span><span class="o">=</span><span class="s2">"add the fact to the register with its source, and cite the row"</span><span class="p">,</span>
+                    <span class="n">why</span><span class="o">=</span><span class="s2">"a figure in a page alone has no source and is missed when it changes"</span><span class="p">,</span>
+                    <span class="n">confidence</span><span class="o">=</span><span class="n">_FIGURE</span><span class="p">,</span>
+                    <span class="n">weight</span><span class="o">=</span><span class="s2">"low"</span><span class="p">,</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="n">out</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_prefix</span><span class="p">(</span><span class="n">ref</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[A-Z]*"</span><span class="p">,</span> <span class="n">ref</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="check_unsourced">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_unsourced">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_unsourced</span><span class="p">(</span><span class="n">facts</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Row</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Fact rows with an empty source that nothing marks as our own estimate."""</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">Finding</span><span class="p">(</span>
+            <span class="s2">"unsourced"</span><span class="p">,</span>
+            <span class="n">Proposal</span><span class="p">(</span>
+                <span class="n">verb</span><span class="o">=</span><span class="s2">"refines"</span><span class="p">,</span>
+                <span class="n">target</span><span class="o">=</span><span class="n">r</span><span class="o">.</span><span class="n">place</span><span class="p">,</span>
+                <span class="n">target_kind</span><span class="o">=</span><span class="s2">"facts"</span><span class="p">,</span>
+                <span class="n">place</span><span class="o">=</span><span class="n">r</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2"> has no source"</span><span class="p">,</span>
+                <span class="n">current</span><span class="o">=</span><span class="n">r</span><span class="o">.</span><span class="n">text</span><span class="p">,</span>
+                <span class="n">proposed</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">: name its source, or mark it an estimate"</span><span class="p">,</span>
+                <span class="n">why</span><span class="o">=</span><span class="s2">"a fact with no source is an estimate"</span><span class="p">,</span>
+                <span class="n">evidence</span><span class="o">=</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">evidence</span><span class="p">(),),</span>
+                <span class="n">confidence</span><span class="o">=</span><span class="n">_NAMED</span><span class="p">,</span>
+            <span class="p">),</span>
+        <span class="p">)</span>
+        <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span>
+        <span class="k">if</span> <span class="n">r</span><span class="o">.</span><span class="n">text</span> <span class="ow">and</span> <span class="n">r</span><span class="o">.</span><span class="n">source</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">is_sourced</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">is_estimate</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">is_superseded</span><span class="p">)</span>
+    <span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="check_behind">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.check_behind">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_behind</span><span class="p">(</span>
+    <span class="n">facts</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">pending</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span>
+    <span class="n">stale_days</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">DEFAULT_SETTINGS</span><span class="p">[</span><span class="s2">"stale_days"</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""One finding when unintegrated records came in ``stale_days`` or more after the register's newest row.</span>
+
+<span class="sd">    ``pending`` is what :func:`ingest.report.pending` returns: the records not yet integrated.</span>
+<span class="sd">    """</span>
+    <span class="n">changed</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="p">(</span><span class="n">parse_day</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">date</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">facts</span><span class="p">)),</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">changed</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">arrived</span> <span class="o">=</span> <span class="p">{</span><span class="n">r</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]:</span> <span class="n">parse_day</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"captured"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">r</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sent"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">))</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">pending</span><span class="p">}</span>
+    <span class="n">late</span> <span class="o">=</span> <span class="p">{</span><span class="n">rid</span><span class="p">:</span> <span class="n">day</span> <span class="k">for</span> <span class="n">rid</span><span class="p">,</span> <span class="n">day</span> <span class="ow">in</span> <span class="n">arrived</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">day</span> <span class="ow">and</span> <span class="n">day</span> <span class="o">&gt;</span> <span class="n">changed</span><span class="p">}</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">late</span> <span class="ow">or</span> <span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">late</span><span class="o">.</span><span class="n">values</span><span class="p">())</span> <span class="o">-</span> <span class="n">changed</span><span class="p">)</span><span class="o">.</span><span class="n">days</span> <span class="o">&lt;</span> <span class="n">stale_days</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">place</span> <span class="o">=</span> <span class="n">facts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">place</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">Finding</span><span class="p">(</span>
+            <span class="s2">"behind"</span><span class="p">,</span>
+            <span class="n">Proposal</span><span class="p">(</span>
+                <span class="n">verb</span><span class="o">=</span><span class="s2">"extends"</span><span class="p">,</span>
+                <span class="n">target</span><span class="o">=</span><span class="n">place</span><span class="p">,</span>
+                <span class="n">target_kind</span><span class="o">=</span><span class="s2">"facts"</span><span class="p">,</span>
+                <span class="n">summary</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">late</span><span class="p">)</span><span class="si">}</span><span class="s2"> record(s) arrived since the register last changed (</span><span class="si">{</span><span class="n">changed</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                <span class="n">proposed</span><span class="o">=</span><span class="s2">"integrate them: "</span> <span class="o">+</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">late</span><span class="p">)),</span>
+                <span class="n">why</span><span class="o">=</span><span class="s2">"the register may no longer say what we know"</span><span class="p">,</span>
+                <span class="n">confidence</span><span class="o">=</span><span class="n">_NAMED</span><span class="p">,</span>
+                <span class="n">key</span><span class="o">=</span><span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="sa">f</span><span class="s2">"behind|</span><span class="si">{</span><span class="n">place</span><span class="si">}</span><span class="s2">|</span><span class="si">{</span><span class="n">changed</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">16</span><span class="p">],</span>
+            <span class="p">),</span>
+        <span class="p">)</span>
+    <span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="lint_pages">
+<a class="viewcode-back" href="../../_autosummary/ingest.lint.html#ingest.lint.lint_pages">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">lint_pages</span><span class="p">(</span>
+    <span class="n">pages</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Page</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">facts</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">questions</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Row</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">pending</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
+    <span class="n">settings</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Finding</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Every check over the registers and pages, in :data:`CHECKS` order, surest first within a check.</span>
+
+<span class="sd">    A page of kind ``research`` is generic: it is checked for what does not belong there, and</span>
+<span class="sd">    not for what a derived page owes the registers. ``settings`` is as :func:`lint_settings` takes.</span>
+<span class="sd">    """</span>
+    <span class="n">s</span> <span class="o">=</span> <span class="n">lint_settings</span><span class="p">(</span><span class="n">settings</span><span class="p">)</span>
+    <span class="n">share</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"min_overlap"</span><span class="p">:</span> <span class="n">s</span><span class="p">[</span><span class="s2">"min_overlap"</span><span class="p">]}</span>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">check_unsourced</span><span class="p">(</span><span class="n">facts</span><span class="p">)</span> <span class="o">+</span> <span class="n">check_behind</span><span class="p">(</span><span class="n">facts</span><span class="p">,</span> <span class="n">pending</span><span class="o">=</span><span class="n">pending</span><span class="p">,</span> <span class="n">stale_days</span><span class="o">=</span><span class="n">s</span><span class="p">[</span><span class="s2">"stale_days"</span><span class="p">])</span>
+    <span class="k">for</span> <span class="n">page</span> <span class="ow">in</span> <span class="n">pages</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">page</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"research"</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="n">check_private</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">private_terms</span><span class="o">=</span><span class="n">s</span><span class="p">[</span><span class="s2">"private_terms"</span><span class="p">])</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="n">check_specific</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">facts</span><span class="o">=</span><span class="n">facts</span><span class="p">,</span> <span class="o">**</span><span class="n">share</span><span class="p">)</span> <span class="k">if</span> <span class="n">page</span><span class="o">.</span><span class="n">is_prose</span> <span class="k">else</span> <span class="p">[]</span>
+            <span class="k">continue</span>
+        <span class="n">found</span> <span class="o">+=</span> <span class="n">check_superseded</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">facts</span><span class="o">=</span><span class="n">facts</span><span class="p">,</span> <span class="o">**</span><span class="n">share</span><span class="p">)</span>
+        <span class="n">found</span> <span class="o">+=</span> <span class="n">check_estimates</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">facts</span><span class="o">=</span><span class="n">facts</span><span class="p">,</span> <span class="o">**</span><span class="n">share</span><span class="p">)</span>
+        <span class="n">found</span> <span class="o">+=</span> <span class="n">check_answered</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">questions</span><span class="o">=</span><span class="n">questions</span><span class="p">,</span> <span class="o">**</span><span class="n">share</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">facts</span><span class="p">:</span>
+            <span class="n">found</span> <span class="o">+=</span> <span class="n">check_unregistered</span><span class="p">(</span><span class="n">page</span><span class="p">,</span> <span class="n">facts</span><span class="o">=</span><span class="n">facts</span><span class="p">,</span> <span class="n">questions</span><span class="o">=</span><span class="n">questions</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">f</span><span class="p">:</span> <span class="p">(</span><span class="n">CHECKS</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">check</span><span class="p">),</span> <span class="o">-</span><span class="n">f</span><span class="o">.</span><span class="n">proposal</span><span class="o">.</span><span class="n">confidence</span><span class="p">))</span></div>
+
+</pre></div>
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

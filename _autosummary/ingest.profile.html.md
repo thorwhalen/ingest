@@ -25,7 +25,8 @@ template = ""                         # optional path to a template the agent fo
 
 [[knowledge]]                         # behaviour 3: what to tie back to, firmest first
 path = "docs/decisions"
-kind = "decision"                     # decision | spec | kb | plan | focus | questions | skill | notes
+kind = "decision"                     # decision | spec | facts | questions | kb | plan | focus | research
+                                      # | skill | notes
 audience = "private"                  # private | shared | public
 entrenched = true                     # only a proposal to the owner may change it
 
@@ -35,6 +36,9 @@ acquaint_project = "example"          # people are resolved by acquaint, never h
 [gate]                                # behaviour 4: overrides of the default policy
 max_asks = 5
 ask_expiry_days = 7
+
+[lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
+private_terms = ["Example Client"]    # names that must never appear in kind = "research"
 
 [watch]                               # behaviour 5: what correspond follows for it
 refs = ["github:example/demo"]
@@ -67,7 +71,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One place to tie back to: a folder or file, its kind, who reads it, how firm it is.
 
-### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), description='', source_file=None)
+### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

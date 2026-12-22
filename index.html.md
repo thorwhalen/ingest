@@ -68,6 +68,7 @@ ingest file ./notes/ myproject --kind meeting --sent 2031-03-04 --source <permal
 correspond read <ref> --since 7d --json | ingest take myproject --one --title "The supplier thread"
 ingest pending myproject                                # filed, not yet integrated
 ingest gate findings.json myproject --record <id>       # act / digest / ask, and the run's digest
+ingest lint myproject                                   # stale, unsourced and misplaced claims in the knowledge base
 ingest status <id> integrated myproject --into docs/notes/x.md --outstanding "..."
 ingest watch-plan myproject                             # the correspond and whenthen wiring, printed
 ```

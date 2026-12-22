@@ -36,6 +36,8 @@
    gate
    guard
    items
+   kb
+   lint
    profile
    record
    report

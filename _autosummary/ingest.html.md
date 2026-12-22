@@ -84,7 +84,7 @@ The parts as bytes (text is encoded as UTF-8).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), description='', source_file=None)
+### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -129,7 +129,7 @@ A profile path made absolute against `root` (`~` expanded).
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
 
-### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -236,6 +236,8 @@ filed again, so the original’s hash keeps meaning the original.
 |--------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | [`guard`](ingest.guard.html.md#module-ingest.guard)     | Guards that keep verbatim material out of places it must not reach.                                     |
 | [`items`](ingest.items.html.md#module-ingest.items)     | Items: whatever arrives, normalised before it is filed.                                                 |
+| [`kb`](ingest.kb.html.md#module-ingest.kb)           | Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.     |
+| [`lint`](ingest.lint.html.md#module-ingest.lint)       | Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.            |
 | [`profile`](ingest.profile.html.md#module-ingest.profile) | Profiles: where one project's (or person's) material goes, and what it is checked against.              |
 | [`record`](ingest.record.html.md#module-ingest.record)   | Accession: file an item verbatim, once, with its provenance and fixity.                                 |
 | [`report`](ingest.report.html.md#module-ingest.report)   | The two generated documents: the index (a guide to the raw material) and the digest of a run.           |

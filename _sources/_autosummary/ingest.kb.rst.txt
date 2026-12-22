@@ -1,0 +1,27 @@
+ingest.kb
+=========
+
+.. automodule:: ingest.kb
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      content_words
+      current_rows
+      find_term
+      holds_facts
+      parse_day
+      parse_question_record
+      parse_register
+      same_id
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Page
+      Row
+      Sentence
+   

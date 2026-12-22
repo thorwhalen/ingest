@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=282f96c0"></script>
+    <script src="../_static/documentation_options.js?v=1fd71caa"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.5" />
+  <meta name="docsearch:version" content="0.0.6" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -323,6 +323,8 @@
 <li class="toctree-l2"><a class="reference internal" href="ingest.gate.html">ingest.gate</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.guard.html">ingest.guard</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.items.html">ingest.items</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ingest.kb.html">ingest.kb</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ingest.lint.html">ingest.lint</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.profile.html">ingest.profile</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.record.html">ingest.record</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.report.html">ingest.report</a></li>
@@ -401,8 +403,9 @@ carries <code class="docutils literal notranslate"><span class="pre">ok</span></
 wants objects uses <a class="reference internal" href="ingest.record.html#module-ingest.record" title="ingest.record"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.record</span></code></a>, <a class="reference internal" href="ingest.gate.html#module-ingest.gate" title="ingest.gate"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.gate</span></code></a> and <a class="reference internal" href="ingest.report.html#module-ingest.report" title="ingest.report"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.report</span></code></a>.</p>
 <p>The deterministic half of ingesting lives here: filing (<code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">take</span></code>), the guide
 (<code class="docutils literal notranslate"><span class="pre">index</span></code>, <code class="docutils literal notranslate"><span class="pre">pending</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">verify</span></code>), the gate (<code class="docutils literal notranslate"><span class="pre">gate</span></code>, <code class="docutils literal notranslate"><span class="pre">asks</span></code>,
-<code class="docutils literal notranslate"><span class="pre">answer</span></code>) and the plan for watching channels (<code class="docutils literal notranslate"><span class="pre">watch_plan</span></code>). The other half, reading
-the material and tying it back, is an agent’s, following the shipped <code class="docutils literal notranslate"><span class="pre">ingest</span></code> skill.</p>
+<code class="docutils literal notranslate"><span class="pre">answer</span></code>), the knowledge base’s lint (<code class="docutils literal notranslate"><span class="pre">lint</span></code>) and the plan for watching channels
+(<code class="docutils literal notranslate"><span class="pre">watch_plan</span></code>). The other half, reading the material and tying it back, is an agent’s,
+following the shipped <code class="docutils literal notranslate"><span class="pre">ingest</span></code> skill.</p>
 <p class="rubric">Module Attributes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
@@ -433,25 +436,28 @@ the material and tying it back, is an agent’s, following the shipped <code cla
 <tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.index" title="ingest.tools.index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">index</span></code></a>(profile)</p></td>
 <td><p>Regenerate the profile's INDEX.md, the guide to its raw material.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.pending" title="ingest.tools.pending"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pending</span></code></a>(profile)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.lint" title="ingest.tools.lint"><code class="xref py py-obj docutils literal notranslate"><span class="pre">lint</span></code></a>(profile)</p></td>
+<td><p>Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.pending" title="ingest.tools.pending"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pending</span></code></a>(profile)</p></td>
 <td><p>The records not yet integrated, oldest first, with what is outstanding.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.profiles" title="ingest.tools.profiles"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profiles</span></code></a>()</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.profiles" title="ingest.tools.profiles"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profiles</span></code></a>()</p></td>
 <td><p>The profiles found by name, and where.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.show" title="ingest.tools.show"><code class="xref py py-obj docutils literal notranslate"><span class="pre">show</span></code></a>(profile)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.show" title="ingest.tools.show"><code class="xref py py-obj docutils literal notranslate"><span class="pre">show</span></code></a>(profile)</p></td>
 <td><p>The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.status" title="ingest.tools.status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">status</span></code></a>(record, state, profile, *[, into, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.status" title="ingest.tools.status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">status</span></code></a>(record, state, profile, *[, into, ...])</p></td>
 <td><p>Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.take" title="ingest.tools.take"><code class="xref py py-obj docutils literal notranslate"><span class="pre">take</span></code></a>(profile, *[, payload, one, title, ...])</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.take" title="ingest.tools.take"><code class="xref py py-obj docutils literal notranslate"><span class="pre">take</span></code></a>(profile, *[, payload, one, title, ...])</p></td>
 <td><p>File every message of a correspond payload (JSON; <code class="docutils literal notranslate"><span class="pre">-</span></code> reads stdin), each as a record, or with <code class="docutils literal notranslate"><span class="pre">one</span></code> all as one.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.verify" title="ingest.tools.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(profile)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.verify" title="ingest.tools.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(profile)</p></td>
 <td><p>Fixity check of every record: files whose bytes no longer match the hash taken when filed.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.watch_plan" title="ingest.tools.watch_plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">watch_plan</span></code></a>(profile)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.watch_plan" title="ingest.tools.watch_plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">watch_plan</span></code></a>(profile)</p></td>
 <td><p>The correspond and whenthen commands that make the profile's channels watched (printed, not run).</p></td>
 </tr>
 </tbody>
@@ -459,7 +465,7 @@ the material and tying it back, is an agent’s, following the shipped <code cla
 </div>
 <dl class="py data">
 <dt class="sig sig-object py" id="ingest.tools.TOOLS">
-<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">TOOLS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(&lt;function</span> <span class="pre">file&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">take&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">index&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">pending&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">status&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">edit&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">verify&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">gate&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">asks&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">answer&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">watch_plan&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">show&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">profiles&gt;)</span></span><a class="headerlink" href="#ingest.tools.TOOLS" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">TOOLS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(&lt;function</span> <span class="pre">file&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">take&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">index&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">pending&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">status&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">edit&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">verify&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">lint&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">gate&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">asks&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">answer&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">watch_plan&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">show&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">profiles&gt;)</span></span><a class="headerlink" href="#ingest.tools.TOOLS" title="Link to this definition">#</a></dt>
 <dd><p>Every operation, in the order the CLI lists them.</p>
 </dd></dl>
 
@@ -529,6 +535,21 @@ resolve to their default. With <code class="docutils literal notranslate"><span 
 <dt class="sig sig-object py" id="ingest.tools.index">
 <span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">index</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/tools.html#index"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.tools.index" title="Link to this definition">#</a></dt>
 <dd><p>Regenerate the profile’s INDEX.md, the guide to its raw material.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.tools.lint">
+<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">lint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/tools.html#lint"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.tools.lint" title="Link to this definition">#</a></dt>
+<dd><p>Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.</p>
+<p>Reads the profile’s <code class="docutils literal notranslate"><span class="pre">facts</span></code> and <code class="docutils literal notranslate"><span class="pre">questions</span></code> targets, and compares every other page with
+them (see <a class="reference internal" href="ingest.lint.html#module-ingest.lint" title="ingest.lint"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.lint</span></code></a>). Nothing is written. The result has the shape <code class="docutils literal notranslate"><span class="pre">gate</span></code> takes;
+a proposal about a sentence is a <code class="docutils literal notranslate"><span class="pre">candidate</span></code>, to be read before it is acted on. A register
+or research folder that is missing or cannot be read is an error, never a clean result.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -674,6 +695,7 @@ thread), titled <code class="docutils literal notranslate"><span class="pre">tit
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.file"><code class="docutils literal notranslate"><span class="pre">file()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.gate"><code class="docutils literal notranslate"><span class="pre">gate()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.index"><code class="docutils literal notranslate"><span class="pre">index()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.lint"><code class="docutils literal notranslate"><span class="pre">lint()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.pending"><code class="docutils literal notranslate"><span class="pre">pending()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.profiles"><code class="docutils literal notranslate"><span class="pre">profiles()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.show"><code class="docutils literal notranslate"><span class="pre">show()</span></code></a></li>

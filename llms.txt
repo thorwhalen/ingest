@@ -10,13 +10,15 @@
 - [ingest.gate](_autosummary/ingest.gate.html.md): The gate: which proposals are done now, which are told in the digest, which wait for the owner.
 - [ingest.guard](_autosummary/ingest.guard.html.md): Guards that keep verbatim material out of places it must not reach.
 - [ingest.items](_autosummary/ingest.items.html.md): Items: whatever arrives, normalised before it is filed.
+- [ingest.kb](_autosummary/ingest.kb.html.md): Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.
+- [ingest.lint](_autosummary/ingest.lint.html.md): Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.
 - [ingest.profile](_autosummary/ingest.profile.html.md): Profiles: where one project’s (or person’s) material goes, and what it is checked against.
 - [ingest.record](_autosummary/ingest.record.html.md): Accession: file an item verbatim, once, with its provenance and fixity.
 - [ingest.report](_autosummary/ingest.report.html.md): The two generated documents: the index (a guide to the raw material) and the digest of a run.
 - [ingest.state](_autosummary/ingest.state.html.md): The asks ledger: questions put to the owner, kept so none is asked twice and none stays open forever...
 - [ingest.tools](_autosummary/ingest.tools.html.md): The single source of truth for every surface: plain functions, flat arguments in, JSON-ready dicts o...
 - [For AI agents](ai-agents.html.md): ingest ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-18 07:46 UTC from commit 766621c on branch main, for ingest ...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 03:15 UTC from commit 3aac13e on branch main, for ingest ...
 
 ## Optional
 

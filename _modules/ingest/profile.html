@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=282f96c0"></script>
+    <script src="../../_static/documentation_options.js?v=1fd71caa"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.5" />
+  <meta name="docsearch:version" content="0.0.6" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -739,7 +739,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    [[knowledge]]                         # behaviour 3: what to tie back to, firmest first</span>
 <span class="sd">    path = "docs/decisions"</span>
-<span class="sd">    kind = "decision"                     # decision | spec | kb | plan | focus | questions | skill | notes</span>
+<span class="sd">    kind = "decision"                     # decision | spec | facts | questions | kb | plan | focus | research</span>
+<span class="sd">                                          # | skill | notes</span>
 <span class="sd">    audience = "private"                  # private | shared | public</span>
 <span class="sd">    entrenched = true                     # only a proposal to the owner may change it</span>
 
@@ -749,6 +750,9 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    [gate]                                # behaviour 4: overrides of the default policy</span>
 <span class="sd">    max_asks = 5</span>
 <span class="sd">    ask_expiry_days = 7</span>
+
+<span class="sd">    [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS</span>
+<span class="sd">    private_terms = ["Example Client"]    # names that must never appear in kind = "research"</span>
 
 <span class="sd">    [watch]                               # behaviour 5: what correspond follows for it</span>
 <span class="sd">    refs = ["github:example/demo"]</span>
@@ -781,7 +785,18 @@ window.runMermaid = runMermaid;</script>
 <span class="p">]</span>
 
 <span class="n">AUDIENCES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"private"</span><span class="p">,</span> <span class="s2">"shared"</span><span class="p">,</span> <span class="s2">"public"</span><span class="p">)</span>
-<span class="n">KNOWLEDGE_KINDS</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"decision"</span><span class="p">,</span> <span class="s2">"spec"</span><span class="p">,</span> <span class="s2">"kb"</span><span class="p">,</span> <span class="s2">"plan"</span><span class="p">,</span> <span class="s2">"focus"</span><span class="p">,</span> <span class="s2">"questions"</span><span class="p">,</span> <span class="s2">"skill"</span><span class="p">,</span> <span class="s2">"notes"</span><span class="p">)</span>
+<span class="n">KNOWLEDGE_KINDS</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">"decision"</span><span class="p">,</span>
+    <span class="s2">"spec"</span><span class="p">,</span>
+    <span class="s2">"facts"</span><span class="p">,</span>  <span class="c1"># the facts register: one row per fact</span>
+    <span class="s2">"questions"</span><span class="p">,</span>  <span class="c1"># the question register</span>
+    <span class="s2">"kb"</span><span class="p">,</span>
+    <span class="s2">"plan"</span><span class="p">,</span>
+    <span class="s2">"focus"</span><span class="p">,</span>
+    <span class="s2">"research"</span><span class="p">,</span>  <span class="c1"># generic: reusable, with nothing about this project</span>
+    <span class="s2">"skill"</span><span class="p">,</span>
+    <span class="s2">"notes"</span><span class="p">,</span>
+<span class="p">)</span>
 
 
 <div class="viewcode-block" id="profiles_dir">
@@ -848,6 +863,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">acquaint_project</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">gate</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">watch</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
+    <span class="n">lint</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">dict</span><span class="p">)</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="n">source_file</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
@@ -927,13 +943,21 @@ window.runMermaid = runMermaid;</script>
             <span class="n">template</span><span class="o">=</span><span class="n">distil</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"template"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
             <span class="n">knowledge</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">Knowledge</span><span class="p">(</span><span class="o">**</span><span class="n">k</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"knowledge"</span><span class="p">,</span> <span class="p">())),</span>
             <span class="n">acquaint_project</span><span class="o">=</span><span class="n">people</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"acquaint_project"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
-            <span class="n">gate</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"gate"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}),</span>
-            <span class="n">watch</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"watch"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}),</span>
+            <span class="n">gate</span><span class="o">=</span><span class="n">_table</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"gate"</span><span class="p">),</span>
+            <span class="n">watch</span><span class="o">=</span><span class="n">_table</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"watch"</span><span class="p">),</span>
+            <span class="n">lint</span><span class="o">=</span><span class="n">_table</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="s2">"lint"</span><span class="p">),</span>
             <span class="n">description</span><span class="o">=</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
             <span class="n">source_file</span><span class="o">=</span><span class="n">source_file</span><span class="p">,</span>
         <span class="p">)</span></div>
 </div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_table</span><span class="p">(</span><span class="n">data</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+    <span class="n">table</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">table</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">] must be a table, not </span><span class="si">{</span><span class="n">table</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="find_profile">

@@ -1,4 +1,4 @@
-> built 2026-12-18 07:46 UTC from 766621c (main) · ingest 0.0.5. Details: build_info.json
+> built 2026-12-22 03:15 UTC from 3aac13e (main) · ingest 0.0.6. Details: build_info.json
 
 # index.html.md
 
@@ -72,6 +72,7 @@ ingest file ./notes/ myproject --kind meeting --sent 2031-03-04 --source <permal
 correspond read <ref> --since 7d --json | ingest take myproject --one --title "The supplier thread"
 ingest pending myproject                                # filed, not yet integrated
 ingest gate findings.json myproject --record <id>       # act / digest / ask, and the run's digest
+ingest lint myproject                                   # stale, unsourced and misplaced claims in the knowledge base
 ingest status <id> integrated myproject --into docs/notes/x.md --outstanding "..."
 ingest watch-plan myproject                             # the correspond and whenthen wiring, printed
 ```
@@ -185,7 +186,7 @@ The parts as bytes (text is encoded as UTF-8).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), description='', source_file=None)
+### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -230,7 +231,7 @@ A profile path made absolute against `root` (`~` expanded).
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
 
-### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -337,6 +338,8 @@ filed again, so the original’s hash keeps meaning the original.
 |--------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | [`guard`](_autosummary/ingest.guard.html.md#module-ingest.guard)     | Guards that keep verbatim material out of places it must not reach.                                     |
 | [`items`](_autosummary/ingest.items.html.md#module-ingest.items)     | Items: whatever arrives, normalised before it is filed.                                                 |
+| [`kb`](_autosummary/ingest.kb.html.md#module-ingest.kb)           | Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.     |
+| [`lint`](_autosummary/ingest.lint.html.md#module-ingest.lint)       | Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.            |
 | [`profile`](_autosummary/ingest.profile.html.md#module-ingest.profile) | Profiles: where one project's (or person's) material goes, and what it is checked against.              |
 | [`record`](_autosummary/ingest.record.html.md#module-ingest.record)   | Accession: file an item verbatim, once, with its provenance and fixity.                                 |
 | [`report`](_autosummary/ingest.report.html.md#module-ingest.report)   | The two generated documents: the index (a guide to the raw material) and the digest of a run.           |
@@ -421,7 +424,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -649,6 +652,406 @@ A short lowercase slug for a record id.
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 
+# _autosummary/ingest.kb.html.md
+
+# ingest.kb
+
+Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.
+
+A knowledge base laid out as the skill’s `references/knowledge-base.md` says keeps one
+row per fact in a **facts register** (a Markdown table with `Id`, `Fact`, `Status`,
+`Source` and `Date` columns) and one row per question in a **question register** (the
+same, or a folder of qna records). [`parse_register()`](_autosummary/ingest.kb.html.md#ingest.kb.parse_register) and [`parse_question_record()`](_autosummary/ingest.kb.html.md#ingest.kb.parse_question_record)
+read them as [`Row`](_autosummary/ingest.kb.html.md#ingest.kb.Row) objects; [`Page`](_autosummary/ingest.kb.html.md#ingest.kb.Page) reads any other page as [`Sentence`](_autosummary/ingest.kb.html.md#ingest.kb.Sentence)
+objects that know their line, the headings above them and the ids they cite. Nothing here
+judges what it reads: [`ingest.lint`](_autosummary/ingest.lint.html.md#module-ingest.lint) does.
+
+```pycon
+>>> page = Page("plan.md", "# Plan\n\nHire a van, the oven\narrives on Monday [F01]. Then call Ada.")
+>>> [(s.line, s.said, s.cited) for s in page.sentences]
+[(3, 'Hire a van, the oven arrives on Monday .', ('F1',)), (4, 'Then call Ada.', ())]
+```
+
+### Functions
+
+| [`content_words`](_autosummary/ingest.kb.html.md#ingest.kb.content_words)(text)                      | The content words and numbers of a text, lower case, plural `s` and digit commas dropped.          |
+|-------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| [`current_rows`](_autosummary/ingest.kb.html.md#ingest.kb.current_rows)(row, by_ref)                | The rows that hold now in place of a superseded one, its replacements' own replacements followed.  |
+| [`find_term`](_autosummary/ingest.kb.html.md#ingest.kb.find_term)(term, text)                    | Where a name occurs in a raw text, however it is written there: case, line breaks, markup, a slug. |
+| [`holds_facts`](_autosummary/ingest.kb.html.md#ingest.kb.holds_facts)(text)                        | Whether a text holds a register of facts, with rows or none yet.                                   |
+| [`parse_day`](_autosummary/ingest.kb.html.md#ingest.kb.parse_day)(text)                          | The first date in a text: ISO (the day may be missing), `YYYYMMDD`, or `2 May 2031`.               |
+| [`parse_question_record`](_autosummary/ingest.kb.html.md#ingest.kb.parse_question_record)(text, \*[, place]) | A qna record (flat `key: value` front matter with a `question`) as a row, or `None`.               |
+| [`parse_register`](_autosummary/ingest.kb.html.md#ingest.kb.parse_register)(text, \*[, place])        | The rows of every table in `text` that has an `Id`, a `Status` and a fact or question column.      |
+| [`same_id`](_autosummary/ingest.kb.html.md#ingest.kb.same_id)(text)                            | An id as compared with others: case, hyphen and leading zeros do not count.                        |
+
+### Classes
+
+| [`Page`](_autosummary/ingest.kb.html.md#ingest.kb.Page)(path, text[, kind, audience, name])      | One derived page: its path as shown, its text, and the kind its place has in the profile.   |
+|------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------|
+| [`Row`](_autosummary/ingest.kb.html.md#ingest.kb.Row)(id, text[, status, source, date, ...])    | One register row: a fact or a question, with its status.                                    |
+| [`Sentence`](_autosummary/ingest.kb.html.md#ingest.kb.Sentence)(text, line[, headings, quoted, nth]) | One sentence of a page: where it starts, the headings above it, and the ids it cites.       |
+
+### *class* ingest.kb.Page(path, text, kind='notes', audience='private', name='')
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One derived page: its path as shown, its text, and the kind its place has in the profile.
+
+#### *property* is_prose *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether it is a page to read; any other file is only searched for private terms.
+
+#### *property* sentences *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[Sentence](_autosummary/ingest.kb.html.md#ingest.kb.Sentence), ...]*
+
+Its sentences; a paragraph is read whole. Front matter, code, comments and URLs are left out.
+
+### *class* ingest.kb.Row(id, text, status='', source='', date='', answer='', place='', is_question=False)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One register row: a fact or a question, with its status.
+
+#### evidence()
+
+The row as a finding quotes it.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+#### *property* is_answered *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether a question needs no more asking.
+
+#### *property* is_estimate *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+its status says so, or its id is an `E` one.
+
+* **Type:**
+  Whether the row is our own reasoning
+
+#### *property* is_general *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether the fact is about the world (public, researched), not about this project.
+
+#### *property* is_sourced *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether the source column names something.
+
+#### *property* is_superseded *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether the row is kept only as history.
+
+#### *property* ref *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
+
+The id as compared with citations.
+
+#### *property* replaced_by *: [list](https://docs.python.org/3/builtins/stdtypes.html#list)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+The ids its status names as its replacements; what is in brackets does not count.
+
+```pycon
+>>> Row("F01", "x", "superseded by F02, F03 on 2031-03-05 (see F09)").replaced_by
+['F2', 'F3']
+```
+
+#### *property* words *: [frozenset](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+The content words of the row’s text.
+
+### *class* ingest.kb.Sentence(text, line, headings=(), quoted=False, nth=1)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One sentence of a page: where it starts, the headings above it, and the ids it cites.
+
+#### *property* citations *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
+
+What the brackets that cite an id say, the id included.
+
+#### *property* cited *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]*
+
+The ids in square brackets, outside struck-out text, as [`same_id()`](_autosummary/ingest.kb.html.md#ingest.kb.same_id) writes them.
+
+#### *property* is_history *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+it says so, quotes someone, or sits under a history or log heading.
+
+* **Type:**
+  Whether it is about the past
+
+#### *property* said *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
+
+citations, struck-out words and link targets removed.
+
+* **Type:**
+  The text as a claim
+
+#### *property* words *: [frozenset](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+The content words of the claim.
+
+### ingest.kb.content_words(text)
+
+The content words and numbers of a text, lower case, plural `s` and digit commas dropped.
+
+```pycon
+>>> sorted(content_words("The 2 ovens cost 1,200 euros."))
+['1200', '2', 'cost', 'euro', 'oven']
+```
+
+* **Return type:**
+  [`frozenset`](https://docs.python.org/3/builtins/stdtypes.html#frozenset)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### ingest.kb.current_rows(row, by_ref)
+
+The rows that hold now in place of a superseded one, its replacements’ own replacements followed.
+
+```pycon
+>>> rows = [Row("F1", "a", "superseded by F2"), Row("F2", "b", "superseded by F3"), Row("F3", "c", "stated")]
+>>> [r.id for r in current_rows(rows[0], {r.ref: r for r in rows})]
+['F3']
+```
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Row`](_autosummary/ingest.kb.html.md#ingest.kb.Row)]
+
+### ingest.kb.find_term(term, text)
+
+Where a name occurs in a raw text, however it is written there: case, line breaks, markup, a slug.
+
+```pycon
+>>> [len(list(find_term("Ada Loaf", t))) for t in ("ask _ada loaf_", "/ada-loaf/x", "Ada\nLoaf", "Adaloafs")]
+[1, 1, 1, 0]
+```
+
+* **Return type:**
+  [`Iterable`](https://docs.python.org/3/library/collections.abc.html#collections.abc.Iterable)[[`int`](https://docs.python.org/3/builtins/functions.html#int)]
+
+### ingest.kb.holds_facts(text)
+
+Whether a text holds a register of facts, with rows or none yet.
+
+```pycon
+>>> holds_facts("| Id | Fact | Status |\n|---|---|---|\n"), holds_facts("| Id | Fact |\n|---|---|\n")
+(True, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
+
+### ingest.kb.parse_day(text)
+
+The first date in a text: ISO (the day may be missing), `YYYYMMDD`, or `2 May 2031`.
+
+```pycon
+>>> [str(parse_day(t)) for t in ("2031-03-05T10:00Z", "20310305", "2031-03", "5 March 2031", "soon")]
+['2031-03-05', '2031-03-05', '2031-03-01', '2031-03-05', 'None']
+```
+
+* **Return type:**
+  [`date`](https://docs.python.org/3/library/datetime.html#datetime.date) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.kb.parse_question_record(text, `*`, place='')
+
+A qna record (flat `key: value` front matter with a `question`) as a row, or `None`.
+
+```pycon
+>>> parse_question_record("---\nid: q-1\nquestion: Which day?\nstatus: answered\n---\n").is_answered
+True
+```
+
+* **Return type:**
+  [`Row`](_autosummary/ingest.kb.html.md#ingest.kb.Row) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.kb.parse_register(text, `*`, place='')
+
+The rows of every table in `text` that has an `Id`, a `Status` and a fact or question column.
+
+```pycon
+>>> parse_register("| Id | Question | Status |\n|---|---|---|\n| **Q1** | Which day? | asked |")[0].text
+'Which day?'
+```
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Row`](_autosummary/ingest.kb.html.md#ingest.kb.Row)]
+
+### ingest.kb.same_id(text)
+
+An id as compared with others: case, hyphen and leading zeros do not count.
+
+```pycon
+>>> same_id("q-012"), same_id("Q12"), same_id("F01")
+('Q12', 'Q12', 'F1')
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+
+# _autosummary/ingest.lint.html.md
+
+# ingest.lint
+
+Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.
+
+This module compares the pages of a knowledge base with its registers ([`ingest.kb`](_autosummary/ingest.kb.html.md#module-ingest.kb)
+reads both) and returns [`Proposal`](_autosummary/ingest.gate.html.md#ingest.gate.Proposal) objects. The checks (`CHECKS`):
+
+- `superseded`: a page states what the register has marked superseded;
+- `estimate`: a page states an estimate with nothing that says it is one;
+- `answered`: a page’s “to ask” list holds a question the register marks answered;
+- `specific`: a page of generic research states a fact of this project, or a private term;
+- `unregistered`: a page cites an id the register lacks, or gives a figure no row holds;
+- `unsourced`: a register row with no source that is not marked an estimate;
+- `behind`: material kept arriving after the register’s last change.
+
+Code cannot tell what a sentence means: it matches wording by shared words, and even a
+sentence that cites a superseded id may be telling the change. A finding about a sentence is
+therefore a **candidate**: the gate tells it and changes nothing until someone has read it
+and cleared the flag. Only a private term, a row with no source and a register that is
+behind are found for certain.
+
+```pycon
+>>> facts = parse_register('''
+... | Id | Fact | Status | Source | Date |
+... |---|---|---|---|---|
+... | F01 | ~~The oven arrives on Monday~~ | superseded by F02 on 2031-03-05 | a | 2031-03-01 |
+... | F02 | The oven arrives on Thursday | stated (ada) | b | 2031-03-05 |
+... ''')
+>>> [f] = check_superseded(Page("plan.md", "Hire a van: the oven arrives on Monday."), facts=facts)
+>>> f.check, f.proposal.verb, f.proposal.place, f.proposal.proposed
+('superseded', 'supersedes', 'line 1', 'The oven arrives on Thursday [F02]')
+>>> f.proposal.candidate
+True
+```
+
+### Module Attributes
+
+| [`DEFAULT_SETTINGS`](_autosummary/ingest.lint.html.md#ingest.lint.DEFAULT_SETTINGS)   | The defaults; a profile's `[lint]` table overrides any key.   |
+|---------------------------------------------------------------------|---------------------------------------------------------------|
+
+### Functions
+
+| [`check_answered`](_autosummary/ingest.lint.html.md#ingest.lint.check_answered)(page, \*, questions[, min_overlap])   | Items of a "to ask" or "open questions" list that the question register marks answered.             |
+|-------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
+| [`check_behind`](_autosummary/ingest.lint.html.md#ingest.lint.check_behind)(facts, \*, pending[, stale_days])       | One finding when unintegrated records came in `stale_days` or more after the register's newest row. |
+| [`check_estimates`](_autosummary/ingest.lint.html.md#ingest.lint.check_estimates)(page, \*, facts[, min_overlap])      | Sentences that state an estimate as if it were known.                                               |
+| [`check_private`](_autosummary/ingest.lint.html.md#ingest.lint.check_private)(page, \*, private_terms)               | Every line of a generic research page, or its path, that holds a private term.                      |
+| [`check_specific`](_autosummary/ingest.lint.html.md#ingest.lint.check_specific)(page, \*, facts[, min_overlap])       | Sentences of a generic research page that hold a fact of this project.                              |
+| [`check_superseded`](_autosummary/ingest.lint.html.md#ingest.lint.check_superseded)(page, \*, facts[, min_overlap])     | Sentences that cite a superseded row, or still say what its replacement changed.                    |
+| [`check_unregistered`](_autosummary/ingest.lint.html.md#ingest.lint.check_unregistered)(page, \*, facts[, questions])     | Cited ids no register has, and figures that no row holds.                                           |
+| [`check_unsourced`](_autosummary/ingest.lint.html.md#ingest.lint.check_unsourced)(facts)                               | Fact rows with an empty source that nothing marks as our own estimate.                              |
+| [`lint_pages`](_autosummary/ingest.lint.html.md#ingest.lint.lint_pages)(pages, \*[, facts, questions, ...])       | Every check over the registers and pages, in `CHECKS` order, surest first within a check.           |
+| [`lint_settings`](_autosummary/ingest.lint.html.md#ingest.lint.lint_settings)([overrides])                           | The defaults with a profile's `[lint]` table over them; a wrong key or type is a `ValueError`.      |
+
+### Classes
+
+| [`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)(check, proposal)   | What a check found: its name and the change it proposes.   |
+|-----------------------------------------------------------------------------|------------------------------------------------------------|
+
+### ingest.lint.DEFAULT_SETTINGS *: [Mapping](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Any](https://docs.python.org/3/library/typing.html#typing.Any)]* *= {'min_overlap': 0.6, 'private_terms': [], 'stale_days': 14}*
+
+The defaults; a profile’s `[lint]` table overrides any key.
+
+### *class* ingest.lint.Finding(check, proposal)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+What a check found: its name and the change it proposes.
+
+#### to_dict()
+
+A proposal as `findings.json` holds it, with the check’s name added.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.lint.check_answered(page, `*`, questions, min_overlap=0.6)
+
+Items of a “to ask” or “open questions” list that the question register marks answered.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.check_behind(facts, `*`, pending, stale_days=14)
+
+One finding when unintegrated records came in `stale_days` or more after the register’s newest row.
+
+`pending` is what [`ingest.report.pending()`](_autosummary/ingest.report.html.md#ingest.report.pending) returns: the records not yet integrated.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.check_estimates(page, `*`, facts, min_overlap=0.6)
+
+Sentences that state an estimate as if it were known.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.check_private(page, `*`, private_terms)
+
+Every line of a generic research page, or its path, that holds a private term.
+
+It reads the raw text, headings, comments, code and links included: whatever is in the
+file is published with it.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.check_specific(page, `*`, facts, min_overlap=0.6)
+
+Sentences of a generic research page that hold a fact of this project.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.check_superseded(page, `*`, facts, min_overlap=0.6)
+
+Sentences that cite a superseded row, or still say what its replacement changed.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.check_unregistered(page, `*`, facts, questions=())
+
+Cited ids no register has, and figures that no row holds.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.check_unsourced(facts)
+
+Fact rows with an empty source that nothing marks as our own estimate.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.lint_pages(pages, `*`, facts=(), questions=(), pending=(), settings=None)
+
+Every check over the registers and pages, in `CHECKS` order, surest first within a check.
+
+A page of kind `research` is generic: it is checked for what does not belong there, and
+not for what a derived page owes the registers. `settings` is as [`lint_settings()`](_autosummary/ingest.lint.html.md#ingest.lint.lint_settings) takes.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Finding`](_autosummary/ingest.lint.html.md#ingest.lint.Finding)]
+
+### ingest.lint.lint_settings(overrides=None)
+
+The defaults with a profile’s `[lint]` table over them; a wrong key or type is a `ValueError`.
+
+```pycon
+>>> lint_settings({"private_terms": "Ada"})
+Traceback (most recent call last):
+...
+ValueError: private_terms must be a list of names, not 'Ada'
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+
 # _autosummary/ingest.profile.html.md
 
 # ingest.profile
@@ -678,7 +1081,8 @@ template = ""                         # optional path to a template the agent fo
 
 [[knowledge]]                         # behaviour 3: what to tie back to, firmest first
 path = "docs/decisions"
-kind = "decision"                     # decision | spec | kb | plan | focus | questions | skill | notes
+kind = "decision"                     # decision | spec | facts | questions | kb | plan | focus | research
+                                      # | skill | notes
 audience = "private"                  # private | shared | public
 entrenched = true                     # only a proposal to the owner may change it
 
@@ -688,6 +1092,9 @@ acquaint_project = "example"          # people are resolved by acquaint, never h
 [gate]                                # behaviour 4: overrides of the default policy
 max_asks = 5
 ask_expiry_days = 7
+
+[lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
+private_terms = ["Example Client"]    # names that must never appear in kind = "research"
 
 [watch]                               # behaviour 5: what correspond follows for it
 refs = ["github:example/demo"]
@@ -720,7 +1127,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One place to tie back to: a folder or file, its kind, who reads it, how firm it is.
 
-### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), description='', source_file=None)
+### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1084,8 +1491,9 @@ wants objects uses [`ingest.record`](_autosummary/ingest.record.html.md#module-i
 
 The deterministic half of ingesting lives here: filing (`file`, `take`), the guide
 (`index`, `pending`, `status`, `verify`), the gate (`gate`, `asks`,
-`answer`) and the plan for watching channels (`watch_plan`). The other half, reading
-the material and tying it back, is an agent’s, following the shipped `ingest` skill.
+`answer`), the knowledge base’s lint (`lint`) and the plan for watching channels
+(`watch_plan`). The other half, reading the material and tying it back, is an agent’s,
+following the shipped `ingest` skill.
 
 ### Module Attributes
 
@@ -1101,6 +1509,7 @@ the material and tying it back, is an agent’s, following the shipped `ingest` 
 | [`file`](_autosummary/ingest.tools.html.md#ingest.tools.file)(path, profile, \*[, kind, title, ...])     | File a file, or every file of a folder, verbatim as one record of the profile (idempotent).                     |
 | [`gate`](_autosummary/ingest.tools.html.md#ingest.tools.gate)(findings, profile, \*[, record, write])    | Classify a tie-back's proposals into act / digest / ask, and write the run's digest.                            |
 | [`index`](_autosummary/ingest.tools.html.md#ingest.tools.index)(profile)                                  | Regenerate the profile's INDEX.md, the guide to its raw material.                                               |
+| [`lint`](_autosummary/ingest.tools.html.md#ingest.tools.lint)(profile)                                   | Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.            |
 | [`pending`](_autosummary/ingest.tools.html.md#ingest.tools.pending)(profile)                                | The records not yet integrated, oldest first, with what is outstanding.                                         |
 | [`profiles`](_autosummary/ingest.tools.html.md#ingest.tools.profiles)()                                      | The profiles found by name, and where.                                                                          |
 | [`show`](_autosummary/ingest.tools.html.md#ingest.tools.show)(profile)                                   | The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.      |
@@ -1109,7 +1518,7 @@ the material and tying it back, is an agent’s, following the shipped `ingest` 
 | [`verify`](_autosummary/ingest.tools.html.md#ingest.tools.verify)(profile)                                 | Fixity check of every record: files whose bytes no longer match the hash taken when filed.                      |
 | [`watch_plan`](_autosummary/ingest.tools.html.md#ingest.tools.watch_plan)(profile)                             | The correspond and whenthen commands that make the profile's channels watched (printed, not run).               |
 
-### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function edit>, <function verify>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
+### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
 
 Every operation, in the order the CLI lists them.
 
@@ -1160,6 +1569,18 @@ resolve to their default. With `write` (default), the digest is saved under the 
 ### ingest.tools.index(profile)
 
 Regenerate the profile’s INDEX.md, the guide to its raw material.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.lint(profile)
+
+Check the knowledge base against its registers: stale, unsourced and misplaced claims, as proposals.
+
+Reads the profile’s `facts` and `questions` targets, and compares every other page with
+them (see [`ingest.lint`](_autosummary/ingest.lint.html.md#module-ingest.lint)). Nothing is written. The result has the shape `gate` takes;
+a proposal about a sentence is a `candidate`, to be read before it is acted on. A register
+or research folder that is missing or cannot be read is an error, never a clean result.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1265,18 +1686,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-18 07:46 UTC** from commit 766621c on branch main, for **ingest 0.0.5** (from pyproject.toml).
+This documentation was built on **2026-12-22 03:15 UTC** from commit 3aac13e on branch main, for **ingest 0.0.6** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.5) is behind the latest release on PyPI (0.0.6): `pip install ingest` gives newer code than these docs describe.
+- The documented version (0.0.6) is behind the latest release on PyPI (0.0.7): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 766621c20fe5df623a79de7ad7f0f4ced3b4b9f8 |
+| Commit              | 3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -1287,9 +1708,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 50250735433                                                                   |
+| Run          | 50961114314                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 766621c20fe5df623a79de7ad7f0f4ced3b4b9f8 (in the history of the built commit) |
+| Event commit | 3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6 (in the history of the built commit) |
 
 ## Tools
 
@@ -1314,13 +1735,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.6, newer than the documented version (0.0.5).
+Latest release: 0.0.7, newer than the documented version (0.0.6).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 766621c20fe5df623a79de7ad7f0f4ced3b4b9f8
+git checkout 3aac13eb4f9ca99a0f3f5a422fd52ec6077accd6
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
