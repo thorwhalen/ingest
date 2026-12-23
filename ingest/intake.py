@@ -288,36 +288,43 @@ def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[..., bool]:
 
     It is asked with the item's key and source, the record, and the time (``""``: only when it
     was filed) at which the source said that again. A record that had been refused itself came
-    when that was first, or when the log says that it came again since. Otherwise the log says
-    when, or else the record: its own line may be missing, or not be there yet. ``also`` are
-    other names the refusal may be under, when the item is not to the byte what was refused, or
-    that was not read (:func:`ingest.record.names_of`).
+    when that was first, or when the log says that it came again since, and the item was not
+    refused again after that. Otherwise the log says when, or else the record: its own line may
+    be missing, or not be there yet. ``also`` are other names the refusal may be under, when the
+    item is not to the byte what was refused, or that was not read
+    (:func:`ingest.record.names_of`).
+
     A refusal that was not read is known by its source, size and date alone, so a new version of
-    the very same size and date passes for it: it is kept as an older one, and a question asked,
-    also when what the record holds has that size and date too. Once two of that size have come
-    in, one of them is taken for it, and it passes for no other.
+    the very same size and date passes for it: it is kept as an older one, and what stood stands
+    until the question is answered, also when what the record holds has that size and date too.
+    That happens once: when two of that size have come in, one of them is taken for it, and a
+    further one is a new version of a record of that size.
 
     >>> log = [event("refused", key="v1", source="s"), event("received", record="r2", source="s"), event("refused", key="v3")]
     >>> before = came_first(log)
     >>> [before(key, "s", {"id": "r2", "key": "v2"}, "") for key in ("v1", "v3", "never refused")]
     [True, False, False]
     """
-    refused: dict[str, tuple[int, str]] = {}
+    refused: dict[str, tuple[int, str]] = {}  # when an item was refused first
+    refused_last: dict[str, int] = {}
     came: dict[tuple[str, str], int] = {}
     repeated: dict[tuple[str, str], int] = {}  # what was filed already, and came again
     unread: dict[tuple[str, str], dict[str, int]] = {}  # by source and size: how many came in since
+    spent: set[str] = set()  # names of what was not read, of whose size two came in since
     for n, e in enumerate(events):
         same_size = unread.setdefault((str(e.get("source", "")), str(e.get("bytes", ""))), {})
         if e["event"] == "refused":
             for kind, name in names_of_refusal(e).items():
                 refused.setdefault(name, (n, str(e.get("at", ""))))
+                refused_last[name] = n
                 if kind == "unread":
                     same_size[name] = 0
+                    spent.discard(name)
         if e["event"] == "received":
             for name in [*same_size]:
                 same_size[name] += 1
                 if same_size[name] == 2:
-                    del refused[name], same_size[name]
+                    spent.add(name)
         if e["event"] in ("received", "duplicate"):
             what = str(e.get("source", "")), str(e.get("record", ""))
             came[what] = n
@@ -328,15 +335,16 @@ def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[..., bool]:
         key: str, source: str, record: Mapping[str, Any], again: str, also: Iterable[str] = ()
     ) -> bool:
         # the text of the record itself says that the item is a further change of it, not older
-        others = {*also} - {names_of_record(record).get("text_key", ""), ""}
-        if not (found := [refused[name] for name in {key, *others} if name in refused]):
+        its_own = names_of_record(record)
+        others = {*also} - {its_own.get("text_key", ""), ""} - ({its_own.get("unread", "")} & spent)
+        if not (names := [name for name in {key, *others} if name in refused]):
             return False
-        n, at = min(found)
+        n, at = min(refused[name] for name in names)
         if again and at < again:
             return True
         this = source, str(record.get("id", ""))
         if first := refused.get(str(record.get("key", ""))):
-            return n < max(first[0], repeated.get(this, -1))
+            return n < first[0] or max(refused_last[name] for name in names) < repeated.get(this, -1)
         return n < came.get(this, -1) or at < str(record.get("captured", ""))
 
     return before

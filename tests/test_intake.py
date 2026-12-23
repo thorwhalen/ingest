@@ -977,6 +977,31 @@ def test_a_file_refused_unread_passes_for_one_of_its_size_only_once(hub, monkeyp
     assert "supersedes" in done["text"] and "decisions" not in done
 
 
+def test_a_file_refused_unread_stays_older_than_a_later_one_of_another_size(hub, monkeypatch):
+    _day(monkeypatch, "2031-04-01")
+    _set_limits(hub, "[limits]\nitem_bytes = 5")
+    _upload(hub, "Rye costs 4")
+    _set_limits(hub, "")
+    for day, text in ((2, "Rye costs 5"), (3, "Rye costs 6"), (4, "Rye costs 10")):
+        _day(monkeypatch, f"2031-04-0{day}")
+        _upload(hub, text)
+    [stands] = tools.pending("demo")["records"]
+    _day(monkeypatch, "2031-04-05")
+    done = _upload(hub, "Rye costs 4")
+    assert "first came before" in done["text"] and done["decisions"]
+    assert [r["id"] for r in tools.pending("demo")["records"]] == [stands["id"]]
+
+
+def test_a_batch_that_is_sent_until_it_is_in_keeps_its_order(hub, monkeypatch):
+    first, second = _message("price", "Rye costs 4"), _message("price", "Rye costs 5")
+    _refuse(hub, first, second)
+    for day, other in ((2, []), (3, [_message("oven", "It is hot")]), (4, [])):
+        _day(monkeypatch, f"2031-04-0{day}")
+        _set_limits(hub, "[limits]\nitems_per_day = 1")
+        done = _take(*other, first, second)
+    assert "decisions" not in done and "Rye costs 5" in _stands(hub) and "Rye costs 4" not in _stands(hub)
+
+
 def test_an_older_text_does_not_settle_what_was_refused_after_what_stands(hub, monkeypatch):
     first, last = _message("price", "Rye costs 4"), _message("price", "Rye costs 50")
     _day(monkeypatch, "2031-04-01")
