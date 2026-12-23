@@ -89,7 +89,9 @@ def test_a_file_over_the_cap_is_not_even_read(hub, monkeypatch):
     path = _document(hub, 9)
     real = Path.open
     monkeypatch.setattr(
-        Path, "open", lambda self, *a, **kw: pytest.fail("read") if str(self) == path else real(self, *a, **kw)
+        Path,
+        "open",
+        lambda self, *a, **kw: pytest.fail("read") if str(self) == path else real(self, *a, **kw),
     )
     assert tools.file(path, "demo")["error_kind"] == "too_large"
 
@@ -105,7 +107,9 @@ def test_the_files_of_a_folder_weigh_together(hub):
 
 def test_one_message_too_big_does_not_keep_the_others_out(hub):
     _set_limits(hub, "[limits]\nitem_bytes = 2000")
-    done = _take(_message("m1", "The oven arrives."), _message("m2", "x" * 3000, "bob"), _message("m3", "Noon."))
+    done = _take(
+        _message("m1", "The oven arrives."), _message("m2", "x" * 3000, "bob"), _message("m3", "Noon.")
+    )
     assert done["ok"] and len(done["records"]) == 2 and "1 refused" in done["summary"]
     [refused] = done["refused"]
     assert refused["source"] == "fake:example/demo#m2" and "refused: fake:example/demo#m2" in done["text"]
@@ -175,7 +179,9 @@ def test_what_is_filed_already_takes_nothing_of_a_day(hub, today):
     copy = _send(hub, 5, "b")  # the same bytes from elsewhere
     assert copy["ok"] and len(_filed(hub)) == 1
     changed = _send(hub, 4, "a")  # a new version is a new record
-    assert changed["error_kind"] == "over_quota" and tools.pending("demo")["records"][0]["id"] == _filed(hub)[0]
+    assert (
+        changed["error_kind"] == "over_quota" and tools.pending("demo")["records"][0]["id"] == _filed(hub)[0]
+    )
 
 
 @pytest.mark.parametrize("cap", ["person_bytes_per_day", "bytes_per_day"])
@@ -207,7 +213,9 @@ def test_a_batch_is_counted_as_it_is_filed_and_the_rest_comes_in_another_day(hub
     assert "refused" not in tools.pending("demo")["summary"]
 
 
-@pytest.mark.parametrize("caps", ["bytes_per_day = 9", "person_items_per_day = 5\nbytes_per_day = 9", "items_per_day = 0"])
+@pytest.mark.parametrize(
+    "caps", ["bytes_per_day = 9", "person_items_per_day = 5\nbytes_per_day = 9", "items_per_day = 0"]
+)
 def test_what_no_day_would_take_is_refused_for_good(hub, today, caps):
     _set_limits(hub, f"[limits]\n{caps}")
     done = _take(_message("m1", "x" * 50), who="ada")
@@ -228,7 +236,9 @@ def test_a_cap_of_a_day_stops_the_filing_when_the_log_cannot_be_read(hub, today)
 
 def test_a_cap_of_a_day_stops_the_filing_when_the_log_cannot_be_written(hub, today, monkeypatch):
     _set_limits(hub, "[limits]\nitems_per_day = 5")
-    monkeypatch.setattr(intake, "_open_private", lambda *_: (_ for _ in ()).throw(PermissionError("read-only")))
+    monkeypatch.setattr(
+        intake, "_open_private", lambda *_: (_ for _ in ()).throw(PermissionError("read-only"))
+    )
     done = _send(hub, 1, "a")
     assert done["error_kind"] == "unreadable" and _filed(hub) == []
 
@@ -264,7 +274,11 @@ def test_a_refusal_that_is_not_in_the_log_is_said_before_the_day(hub, today, mon
 
 
 def test_odd_lines_of_the_log_count_as_nothing():
-    odd = [{"event": "received"}, {"event": "received", "at": 3}, {"event": "received", "at": "2031-03-04", "bytes": "9"}]
+    odd = [
+        {"event": "received"},
+        {"event": "received", "at": 3},
+        {"event": "received", "at": "2031-03-04", "bytes": "9"},
+    ]
     day = DayCount(odd, Limits(items_per_day=2, bytes_per_day=9), day="2031-03-04")
     day.check(9)
     day.add(0)
@@ -579,6 +593,145 @@ def test_usage_on_the_command_line(hub, capsys):
     with pytest.raises(SystemExit) as done:
         cli.main(["usage", "demo"])
     assert not done.value.code
-    assert capsys.readouterr().out.splitlines() == ["demo: 1 received, 5 bytes", "who ada: 1 received, 5 bytes"]
+    assert capsys.readouterr().out.splitlines() == [
+        "demo: 1 received, 5 bytes",
+        "who ada: 1 received, 5 bytes",
+    ]
     assert tools.usage("demo", since="2999-01-01")["summary"] == "demo: nothing came in since 2999-01-01"
     assert tools.usage("demo", since="7d")["error_kind"] == "invalid"
+
+
+def _stands(hub):
+    return [r["title"] for r in tools.pending("demo")["records"]]
+
+
+def _day(monkeypatch, day):
+    """The clock of the event log, which the caps of a day count by."""
+    for module in (intake, record, tools):
+        if hasattr(module, "now_iso"):
+            monkeypatch.setattr(module, "now_iso", lambda: f"{day}T10:00:00Z")
+
+
+def test_an_item_refused_for_a_day_does_not_replace_what_came_after_it(hub, monkeypatch):
+    old, new = _message("price", "Rye costs 4 " + "." * 400), _message("price", "Rye costs 5")
+    _set_limits(hub, "[limits]\nbytes_per_day = 400")
+    _day(monkeypatch, "2031-04-01")
+    assert len(_take(old, new)["refused"]) == 1
+    assert len(_take(old)["refused"]) == 1  # when it first came is what counts
+    assert _stands(hub) == ["Rye costs 5"]
+    _set_limits(hub, "[limits]\nbytes_per_day = 6000")
+    _day(monkeypatch, "2031-04-02")
+    done = _take(old)
+    assert done["ok"] and "first came before" in done["text"] and "which stands" in done["text"]
+    assert _stands(hub) == ["Rye costs 5"]
+    assert _take(old, new)["ok"] and _stands(hub) == ["Rye costs 5"]
+
+
+def test_refused_items_that_come_again_keep_their_order(hub, monkeypatch):
+    first, second = _message("price", "Rye costs 4"), _message("price", "Rye costs 5")
+    _set_limits(hub, "[limits]\nitems_per_day = 1")
+    _day(monkeypatch, "2031-04-01")
+    _take(_message("other", "The oven is hot"), first, second)
+    for day, comes in (("2031-04-02", first), ("2031-04-03", second)):
+        _day(monkeypatch, day)
+        assert _take(comes)["ok"]
+    assert "Rye costs 5" in _stands(hub) and "Rye costs 4" not in _stands(hub)
+
+
+def test_a_later_date_counts_more_than_when_an_item_first_came(hub, monkeypatch):
+    late = {**_message("price", "Rye costs 6"), "edited_at": "2031-03-09T09:30:00Z"}
+    _set_limits(hub, "[limits]\nitems_per_day = 1")
+    _day(monkeypatch, "2031-04-01")
+    _take(_message("other", "The oven is hot"), late)
+    _set_limits(hub, "")
+    _take(_message("price", "Rye costs 5"))
+    assert _take(late)["ok"] and "Rye costs 6" in _stands(hub) and "Rye costs 5" not in _stands(hub)
+
+
+def test_a_log_that_cannot_be_read_costs_no_work_without_a_cap(hub, monkeypatch):
+    def broken(self):
+        raise OSError("no")
+
+    monkeypatch.setattr(JsonLines, "__iter__", broken)
+    assert _take(_message("price", "Rye costs 4"))["records"]
+
+
+def _refuse(hub, *messages):
+    """Send in messages on a day that takes none."""
+    _set_limits(hub, "[limits]\nitems_per_day = 0")
+    _take(*messages)
+    _set_limits(hub, "")
+
+
+def test_what_was_refused_is_older_than_what_comes_with_it_later(hub, monkeypatch):
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, old := _message("price", "Rye costs 4"))
+    _day(monkeypatch, "2031-04-02")
+    _take(_message("price", "Rye costs 5"), old)
+    assert _stands(hub) == ["Rye costs 5"]
+
+
+def _lose_log(hub):
+    """Leave only the refusals in the event log, as when nothing else could be written there."""
+    path = hub / "state" / "demo" / "events.jsonl"
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    path.write_text(
+        "".join(line for line in lines if json.loads(line)["event"] == "refused"), encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("is_logged", [True, False])
+def test_what_was_refused_is_older_than_what_its_source_went_back_to(hub, monkeypatch, is_logged):
+    first = _message("price", "Rye costs 4")
+    _day(monkeypatch, "2031-04-01")
+    _take(first)
+    _refuse(hub, between := _message("price", "Rye costs 5"))
+    _day(monkeypatch, "2031-04-02")
+    _take(_message("price", "Rye costs 6"))
+    (ask,) = _take(first)["decisions"]
+    assert tools.answer(ask["key"], "yes", "demo")["ok"] and _stands(hub) == ["Rye costs 4"]
+    if not is_logged:
+        _lose_log(hub)
+    _day(monkeypatch, "2031-04-03")
+    _take(between)
+    assert _stands(hub) == ["Rye costs 4"]
+
+
+@pytest.mark.parametrize("is_logged", [True, False])
+def test_what_was_refused_is_older_than_a_copy_of_what_another_source_said(hub, monkeypatch, is_logged):
+    def of(source, text, mid):
+        return {**_message(mid, text), "conversation": {"ref": source}}
+
+    path = _document(hub, 30)
+    _day(monkeypatch, "2031-03-31")
+    assert tools.file(path, "demo", source="fake:example/list")["ok"]
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, old := of("fake:example/shop", "Rye costs 4", "price"))
+    _day(monkeypatch, "2031-04-02")
+    assert tools.file(path, "demo", source="fake:example/shop#price")["ok"]
+    if not is_logged:
+        _lose_log(hub)
+    _day(monkeypatch, "2031-04-03")
+    done = _take(old)
+    assert done["ok"] and "Rye costs 4" not in _stands(hub)
+
+
+def test_a_source_that_goes_back_to_what_was_refused_opens_a_question(hub, monkeypatch):
+    back = _message("price", "Rye costs 4")
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, back)
+    _take(_message("price", "Rye costs 5"))
+    _day(monkeypatch, "2031-04-02")
+    (ask,) = _take(back)["decisions"]
+    assert _stands(hub) == ["Rye costs 5"]
+    assert tools.answer(ask["key"], "yes", "demo")["ok"] and _stands(hub) == ["Rye costs 4"]
+
+
+def test_what_was_refused_is_older_than_what_its_source_said_again(hub, monkeypatch):
+    said = _message("price", "Rye costs 4")
+    _day(monkeypatch, "2031-04-01")
+    _take(said)
+    _refuse(hub, between := _message("price", "Rye costs 5"))
+    _day(monkeypatch, "2031-04-02")
+    _take(said)
+    assert _take(between)["decisions"] and _stands(hub) == ["Rye costs 4"]
