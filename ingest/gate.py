@@ -102,6 +102,7 @@ class Proposal:
     default: str = "leave as a proposal"
     place: str = ""
     may_be_shown_to: str = ""
+    sent: str = ""  # the date of the item that raised it, when a yes depends on it
     key: str = ""
 
     def __post_init__(self):
