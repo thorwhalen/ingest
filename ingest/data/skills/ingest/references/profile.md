@@ -51,6 +51,10 @@ ask_audiences = ["shared", "public"]
 
 [limits]                              # caps; without them, none
 item_bytes = 25_000_000               # one item, all its files together (a message counts about twice its text); more is refused
+person_items_per_day = 20             # new records of one person (`--who`) on one day, in UTC; what names nobody is not counted here
+person_bytes_per_day = 50_000_000
+items_per_day = 200                   # the same for everything that comes in, whoever sent it
+bytes_per_day = 500_000_000
 
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS (`ingest lint example`)
 private_terms = ["Example Client"]    # names that must never appear in a kind = "research" target (each form on its own)

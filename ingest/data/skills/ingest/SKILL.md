@@ -29,6 +29,7 @@ Two stages: **accession** (the `ingest` CLI files the item verbatim; automatic, 
 - `older version:` in the result means the item is dated before something its source had said, so it was filed as superseded already and is not in `ingest pending`. If it is in fact what holds now, its date is wrong, or that of the record named: say so to the owner.
 - `error_kind: refused_unlogged` means an item was refused and the event log could not be written, so `ingest pending` will not count it: make the state folder writable and file the items again.
 - `refused:` in the result, or a number of refused items in `ingest pending` (`ingest usage <profile>` names them), means an item is over the profile's cap (`[limits] item_bytes`) and was not filed this time. Tell the owner: raise the cap and file it again, or file a smaller part and then `ingest usage <profile> --dismiss <its source>`; never drop it silently.
+- `error_kind: over_quota` means an item would be over what may come in on one day (`[limits]`, the caps ending in `_per_day`; `ingest show <profile>` prints them). The rest of the batch was filed; send the refused ones again another day (UTC), or ask the owner to raise the cap.
 - Parts the profile marks `never_commit` (transcripts, for example) are kept out of git by a `.gitignore` that ingest writes. Check `git status` before committing.
 
 ## 3. Distil: takeaways and a guide to the raw material

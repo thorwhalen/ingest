@@ -16,7 +16,7 @@ python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-
 
 | Module | Holds |
 |---|---|
-| `intake.py` | where `file` and `take` let an item in: `Limits` (a profile's caps), the append-only event log (`JsonLines`), `usage` |
+| `intake.py` | where `file` and `take` let an item in: `Limits` (a profile's caps), `DayCount` (what a day still takes, counted from the log), the append-only event log (`JsonLines`), `usage` |
 | `items.py` | `Item` (one incoming object, parts verbatim); from a correspond work item, a message, a path; `one_item` for a thread |
 | `profile.py` | `Profile` from TOML: raw place, knowledge targets with audience and entrenchment, gate overrides, watch refs |
 | `record.py` | `file_item` (idempotent accession, `record.yaml`, sha256, supersession, one copy of the same bytes per place), `set_status`, `reopen`, `add_edit`, `verify`, `iter_records` (plus the profile's `also_read_schemas`) |

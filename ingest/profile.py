@@ -39,6 +39,8 @@ file's own folder).
 
     [limits]                              # caps on what is filed; without them, none
     item_bytes = 25_000_000               # one item, all its files together
+    person_items_per_day = 20             # new records of one `--who`; also person_bytes_per_day
+    bytes_per_day = 500_000_000           # of everybody together; also items_per_day
 
     [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
     private_terms = ["Example Client"]    # names that must never appear in kind = "research"

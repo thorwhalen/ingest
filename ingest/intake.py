@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Intake: how much one item may weigh, and the log of what came in.
+"""Intake: how much one item may weigh, how much may come in a day, and the log of what came in.
 
 Both sit where ``ingest file`` and ``ingest take`` (:mod:`ingest.tools`) let an item in,
 whether a person ran it, a correspond rule, or an app for its users. Which user it was is
@@ -7,7 +7,11 @@ for that caller to say (``who=``); nothing here signs anyone in. Library code th
 :func:`ingest.record.file_item` itself passes neither.
 
 **The caps** are data, a profile's ``[limits]`` table (:class:`Limits`); without one there
-is no cap. An item over its cap is refused whole, before anything of it is filed.
+is no cap. An item over its cap is refused whole, before anything of it is filed. Those of a
+day (:class:`DayCount`) count, from the log, the new records of that day, in UTC: what was
+filed already takes nothing. A person is the one that ``who=`` names; an item that names
+nobody (the owner's own) counts only in the day's total. An author is not a person here:
+anyone can choose a handle.
 
 **The log** is append-only (:class:`JsonLines`, a file per profile in the state folder): one
 event per thing that happened to an item (:data:`EVENTS`), with who sent it, where from, its
@@ -38,10 +42,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ingest.items import TooLarge, now_iso
+from ingest.items import OverQuota, TooLarge, now_iso
 from ingest.record import is_older
 
-__all__ = ["EVENTS", "JsonLines", "Limits", "TooLarge", "check_size", "event", "usage"]
+__all__ = [
+    "EVENTS",
+    "DayCount",
+    "JsonLines",
+    "Limits",
+    "OverQuota",
+    "TooLarge",
+    "check_size",
+    "event",
+    "usage",
+]
 
 #: What can happen to an item. ``received``: a new record. ``duplicate``: what it holds was
 #: filed already, by the same source or another. ``refused``: over a cap, nothing filed.
@@ -57,19 +71,30 @@ class Limits:
     A name or a value that is not understood is an error: a misspelt cap must not read as none.
 
     >>> Limits.from_dict({"item_bytes": 25_000_000})
-    Limits(item_bytes=25000000)
+    Limits(item_bytes=25000000, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None)
     >>> Limits.from_dict({"items_bytes": 5})
     Traceback (most recent call last):
     ...
-    ValueError: [limits] has no 'items_bytes' (there is: item_bytes)
+    ValueError: [limits] has no 'items_bytes' (there is: item_bytes, person_items_per_day, ...)
     """
 
     item_bytes: int | None = None
+    person_items_per_day: int | None = None
+    person_bytes_per_day: int | None = None
+    items_per_day: int | None = None
+    bytes_per_day: int | None = None
+
+    @property
+    def of_a_day(self) -> bool:
+        """Whether any of them is about a whole day."""
+        return any(value is not None for name, value in asdict(self).items() if name.endswith("_per_day"))
 
     def __post_init__(self):
         for name, value in asdict(self).items():
             if value is not None and (type(value) is not int or value < 0):
-                raise ValueError(f"[limits] {name} must be a whole number of bytes, not {value!r}")
+                raise ValueError(
+                    f"[limits] {name} must be a whole number{' of bytes' if 'bytes' in name else ''}, not {value!r}"
+                )
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Limits:
@@ -85,6 +110,64 @@ def check_size(size: int, limits: Limits) -> None:
     """:class:`TooLarge` when an item of ``size`` bytes, all its parts together, is over its cap."""
     if limits.item_bytes is not None and size > limits.item_bytes:
         raise TooLarge(size, limits.item_bytes)
+
+
+class DayCount:
+    """What came in on one day, and whether one more item may.
+
+    Give it what was filed as it is filed (:meth:`add`): the log is read once.
+
+    >>> log = [event("received", who="ada", bytes=300, now="2031-03-04T09:30:00Z")]
+    >>> day = DayCount(log, Limits(person_items_per_day=2, bytes_per_day=1000), day="2031-03-04")
+    >>> day.check(500, who="ada")
+    >>> day.add(500, who="ada")
+    >>> day.check(1, who="ada")
+    Traceback (most recent call last):
+    ...
+    ingest.items.OverQuota: ada has sent 2 items on 2031-03-04 (UTC), and may send 2 a day ([limits] person_items_per_day)
+    >>> day.check(200, who="bob")
+    >>> day.check(300, who="bob")
+    Traceback (most recent call last):
+    ...
+    ingest.items.OverQuota: 300 bytes more than the 800 of 2031-03-04 (UTC) is over 1,000 bytes a day ([limits] bytes_per_day)
+    """
+
+    def __init__(self, events: Iterable[Mapping[str, Any]], limits: Limits, *, day: str = ""):
+        self.limits, self.day = limits, day or now_iso()[:10]
+        self._of: dict[str, list[int]] = {}  # items and bytes: of all under "", of a person by name
+        for e in events if limits.of_a_day else ():
+            if e.get("event") == "received" and str(e.get("at", ""))[:10] == self.day:
+                size = e.get("bytes")
+                self.add(size if type(size) is int else 0, who=str(e.get("who", "")))
+
+    def add(self, size: int, *, who: str = "") -> None:
+        """Count one new record."""
+        for name in {"", who}:
+            count = self._of.setdefault(name, [0, 0])
+            count[0] += 1
+            count[1] += size
+
+    def check(self, size: int, *, who: str = "") -> None:
+        """:class:`OverQuota` when one more item, of ``size`` bytes, would be over a cap of the day."""
+        rows = [(who, "person_"), ("", "")] if who else [("", "")]
+        a_day = {
+            (whose, k): getattr(self.limits, f"{whose}{k}_per_day")
+            for _, whose in rows
+            for k in ("items", "bytes")
+        }
+        ever = all(most is None or most >= (size if k == "bytes" else 1) for (_, k), most in a_day.items())
+        for name, whose in rows:
+            items, held = self._of.get(name, (0, 0))
+            most = {k: a_day[whose, k] for k in ("items", "bytes")}
+            on, sender = f"{self.day} (UTC)", f"{name} has sent" if name else "there came in"
+            if most["bytes"] is not None and held + size > most["bytes"]:
+                said = f"{size:,} bytes more than the {held:,}{f' of {name}' if name else ''} of {on} is over"
+                cap = f"{most['bytes']:,} bytes a day ([limits] {whose}bytes_per_day)"
+                raise OverQuota(f"{said} {cap}", size=size, ever=ever)
+            if most["items"] is not None and items >= most["items"]:
+                may = "may send" if name else "the cap is"
+                cap = f"{may} {most['items']:,} a day ([limits] {whose}items_per_day)"
+                raise OverQuota(f"{sender} {items:,} items on {on}, and {cap}", size=size, ever=ever)
 
 
 def event(
