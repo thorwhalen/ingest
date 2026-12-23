@@ -56,6 +56,10 @@ person_bytes_per_day = 50_000_000
 items_per_day = 200                   # the same for everything that comes in, whoever sent it
 bytes_per_day = 500_000_000
 
+# `--who` is compared as it is given (`Ada` and `ada` are two), so an app passes its own id of the person.
+# A correspond rule passes none unless its command does: only the totals hold for it, and one sender can use up a day.
+# The count is of this profile's log: two profiles over one folder each have their own.
+
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS (`ingest lint example`)
 private_terms = ["Example Client"]    # names that must never appear in a kind = "research" target (each form on its own)
 min_overlap = 0.6                     # share of a row's words a sentence must hold to count as stating it

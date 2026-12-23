@@ -220,11 +220,47 @@ def test_a_cap_of_a_day_stops_the_filing_when_the_log_cannot_be_read(hub, today)
     log = hub / "state" / "demo" / "events.jsonl"
     log.rename(log.with_name("kept"))
     log.mkdir()
-    with pytest.raises(OSError):
-        _send(hub, 2, "b")
+    assert _send(hub, 2, "b")["error_kind"] == "unreadable"
     assert len(_filed(hub)) == 1
     _set_limits(hub, "")
     assert _send(hub, 2, "b")["ok"]  # without such a cap the log is not needed
+
+
+def test_a_cap_of_a_day_stops_the_filing_when_the_log_cannot_be_written(hub, today, monkeypatch):
+    _set_limits(hub, "[limits]\nitems_per_day = 5")
+    monkeypatch.setattr(intake, "_open_private", lambda *_: (_ for _ in ()).throw(PermissionError("read-only")))
+    done = _send(hub, 1, "a")
+    assert done["error_kind"] == "unreadable" and _filed(hub) == []
+
+
+def test_an_item_that_no_day_would_take_is_no_success_for_who_files_it(hub, today):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 1\nbytes_per_day = 20")
+    assert _send(hub, 1, "a")["ok"]
+    done = _send(hub, 50, "b")
+    assert not done["ok"] and done["error_kind"] == "refused"
+    assert "50 bytes are over the 20 of any day ([limits] bytes_per_day)" in done["text"]
+    _set_limits(hub, "[limits]\nperson_items_per_day = 0")
+    assert _send(hub, 2, "c")["error_kind"] == "refused" and _send(hub, 2, "c", who="")["ok"]
+
+
+def test_who_may_be_a_number_and_is_shown_plainly(hub, today):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 1")
+    assert _send(hub, 1, "a", who=7)["ok"] and _send(hub, 2, "b", who=7)["error_kind"] == "over_quota"
+    assert _send(hub, 2, "b", who="x\x1b[2J")["ok"]
+    assert "\x1b" not in _send(hub, 3, "c", who="x\x1b[2J")["text"]
+
+
+def test_the_bytes_of_a_batch_are_counted_as_it_is_filed(hub, today):
+    _set_limits(hub, "[limits]\nbytes_per_day = 1000")
+    done = _take(*(_message(f"m{n}", f"{n}" * 250) for n in range(3)), who="ada")
+    assert 0 < len(done["records"]) < 3 and done["error_kind"] == "over_quota"
+
+
+def test_a_refusal_that_is_not_in_the_log_is_said_before_the_day(hub, today, monkeypatch):
+    _set_limits(hub, "[limits]\nitems_per_day = 1")
+    assert _send(hub, 1, "a")["ok"]
+    monkeypatch.setattr(tools, "_log", lambda *_, **__: "not noted in the event log")
+    assert _send(hub, 2, "b")["error_kind"] == "refused_unlogged"
 
 
 def test_odd_lines_of_the_log_count_as_nothing():

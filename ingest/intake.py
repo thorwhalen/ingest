@@ -11,7 +11,9 @@ is no cap. An item over its cap is refused whole, before anything of it is filed
 day (:class:`DayCount`) count, from the log, the new records of that day, in UTC: what was
 filed already takes nothing. A person is the one that ``who=`` names; an item that names
 nobody (the owner's own) counts only in the day's total. An author is not a person here:
-anyone can choose a handle.
+anyone can choose a handle. The name is compared as it is given: an app passes its own id of
+the person, not what they typed. A refusal says how much came in, of everybody when that is
+the cap: an app words its own for its users.
 
 **The log** is append-only (:class:`JsonLines`, a file per profile in the state folder): one
 event per thing that happened to an item (:data:`EVENTS`), with who sent it, where from, its
@@ -153,9 +155,13 @@ class DayCount:
         a_day = {
             (whose, k): getattr(self.limits, f"{whose}{k}_per_day")
             for _, whose in rows
-            for k in ("items", "bytes")
+            for k in ("bytes", "items")
         }
-        ever = all(most is None or most >= (size if k == "bytes" else 1) for (_, k), most in a_day.items())
+        for (whose, k), most in a_day.items():
+            if most is not None and most < (size if k == "bytes" else 1):  # an empty day would not do
+                what = f"{size:,} bytes are" if k == "bytes" else "one item is"
+                why = f"{what} over the {most:,} of any day ([limits] {whose}{k}_per_day)"
+                raise OverQuota(why, size=size, ever=False)
         for name, whose in rows:
             items, held = self._of.get(name, (0, 0))
             most = {k: a_day[whose, k] for k in ("items", "bytes")}
@@ -163,11 +169,11 @@ class DayCount:
             if most["bytes"] is not None and held + size > most["bytes"]:
                 said = f"{size:,} bytes more than the {held:,}{f' of {name}' if name else ''} of {on} is over"
                 cap = f"{most['bytes']:,} bytes a day ([limits] {whose}bytes_per_day)"
-                raise OverQuota(f"{said} {cap}", size=size, ever=ever)
+                raise OverQuota(f"{said} {cap}", size=size)
             if most["items"] is not None and items >= most["items"]:
                 may = "may send" if name else "the cap is"
                 cap = f"{may} {most['items']:,} a day ([limits] {whose}items_per_day)"
-                raise OverQuota(f"{sender} {items:,} items on {on}, and {cap}", size=size, ever=ever)
+                raise OverQuota(f"{sender} {items:,} items on {on}, and {cap}", size=size)
 
 
 def event(
@@ -235,6 +241,12 @@ class JsonLines:
                 line = line if f.read(1) == b"\n" else b"\n" + line
             if f.write(line) != len(line):
                 raise OSError("the event was written only in part")
+
+    def check_writable(self) -> None:
+        """``OSError`` when an event could not be added now."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path, "ab", opener=_open_private):
+            pass
 
     def __iter__(self) -> Iterator[dict[str, Any]]:
         if not self.path.exists():
