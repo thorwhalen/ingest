@@ -52,6 +52,14 @@ class TooLarge(ValueError):
         self.size = size
 
 
+class OverQuota(ValueError):
+    """An item over what may come in on one day. ``ever`` is false when no other day would take it either."""
+
+    def __init__(self, why: str, *, size: int, ever: bool = True):
+        super().__init__(why)
+        self.size, self.ever = size, ever
+
+
 def now_iso() -> str:
     """The current UTC time, to the second, ISO 8601 with a ``Z``."""
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")

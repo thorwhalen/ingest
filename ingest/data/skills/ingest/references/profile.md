@@ -51,6 +51,14 @@ ask_audiences = ["shared", "public"]
 
 [limits]                              # caps; without them, none
 item_bytes = 25_000_000               # one item, all its files together (a message counts about twice its text); more is refused
+person_items_per_day = 20             # new records of one person (`--who`) on one day, in UTC; what names nobody is not counted here
+person_bytes_per_day = 50_000_000
+items_per_day = 200                   # the same for everything that comes in, whoever sent it
+bytes_per_day = 500_000_000
+
+# `--who` is compared as it is given (`Ada` and `ada` are two), so an app passes its own id of the person.
+# A correspond rule passes none unless its command does: only the totals hold for it, and one sender can use up a day.
+# The count is of this profile's log: two profiles over one folder each have their own.
 
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS (`ingest lint example`)
 private_terms = ["Example Client"]    # names that must never appear in a kind = "research" target (each form on its own)

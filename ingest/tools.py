@@ -21,7 +21,7 @@ import re
 import shlex
 from collections import Counter
 from collections.abc import MutableMapping
-from functools import cache
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -30,9 +30,9 @@ from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Decision, Proposal, decide
-from ingest.intake import JsonLines, check_size, event
+from ingest.intake import DayCount, JsonLines, Limits, check_size, event
 from ingest.intake import usage as _usage
-from ingest.items import Item, TooLarge, items_from_payload, now_iso, one_item, slugify
+from ingest.items import Item, OverQuota, TooLarge, items_from_payload, now_iso, one_item, slugify
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import filing_state, render_digest, render_index
 from ingest.report import pending as _pending
@@ -313,6 +313,7 @@ def _save_digest(digest: str, profile: Profile, *, when: str, record: str = "") 
 
 
 def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str = "") -> dict[str, Any]:
+    who = str(who)  # as the log has it: an app's id may be a number
     with one_at_a_time(profile.raw_path):
         return _file_items_alone(items, profile, absorbed_by, who)
 
@@ -342,10 +343,19 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
             return _fail("unsafe_place", str(e))
         raise
     results, kept_out, all_filed = [], {}, []
+    try:
+        log = _events(profile)
+        if profile.limits.of_a_day:
+            log.check_writable()
+        today = DayCount(log, profile.limits)
+    except OSError as e:  # nobody could say what the day holds
+        why = f"{profile.name}: nothing filed, the event log that a cap of a day counts from cannot be read or written: {e}"
+        return _fail("unreadable", why)
     for item in items:
         names = _excluded(item, profile)
         try:
-            check_size(sum(map(len, item.part_bytes().values())), profile.limits)
+            size = sum(map(len, item.part_bytes().values()))
+            check_size(size, profile.limits)
             filed = _record.file_item(
                 item,
                 store=store,
@@ -356,17 +366,30 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
                 also_read=profile.raw.also_read_schemas,
                 existing=existing,
                 beside=_guard_file(names),
+                before_new=partial(today.check, size, who=who),
             )
             if not filed.created and not filed.again:  # (a copy received again adds no file)
                 store.update({f"{filed.id}/{name}": data for name, data in _guard_file(names).items()})
-        except TooLarge as e:
-            is_unknown = bool(note("refused", item, why=str(e)))
-            refused.append({"source": item.source, "bytes": e.size, "why": str(e), "logged": not is_unknown})
+        except (TooLarge, OverQuota) as e:
+            why = _plain(str(e))  # it can name whoever sent it
+            is_unknown = bool(note("refused", item, why=why))
+            again = isinstance(e, OverQuota) and e.ever
+            refused.append(
+                {
+                    "source": item.source,
+                    "bytes": e.size,
+                    "why": why,
+                    "logged": not is_unknown,
+                    "another_day": again,
+                }
+            )
             continue
         except Exception as e:
             note("failed", item, why=type(e).__name__)
             raise
         note("received" if filed.created else "duplicate", item, record=filed.id)
+        if filed.created:
+            today.add(size, who=who)
         all_filed.append(filed)
         if names and not filed.again:
             kept_out[filed.id] = names
@@ -407,6 +430,9 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     }
     if refused:
         out["refused"] = refused
+    if any(r["another_day"] for r in refused):
+        # it may come in tomorrow, so it is not settled: whoever sent it is told, a rule tries again
+        out.update(ok=False, error_kind="over_quota")
     if not all(r["logged"] for r in refused):
         # settled now, nobody would ever hear of it: the items are to be sent again
         out.update(ok=False, error_kind="refused_unlogged")
@@ -452,7 +478,9 @@ def file(
     ``source`` is where it came from (a correspond reference, a URL, a Drive id); ``sent``
     when it was sent or held (ISO 8601); ``authors`` comma-separated handles. ``who`` sent it
     in, for the event log (the user of an app, by the app's id).
-    More than the profile's ``[limits] item_bytes`` is refused, before it is read.
+    More than the profile's ``[limits] item_bytes`` is refused before it is read (``error_kind``
+    ``too_large``). A new item over what may come in on a day is refused too: ``over_quota``
+    when another day would take it, ``refused`` when none would.
     """
     try:
         p = load_profile(profile)
@@ -489,7 +517,10 @@ def file(
     except OSError as e:
         _log(p, "failed", who=who, author=_names(handles), source=origin, why=type(e).__name__)
         raise
-    return _file_items([item], p, absorbed_by, who)
+    out = _file_items([item], p, absorbed_by, who)
+    if out["ok"] and out.get("refused"):  # nothing came in, and whoever sent it is there to hear so
+        out.update(ok=False, error_kind="refused")
+    return out
 
 
 def take(
@@ -511,7 +542,8 @@ def take(
     <name> ... --command "ingest take <profile>"``. Exit status 0 settles the items. One over
     the profile's ``[limits] item_bytes`` is refused, and settled too: it would be refused each
     time. A rule's runner shows nothing of a run that ends well, so ``pending`` counts what was
-    refused and ``usage`` names it; when that log cannot be written the run fails instead.
+    refused and ``usage`` names it; when that log cannot be written the run fails instead. It
+    fails too for an item that another day would take (``over_quota``): the rule gives it again.
     ``who`` sent them in, for the event log.
     """
     try:
@@ -1054,7 +1086,14 @@ def show(profile: str) -> dict[str, Any]:
             f"takeaways: {p.distil_dir}" + (f" (template {p.resolve(p.template)})" if p.template else ""),
             f"people: acquaint project {p.acquaint_project or '(none)'}",
         ]
-        + [f"cap: {'none' if (cap := p.limits.item_bytes) is None else f'{cap:,} bytes an item'}"]
+        + ([] if p.limits != Limits() else ["cap: none"])
+        + ([] if (cap := p.limits.item_bytes) is None else [f"cap: {cap:,} bytes an item"])
+        + [
+            f"cap: {n:,} {name.removesuffix('_per_day').split('_')[-1]} a day"
+            + (" for each person" if name.startswith("person_") else "")
+            for name, n in dataclasses.asdict(p.limits).items()
+            if name.endswith("_per_day") and n is not None
+        ]
         + [
             f"{k['kind']:<9} {k['audience']:<7} {'entrenched' if k['entrenched'] else '':<10} {k['resolved']}"
             + ("" if k["exists"] else "  (missing)")

@@ -55,7 +55,7 @@ import hashlib
 import os
 import re
 import weakref
-from collections.abc import Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -820,6 +820,7 @@ def file_item(
     also_read: tuple[str, ...] = (),
     existing: list[dict[str, Any]] | None = None,
     beside: Mapping[str, bytes] | None = None,
+    before_new: Callable[[], None] = lambda: None,
 ) -> Filed:
     """File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.
 
@@ -828,7 +829,8 @@ def file_item(
     names the profile's retention class, recorded with the record. ``existing`` is the list of
     records already in the store, when the caller files a batch (read once, appended to here).
     ``beside`` are files that a new record's folder must have before any of the item's own is
-    there (a ``.gitignore``); the record does not list them.
+    there (a ``.gitignore``); the record does not list them. ``before_new`` is called when the
+    item is to be a new record, before anything of it is written: what it raises keeps it out.
 
     A changed item supersedes the earlier record of the same source, unless the source is
     only a file name (``file:...``), which says nothing about identity.
@@ -900,6 +902,7 @@ def file_item(
     if comes_late and (held := _holder(parts, key, existing, store=store)) and (line := _line_of(held, key)):
         # its source once sent what another one's record holds, and has moved on: noted then
         return Filed(record=held, created=False, again=line)
+    before_new()
     stands = latest["id"] if comes_late else None
     supersedes = latest["id"] if has_own and not comes_late else None
     title = item.title if title_visible else _plain_title(item.kind, key)

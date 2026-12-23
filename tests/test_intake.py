@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 from ingest import __main__ as cli
-from ingest import guard, record, tools
-from ingest.intake import JsonLines, Limits, event, usage
+from ingest import guard, intake, record, tools
+from ingest.intake import DayCount, JsonLines, Limits, OverQuota, event, usage
 
 PROFILE = """
 name = "demo"
@@ -133,7 +133,149 @@ def test_without_a_table_there_is_no_cap(hub):
     assert "cap: none" in tools.show("demo")["text"]
     _set_limits(hub, "[limits]\nitem_bytes = 1_000")
     assert "cap: 1,000 bytes an item" in tools.show("demo")["text"]
-    assert tools.show("demo")["limits"] == {"item_bytes": 1000}
+    assert tools.show("demo")["limits"]["item_bytes"] == 1000
+
+
+# ------------------------------------------------------------------------- the caps of a day
+
+
+@pytest.fixture
+def today(monkeypatch):
+    """Set the day at which things happen."""
+
+    def on(day):
+        for module in (tools, record, intake):
+            monkeypatch.setattr(module, "now_iso", lambda: f"2031-03-{day:02}T09:30:00Z")
+
+    on(4)
+    return on
+
+
+def _send(hub, size, name, who="ada", **kw):
+    return tools.file(_document(hub, size, name), "demo", source=f"upload:{name}", who=who, **kw)
+
+
+def test_a_person_may_send_so_many_items_a_day(hub, today):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 2")
+    assert _send(hub, 1, "a")["ok"] and _send(hub, 2, "b")["ok"]
+    over = _send(hub, 3, "c")
+    assert not over["ok"] and over["error_kind"] == "over_quota" and len(_filed(hub)) == 2
+    assert "ada has sent 2 items on 2031-03-04 (UTC), and may send 2 a day" in over["text"]
+    assert _send(hub, 3, "c", who="bob")["ok"]  # another person
+    assert _send(hub, 4, "d", who="")["ok"] and _send(hub, 5, "e", who="")["ok"]  # the owner's own
+    assert _send(hub, 6, "f", who="", authors="ada")["ok"]  # an author is only an author
+    today(5)
+    assert _send(hub, 7, "g")["ok"]
+
+
+def test_what_is_filed_already_takes_nothing_of_a_day(hub, today):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 1\nbytes_per_day = 5")
+    assert _send(hub, 5, "a")["ok"]
+    assert _send(hub, 5, "a")["ok"]  # the same again, at the cap
+    copy = _send(hub, 5, "b")  # the same bytes from elsewhere
+    assert copy["ok"] and len(_filed(hub)) == 1
+    changed = _send(hub, 4, "a")  # a new version is a new record
+    assert changed["error_kind"] == "over_quota" and tools.pending("demo")["records"][0]["id"] == _filed(hub)[0]
+
+
+@pytest.mark.parametrize("cap", ["person_bytes_per_day", "bytes_per_day"])
+def test_the_bytes_of_a_day_are_capped_to_the_byte(hub, today, cap):
+    _set_limits(hub, f"[limits]\n{cap} = 10")
+    assert _send(hub, 6, "a")["ok"]
+    assert _send(hub, 5, "b")["error_kind"] == "over_quota"
+    assert _send(hub, 4, "c")["ok"]
+    assert _send(hub, 1, "d")["error_kind"] == "over_quota"
+
+
+def test_the_total_of_a_day_counts_everybody(hub, today):
+    _set_limits(hub, "[limits]\nitems_per_day = 2")
+    assert _send(hub, 1, "a")["ok"] and _send(hub, 2, "b", who="")["ok"]
+    over = _send(hub, 3, "c", who="bob")
+    assert "there came in 2 items on 2031-03-04 (UTC), and the cap is 2 a day" in over["text"]
+
+
+def test_a_batch_is_counted_as_it_is_filed_and_the_rest_comes_in_another_day(hub, today):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 2")
+    batch = [_message(f"m{n}", f"Loaf {n}") for n in range(3)]
+    done = _take(*batch, who="ada")
+    assert not done["ok"] and done["error_kind"] == "over_quota"  # a rule must give them again
+    assert len(done["records"]) == 2 and done["refused"][0]["another_day"]
+    assert not _take(*batch, who="ada")["ok"] and len(_filed(hub)) == 2
+    assert "1 item(s) refused" in tools.pending("demo")["summary"]
+    today(5)
+    assert _take(*batch, who="ada")["ok"] and len(_filed(hub)) == 3
+    assert "refused" not in tools.pending("demo")["summary"]
+
+
+@pytest.mark.parametrize("caps", ["bytes_per_day = 9", "person_items_per_day = 5\nbytes_per_day = 9", "items_per_day = 0"])
+def test_what_no_day_would_take_is_refused_for_good(hub, today, caps):
+    _set_limits(hub, f"[limits]\n{caps}")
+    done = _take(_message("m1", "x" * 50), who="ada")
+    assert done["ok"] and not done["refused"][0]["another_day"] and _filed(hub) == []
+
+
+def test_a_cap_of_a_day_stops_the_filing_when_the_log_cannot_be_read(hub, today):
+    _set_limits(hub, "[limits]\nitems_per_day = 5")
+    assert _send(hub, 1, "a")["ok"]
+    log = hub / "state" / "demo" / "events.jsonl"
+    log.rename(log.with_name("kept"))
+    log.mkdir()
+    assert _send(hub, 2, "b")["error_kind"] == "unreadable"
+    assert len(_filed(hub)) == 1
+    _set_limits(hub, "")
+    assert _send(hub, 2, "b")["ok"]  # without such a cap the log is not needed
+
+
+def test_a_cap_of_a_day_stops_the_filing_when_the_log_cannot_be_written(hub, today, monkeypatch):
+    _set_limits(hub, "[limits]\nitems_per_day = 5")
+    monkeypatch.setattr(intake, "_open_private", lambda *_: (_ for _ in ()).throw(PermissionError("read-only")))
+    done = _send(hub, 1, "a")
+    assert done["error_kind"] == "unreadable" and _filed(hub) == []
+
+
+def test_an_item_that_no_day_would_take_is_no_success_for_who_files_it(hub, today):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 1\nbytes_per_day = 20")
+    assert _send(hub, 1, "a")["ok"]
+    done = _send(hub, 50, "b")
+    assert not done["ok"] and done["error_kind"] == "refused"
+    assert "50 bytes are over the 20 of any day ([limits] bytes_per_day)" in done["text"]
+    _set_limits(hub, "[limits]\nperson_items_per_day = 0")
+    assert _send(hub, 2, "c")["error_kind"] == "refused" and _send(hub, 2, "c", who="")["ok"]
+
+
+def test_who_may_be_a_number_and_is_shown_plainly(hub, today):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 1")
+    assert _send(hub, 1, "a", who=7)["ok"] and _send(hub, 2, "b", who=7)["error_kind"] == "over_quota"
+    assert _send(hub, 2, "b", who="x\x1b[2J")["ok"]
+    assert "\x1b" not in _send(hub, 3, "c", who="x\x1b[2J")["text"]
+
+
+def test_the_bytes_of_a_batch_are_counted_as_it_is_filed(hub, today):
+    _set_limits(hub, "[limits]\nbytes_per_day = 1000")
+    done = _take(*(_message(f"m{n}", f"{n}" * 250) for n in range(3)), who="ada")
+    assert 0 < len(done["records"]) < 3 and done["error_kind"] == "over_quota"
+
+
+def test_a_refusal_that_is_not_in_the_log_is_said_before_the_day(hub, today, monkeypatch):
+    _set_limits(hub, "[limits]\nitems_per_day = 1")
+    assert _send(hub, 1, "a")["ok"]
+    monkeypatch.setattr(tools, "_log", lambda *_, **__: "not noted in the event log")
+    assert _send(hub, 2, "b")["error_kind"] == "refused_unlogged"
+
+
+def test_odd_lines_of_the_log_count_as_nothing():
+    odd = [{"event": "received"}, {"event": "received", "at": 3}, {"event": "received", "at": "2031-03-04", "bytes": "9"}]
+    day = DayCount(odd, Limits(items_per_day=2, bytes_per_day=9), day="2031-03-04")
+    day.check(9)
+    day.add(0)
+    with pytest.raises(OverQuota):
+        day.check(1)
+
+
+def test_the_caps_of_a_day_are_shown(hub):
+    _set_limits(hub, "[limits]\nperson_items_per_day = 20\nbytes_per_day = 5_000")
+    text = tools.show("demo")["text"]
+    assert "cap: 20 items a day for each person" in text and "cap: 5,000 bytes a day\n" in text + "\n"
 
 
 # ------------------------------------------------------------------------- the log
