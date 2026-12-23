@@ -279,27 +279,36 @@ def _utc(when: str) -> str:
     return at.replace(microsecond=0, tzinfo=None).isoformat() + "Z"
 
 
-def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[[str, Mapping[str, Any]], bool]:
-    """Whether an item, by its key, came before what a record holds, though it was refused then.
+def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[[str, str, Mapping[str, Any], str], bool]:
+    """Whether an item that was refused then came before its source last said what a record holds.
 
-    The record came when it was filed or, if it had been refused too, when that was first.
+    It is asked with the item's key and source, the record, and the time (``""``: only when it
+    was filed) at which the source said that again. A record that had been refused itself came
+    when that was first. Otherwise the log says when, or else the record: its own line may be
+    missing, or not be there yet.
 
-    >>> log = [event("refused", key="v1"), event("received", record="r2"), event("refused", key="v3")]
+    >>> log = [event("refused", key="v1", source="s"), event("received", record="r2", source="s"), event("refused", key="v3")]
     >>> before = came_first(log)
-    >>> [before(key, {"id": "r2", "key": "v2"}) for key in ("v1", "v3", "never refused")]
+    >>> [before(key, "s", {"id": "r2", "key": "v2"}, "") for key in ("v1", "v3", "never refused")]
     [True, False, False]
     """
-    refused: dict[str, int] = {}
-    received: dict[str, int] = {}
+    refused: dict[str, tuple[int, str]] = {}
+    came: dict[tuple[str, str], int] = {}
     for n, e in enumerate(events):
         if e["event"] == "refused" and e.get("key"):
-            refused.setdefault(str(e["key"]), n)
-        if e["event"] == "received":
-            received.setdefault(str(e.get("record", "")), n)
+            refused.setdefault(str(e["key"]), (n, str(e.get("at", ""))))
+        if e["event"] in ("received", "duplicate"):
+            came[str(e.get("source", "")), str(e.get("record", ""))] = n
 
-    def before(key: str, record: Mapping[str, Any]) -> bool:
-        came = refused.get(str(record.get("key", "")), received.get(str(record.get("id", ""))))
-        return key in refused and came is not None and refused[key] < came
+    def before(key: str, source: str, record: Mapping[str, Any], again: str) -> bool:
+        if key not in refused:
+            return False
+        n, at = refused[key]
+        if again and at < again:
+            return True
+        if first := refused.get(str(record.get("key", ""))):
+            return n < first[0]
+        return n < came.get((source, str(record.get("id", ""))), -1) or at < str(record.get("captured", ""))
 
     return before
 

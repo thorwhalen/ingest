@@ -183,7 +183,8 @@ class Filed:
 
     ``superseded`` is the record this one took the place of: with ``created``, a change; without,
     the source went back to what ``record`` holds. ``in_doubt`` is the record the source said
-    last, when the dates cannot tell going back from an old payload sent again.
+    last, when the dates cannot tell going back from an old payload sent again, or from one that
+    was refused when it first came.
 
     ``older_than`` is the record that stands, when this one was created from an older version
     that came after it: it is superseded from the start.
@@ -824,7 +825,7 @@ def file_item(
     existing: list[dict[str, Any]] | None = None,
     beside: Mapping[str, bytes] | None = None,
     before_new: Callable[[], None] = lambda: None,
-    came_first: Callable[[str, Mapping[str, Any]], bool] = lambda key, record: False,
+    came_first: Callable[[str, str, Mapping[str, Any], str], bool] = lambda key, source, record, again: False,
 ) -> Filed:
     """File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.
 
@@ -835,14 +836,16 @@ def file_item(
     ``beside`` are files that a new record's folder must have before any of the item's own is
     there (a ``.gitignore``); the record does not list them. ``before_new`` is called when the
     item is to be a new record, before anything of it is written: what it raises keeps it out.
-    ``came_first`` says whether the item with that key came before that record, and was kept out.
+    ``came_first`` says whether the item, by its key and its source, was kept out before that
+    source last said what a record holds, given when it said that again (``""``: it did not).
 
     A changed item supersedes the earlier record of the same source, unless the source is
     only a file name (``file:...``), which says nothing about identity.
 
     Unless it is dated before what the source said last: an older version that came late is
     filed as superseded already (:attr:`Filed.older_than`), as is one that was kept out when it
-    first came, before what the source said last. Otherwise, when the dates cannot tell, what
+    first came, before what the source said last: that one is in doubt too, since the source may
+    have gone back to it. Otherwise, when the dates cannot tell, what
     came last is what the source says now.
 
     An item from another source whose files one record already holds is not filed again: that
@@ -889,12 +892,16 @@ def file_item(
                 in_doubt=latest if later is None else None,
                 sent=dated(item) if later is None else "",
             )
-    kept_out = (
-        has_own
-        and not comes_late
-        and came_first(key, latest)
-        and not is_older(_last_date(latest.get("sent"), latest.get("native")), dated(item))
-    )
+    kept_out = False
+    if latest is not None and not comes_late:
+        if has_own:
+            said, again = _dates_of(latest), str(_last_said(latest).get("at") or "")
+        else:
+            _, line = _last_line(_lines_of(item.source, [latest]))
+            said, again = _dates_of_line(line or {}), str((line or {}).get("at") or "")
+        kept_out = came_first(key, item.source, latest, again) and not is_older(
+            _last_date(said.get("sent"), said), dated(item)
+        )
     comes_late = comes_late or kept_out
     if not has_own and (held := _holder(parts, key, existing, store=store)):
         # the same content under another name is as private as the copy already held
@@ -956,7 +963,15 @@ def file_item(
     existing.append(record)
     if supersedes:
         _supersede(latest, record_id, source=item.source, store=store)
-    return Filed(record=record, created=True, superseded=supersedes, older_than=stands, kept_out=kept_out)
+    return Filed(
+        record=record,
+        created=True,
+        superseded=supersedes,
+        older_than=stands,
+        kept_out=kept_out,
+        in_doubt=latest if kept_out else None,
+        sent=dated(item) if kept_out else "",
+    )
 
 
 def _update(record_id: str, change, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:

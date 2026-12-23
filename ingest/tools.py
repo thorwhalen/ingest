@@ -236,7 +236,7 @@ def _back_proposal(record: dict[str, Any], latest: dict[str, Any], *, sent: str 
         target_kind=_SOURCE,
         summary=(
             f'{record["source"]["ref"]} sent "{record.get("title") or record["id"]}" of {said} again, '
-            f"after {over} had replaced it: did it change back?"
+            f"after it had said {over}: did it change back?"
         ),
         proposed=f"integrate {record['id']} again, in place of {over}",
         why="no: the dates cannot tell a change back from an old copy sent again",
