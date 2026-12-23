@@ -195,6 +195,8 @@ class Filed:
     again: Mapping[str, Any] | None = None
     in_doubt: Mapping[str, Any] | None = None
     older_than: str | None = None
+    #: with ``older_than``: it was refused when it first came, before that one; no date says so
+    kept_out: bool = False
     #: with ``in_doubt``: the date the item has, for :func:`go_back`
     sent: str = ""
 
@@ -204,7 +206,8 @@ class Filed:
         return self.record["id"]
 
 
-def _key(item: Item, parts: Mapping[str, bytes]) -> str:
+def key_of(item: Item, parts: Mapping[str, bytes]) -> str:
+    """What tells an item from any other: its source and what its parts hold."""
     h = hashlib.sha256(item.source.encode("utf-8"))
     for name in sorted(parts):
         h.update(name.encode("utf-8") + b"\0" + _sha256(parts[name]).encode("ascii"))
@@ -821,6 +824,7 @@ def file_item(
     existing: list[dict[str, Any]] | None = None,
     beside: Mapping[str, bytes] | None = None,
     before_new: Callable[[], None] = lambda: None,
+    came_first: Callable[[str, Mapping[str, Any]], bool] = lambda key, record: False,
 ) -> Filed:
     """File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.
 
@@ -831,12 +835,14 @@ def file_item(
     ``beside`` are files that a new record's folder must have before any of the item's own is
     there (a ``.gitignore``); the record does not list them. ``before_new`` is called when the
     item is to be a new record, before anything of it is written: what it raises keeps it out.
+    ``came_first`` says whether the item with that key came before that record, and was kept out.
 
     A changed item supersedes the earlier record of the same source, unless the source is
     only a file name (``file:...``), which says nothing about identity.
 
     Unless it is dated before what the source said last: an older version that came late is
-    filed as superseded already (:attr:`Filed.older_than`). When the dates cannot tell, what
+    filed as superseded already (:attr:`Filed.older_than`), as is one that was kept out when it
+    first came, before what the source said last. Otherwise, when the dates cannot tell, what
     came last is what the source says now.
 
     An item from another source whose files one record already holds is not filed again: that
@@ -859,7 +865,7 @@ def file_item(
             raise ValueError(f"an item may not carry a part named {name}")
         if name in (beside or {}):
             raise ValueError(f"the item has a {name} of its own, where its folder needs another")
-    key = _key(item, parts)
+    key = key_of(item, parts)
     if existing is None:
         existing = list(iter_records(store=store, also_read=also_read))
     latest = said_last(item.source, existing)
@@ -883,6 +889,13 @@ def file_item(
                 in_doubt=latest if later is None else None,
                 sent=dated(item) if later is None else "",
             )
+    kept_out = (
+        has_own
+        and not comes_late
+        and came_first(key, latest)
+        and not is_older(_last_date(latest.get("sent"), latest.get("native")), dated(item))
+    )
+    comes_late = comes_late or kept_out
     if not has_own and (held := _holder(parts, key, existing, store=store)):
         # the same content under another name is as private as the copy already held
         # somebody deleted the record that had replaced it
@@ -943,7 +956,7 @@ def file_item(
     existing.append(record)
     if supersedes:
         _supersede(latest, record_id, source=item.source, store=store)
-    return Filed(record=record, created=True, superseded=supersedes, older_than=stands)
+    return Filed(record=record, created=True, superseded=supersedes, older_than=stands, kept_out=kept_out)
 
 
 def _update(record_id: str, change, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:

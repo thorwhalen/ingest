@@ -582,3 +582,58 @@ def test_usage_on_the_command_line(hub, capsys):
     assert capsys.readouterr().out.splitlines() == ["demo: 1 received, 5 bytes", "who ada: 1 received, 5 bytes"]
     assert tools.usage("demo", since="2999-01-01")["summary"] == "demo: nothing came in since 2999-01-01"
     assert tools.usage("demo", since="7d")["error_kind"] == "invalid"
+
+
+def _stands(hub):
+    return [r["title"] for r in tools.pending("demo")["records"]]
+
+
+def _day(monkeypatch, day):
+    """The clock of the event log, which the caps of a day count by."""
+    for module in (intake, record, tools):
+        if hasattr(module, "now_iso"):
+            monkeypatch.setattr(module, "now_iso", lambda: f"{day}T10:00:00Z")
+
+
+def test_an_item_refused_for_a_day_does_not_replace_what_came_after_it(hub, monkeypatch):
+    old, new = _message("price", "Rye costs 4 " + "." * 400), _message("price", "Rye costs 5")
+    _set_limits(hub, "[limits]\nbytes_per_day = 400")
+    _day(monkeypatch, "2031-04-01")
+    assert len(_take(old, new)["refused"]) == 1
+    assert len(_take(old)["refused"]) == 1  # when it first came is what counts
+    assert _stands(hub) == ["Rye costs 5"]
+    _set_limits(hub, "[limits]\nbytes_per_day = 6000")
+    _day(monkeypatch, "2031-04-02")
+    done = _take(old)
+    assert done["ok"] and "first came before" in done["text"] and "which stands" in done["text"]
+    assert _stands(hub) == ["Rye costs 5"]
+    assert _take(old, new)["ok"] and _stands(hub) == ["Rye costs 5"]
+
+
+def test_refused_items_that_come_again_keep_their_order(hub, monkeypatch):
+    first, second = _message("price", "Rye costs 4"), _message("price", "Rye costs 5")
+    _set_limits(hub, "[limits]\nitems_per_day = 1")
+    _day(monkeypatch, "2031-04-01")
+    _take(_message("other", "The oven is hot"), first, second)
+    for day, comes in (("2031-04-02", first), ("2031-04-03", second)):
+        _day(monkeypatch, day)
+        assert _take(comes)["ok"]
+    assert "Rye costs 5" in _stands(hub) and "Rye costs 4" not in _stands(hub)
+
+
+def test_a_later_date_counts_more_than_when_an_item_first_came(hub, monkeypatch):
+    late = {**_message("price", "Rye costs 6"), "edited_at": "2031-03-09T09:30:00Z"}
+    _set_limits(hub, "[limits]\nitems_per_day = 1")
+    _day(monkeypatch, "2031-04-01")
+    _take(_message("other", "The oven is hot"), late)
+    _set_limits(hub, "")
+    _take(_message("price", "Rye costs 5"))
+    assert _take(late)["ok"] and "Rye costs 6" in _stands(hub) and "Rye costs 5" not in _stands(hub)
+
+
+def test_a_log_that_cannot_be_read_costs_no_work_without_a_cap(hub, monkeypatch):
+    def broken(self):
+        raise OSError("no")
+
+    monkeypatch.setattr(JsonLines, "__iter__", broken)
+    assert _take(_message("price", "Rye costs 4"))["records"]

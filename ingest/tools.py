@@ -30,7 +30,7 @@ from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
 from ingest.gate import Decision, Proposal, decide
-from ingest.intake import DayCount, JsonLines, Limits, check_size, event
+from ingest.intake import DayCount, JsonLines, Limits, came_first, check_size, event
 from ingest.intake import usage as _usage
 from ingest.items import Item, OverQuota, TooLarge, items_from_payload, now_iso, one_item, slugify
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
@@ -327,7 +327,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
         )
         said = {"author": _names(item.authors), "source": item.source, "bytes": sum(sizes), **said}
         if what == "refused":
-            said["dated"] = _record.dated(item)
+            said.update(dated=_record.dated(item), key=_record.key_of(item, item.part_bytes()))
         unlogged.append(_log(profile, what, who=who, **said))
         return unlogged[-1]
 
@@ -351,6 +351,10 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     except OSError as e:  # nobody could say what the day holds
         why = f"{profile.name}: nothing filed, the event log that a cap of a day counts from cannot be read or written: {e}"
         return _fail("unreadable", why)
+    try:
+        refused_first = came_first(log)
+    except OSError:  # without a cap of a day, a log that cannot be read costs no work
+        refused_first = came_first(())
     for item in items:
         names = _excluded(item, profile)
         try:
@@ -367,6 +371,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
                 existing=existing,
                 beside=_guard_file(names),
                 before_new=partial(today.check, size, who=who),
+                came_first=refused_first,
             )
             if not filed.created and not filed.again:  # (a copy received again adds no file)
                 store.update({f"{filed.id}/{name}": data for name, data in _guard_file(names).items()})
@@ -399,6 +404,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
                 "_created": filed.created,
                 "_superseded": filed.superseded,
                 "_older_than": filed.older_than,
+                "_kept_out": filed.kept_out,
                 "_again": filed.again,
             }
         )
@@ -410,7 +416,11 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     lines = [
         f"{filing_state(r)}: {profile.raw_path / r['id']}"
         + (f" (supersedes {r['_superseded']})" if r["_superseded"] else "")
-        + (f" (dated before {r['_older_than']}, which stands)" if r["_older_than"] else "")
+        + (
+            f" ({'first came' if r['_kept_out'] else 'dated'} before {r['_older_than']}, which stands)"
+            if r["_older_than"]
+            else ""
+        )
         + (f" (identical, from {r['_again']['source']['ref']})" if r["_again"] else "")
         for r in results
     ]

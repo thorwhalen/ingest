@@ -186,13 +186,14 @@ def event(
     record: str = "",
     why: str = "",
     dated: str = "",
+    key: str = "",
     now: str | None = None,
 ) -> dict[str, Any]:
     """One line of the log; what is not known is left out.
 
     ``who`` is the caller's word for who sent the item in, ``author`` the handle the item
-    came with: anyone can choose a handle, so one never stands for the other. ``dated`` is
-    the own date of an item that was refused: a record has its own.
+    came with: anyone can choose a handle, so one never stands for the other. ``dated`` and
+    ``key`` are the own date and the key of an item that was refused: a record has its own.
     """
     if what not in EVENTS:
         raise ValueError(f"an event is one of {EVENTS}, not {what!r}")
@@ -204,6 +205,7 @@ def event(
         "record": record,
         "why": why,
         "dated": dated,
+        "key": key,
     }
     known = {k: v if k == "bytes" else str(v) for k, v in said.items() if v not in ("", None)}
     return {"at": now or now_iso(), "event": what, **known}
@@ -275,6 +277,31 @@ def _utc(when: str) -> str:
             f"since is a date or a time (2031-03-04, 2031-03-04T09:30:00Z), not {when!r}"
         ) from None
     return at.replace(microsecond=0, tzinfo=None).isoformat() + "Z"
+
+
+def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[[str, Mapping[str, Any]], bool]:
+    """Whether an item, by its key, came before what a record holds, though it was refused then.
+
+    The record came when it was filed or, if it had been refused too, when that was first.
+
+    >>> log = [event("refused", key="v1"), event("received", record="r2"), event("refused", key="v3")]
+    >>> before = came_first(log)
+    >>> [before(key, {"id": "r2", "key": "v2"}) for key in ("v1", "v3", "never refused")]
+    [True, False, False]
+    """
+    refused: dict[str, int] = {}
+    received: dict[str, int] = {}
+    for n, e in enumerate(events):
+        if e["event"] == "refused" and e.get("key"):
+            refused.setdefault(str(e["key"]), n)
+        if e["event"] == "received":
+            received.setdefault(str(e.get("record", "")), n)
+
+    def before(key: str, record: Mapping[str, Any]) -> bool:
+        came = refused.get(str(record.get("key", "")), received.get(str(record.get("id", ""))))
+        return key in refused and came is not None and refused[key] < came
+
+    return before
 
 
 def usage(
