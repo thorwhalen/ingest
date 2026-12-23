@@ -288,40 +288,64 @@ def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[..., bool]:
 
     It is asked with the item's key and source, the record, and the time (``""``: only when it
     was filed) at which the source said that again. A record that had been refused itself came
-    when that was first. Otherwise the log says when, or else the record: its own line may be
-    missing, or not be there yet. ``also`` are other names the refusal may be under, when the
-    item is not to the byte what was refused, or that was not read (:func:`ingest.record.names_of`).
+    when that was first, or when the log says that it came again since, and the item was not
+    refused again after that. Otherwise the log says when, or else the record: its own line may
+    be missing, or not be there yet. ``also`` are other names the refusal may be under, when the
+    item is not to the byte what was refused, or that was not read
+    (:func:`ingest.record.names_of`).
+
     A refusal that was not read is known by its source, size and date alone, so a new version of
-    the very same size and date passes for it: it is kept as an older one, and a question asked
-    (not when what the record holds has that size and date too).
+    the very same size and date passes for it: it is kept as an older one, and what stood stands
+    until the question is answered, also when what the record holds has that size and date too.
+    That happens once for each: when two of that size have come in, one is taken for it, and a
+    further one is a new version of a record of that size.
 
     >>> log = [event("refused", key="v1", source="s"), event("received", record="r2", source="s"), event("refused", key="v3")]
     >>> before = came_first(log)
     >>> [before(key, "s", {"id": "r2", "key": "v2"}, "") for key in ("v1", "v3", "never refused")]
     [True, False, False]
     """
-    refused: dict[str, tuple[int, str]] = {}
+    refused: dict[str, tuple[int, str]] = {}  # when an item was refused first
+    refused_last: dict[str, int] = {}
     came: dict[tuple[str, str], int] = {}
+    repeated: dict[tuple[str, str], int] = {}  # what was filed already, and came again
+    unread: dict[tuple[str, str], dict[str, int]] = {}  # by source and size: how many came in since
+    spent: set[str] = set()  # names of what was not read, of whose size two came in since
     for n, e in enumerate(events):
+        same_size = unread.setdefault((str(e.get("source", "")), str(e.get("bytes", ""))), {})
         if e["event"] == "refused":
-            for name in names_of_refusal(e).values():
+            for kind, name in names_of_refusal(e).items():
                 refused.setdefault(name, (n, str(e.get("at", ""))))
+                refused_last[name] = n
+                if kind == "unread":
+                    same_size[name] = 0
+                    spent.discard(name)
+        if e["event"] == "received":
+            for name in [*same_size]:
+                same_size[name] += 1
+                if same_size[name] == 2:
+                    spent.add(name)
         if e["event"] in ("received", "duplicate"):
-            came[str(e.get("source", "")), str(e.get("record", ""))] = n
+            what = str(e.get("source", "")), str(e.get("record", ""))
+            came[what] = n
+            if e["event"] == "duplicate":
+                repeated[what] = n
 
     def before(
         key: str, source: str, record: Mapping[str, Any], again: str, also: Iterable[str] = ()
     ) -> bool:
-        # what the record goes by too says that the item is a further change of it, not older
-        others = {*also} - {*names_of_record(record).values(), ""}
-        if not (found := [refused[name] for name in {key, *others} if name in refused]):
+        # the text of the record itself says that the item is a further change of it, not older
+        its_own = names_of_record(record)
+        others = {*also} - {its_own.get("text_key", ""), ""} - ({its_own.get("unread", "")} & spent)
+        if not (names := [name for name in {key, *others} if name in refused]):
             return False
-        n, at = min(found)
+        n, at = min(refused[name] for name in names)
         if again and at < again:
             return True
+        this = source, str(record.get("id", ""))
         if first := refused.get(str(record.get("key", ""))):
-            return n < first[0]
-        return n < came.get((source, str(record.get("id", ""))), -1) or at < str(record.get("captured", ""))
+            return n < first[0] or max(refused_last[name] for name in names) < repeated.get(this, -1)
+        return n < came.get(this, -1) or at < str(record.get("captured", ""))
 
     return before
 
@@ -345,12 +369,13 @@ def usage(
     are the last refusals that are not settled: neither has that source come in since from the
     same sender, nor was it ``dismissed``. An older item of the source that is delivered again
     (a ``duplicate`` of another size), or whose record is dated before the refused one
-    (``date_of`` gives the date of a record, by its id), settles nothing, unless it is the
-    refused one (``record_of`` gives a record by its id, which tells; else its size does). A
-    source that is a file's name says little: files of one name refused from one sender are each
-    named until they come in themselves, but for those that were not read and have the same
-    size, which nothing tells apart. (A single one that was not read is settled by the next file
-    of that name.)
+    (``date_of`` gives the date of a record, by its id), or that was filed as an older one and
+    that the source did not go back to, settles nothing, unless it is the refused one
+    (``record_of`` gives a record by its id, which tells; else its size does). A source that is a
+    file's name says little: files of one name refused from one sender are each named until they
+    come in themselves, but for those that were not read and have the same size, which nothing
+    tells apart. (A single one that was not read is settled by the next file of that name.) One
+    refused before it was read, and then one of its size and date that was read, are one item.
     """
     since = _utc(since) if since else ""
     counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}
@@ -379,7 +404,8 @@ def usage(
                 return same + (same_size if len(unread) == 1 or not same and len(same_size) == 1 else [])
         elif same_size:
             return same_size if len(same_size) == 1 else []
-        if e["event"] != "received" or sent in several or came & earlier.get(sent, set()):
+        is_older_one = record.get("older_than") and not record.get("returned")
+        if e["event"] != "received" or is_older_one or sent in several or came & earlier.get(sent, set()):
             return []
         # else a later version of it, unless it is dated before. A file's name does not say so much
         waiting = {i: was for i, was in waiting.items() if i in unread or not (came and _is_a_name(sent[0]))}
@@ -406,10 +432,15 @@ def usage(
         if what == "refused":
             names = names_of_refusal(e)
             item = names.get("text_key") or next(iter(names.values()))
-            is_counted = is_counted and (*sent, item) not in seen
-            if is_counted:
-                seen.add((*sent, item))
             waiting = refused.setdefault(sent, {})
+            # it may have been refused before it was read, and wait under the name it had then
+            unread = names_of_refusal({**e, "key": ""})["unread"]
+            called = {item, unread} if unread in waiting else {item}
+            if is_counted:
+                is_counted = not any((*sent, name) in seen for name in called)
+                seen.add((*sent, item))
+            if _is_a_name(sent[0]) and unread != item:
+                waiting.pop(unread, None)
             if others := waiting.keys() - {item}:
                 if _is_a_name(sent[0]):
                     several.add(sent)

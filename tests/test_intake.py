@@ -937,3 +937,141 @@ def test_a_record_that_is_gone_costs_no_count(hub):
     log = JsonLines(hub / "state" / "demo" / "events.jsonl")
     log.append(event("duplicate", author="ada", source="fake:example/demo#m1", bytes=1, record="20310304__gone"))
     assert len(tools.usage("demo")["refused"]) == 1
+
+
+# --------------------------------------------- refusals in a row: what stands, what is still named
+
+
+def _upload(hub, text, source="upload:menu"):
+    path = hub / "menu.txt"
+    path.write_text(text, encoding="utf-8")
+    return tools.file(str(path), "demo", source=source)
+
+
+def test_a_file_refused_unread_does_not_replace_one_of_its_size_that_came_since(hub, monkeypatch):
+    _day(monkeypatch, "2031-04-01")
+    _set_limits(hub, "[limits]\nitem_bytes = 5")
+    assert _upload(hub, "Rye costs 4")["error_kind"] == "too_large"
+    _set_limits(hub, "")
+    _day(monkeypatch, "2031-04-02")
+    assert _upload(hub, "Rye costs 5")["ok"]
+    [stands] = tools.pending("demo")["records"]
+    _day(monkeypatch, "2031-04-03")
+    done = _upload(hub, "Rye costs 4")
+    assert "first came before" in done["text"] and done["decisions"]
+    assert [r["id"] for r in tools.pending("demo")["records"]] == [stands["id"]]
+
+
+def test_a_file_refused_unread_passes_for_one_of_its_size_only_once(hub, monkeypatch):
+    _day(monkeypatch, "2031-04-01")
+    _set_limits(hub, "[limits]\nitem_bytes = 5")
+    _upload(hub, "Rye costs 4")
+    _set_limits(hub, "")
+    _day(monkeypatch, "2031-04-02")
+    _upload(hub, "Rye costs 4")
+    _day(monkeypatch, "2031-04-03")
+    (ask,) = _upload(hub, "Rye costs 5")["decisions"]
+    assert tools.answer(ask["key"], "yes", "demo")["ok"]
+    _day(monkeypatch, "2031-04-04")
+    done = _upload(hub, "Rye costs 6")
+    assert "supersedes" in done["text"] and "decisions" not in done
+
+
+def test_a_file_refused_unread_stays_older_than_a_later_one_of_another_size(hub, monkeypatch):
+    _day(monkeypatch, "2031-04-01")
+    _set_limits(hub, "[limits]\nitem_bytes = 5")
+    _upload(hub, "Rye costs 4")
+    _set_limits(hub, "")
+    for day, text in ((2, "Rye costs 5"), (3, "Rye costs 6"), (4, "Rye costs 10")):
+        _day(monkeypatch, f"2031-04-0{day}")
+        _upload(hub, text)
+    [stands] = tools.pending("demo")["records"]
+    _day(monkeypatch, "2031-04-05")
+    done = _upload(hub, "Rye costs 4")
+    assert "first came before" in done["text"] and done["decisions"]
+    assert [r["id"] for r in tools.pending("demo")["records"]] == [stands["id"]]
+
+
+def test_a_batch_that_is_sent_until_it_is_in_keeps_its_order(hub, monkeypatch):
+    first, second = _message("price", "Rye costs 4"), _message("price", "Rye costs 5")
+    _refuse(hub, first, second)
+    for day, other in ((2, []), (3, [_message("oven", "It is hot")]), (4, [])):
+        _day(monkeypatch, f"2031-04-0{day}")
+        _set_limits(hub, "[limits]\nitems_per_day = 1")
+        done = _take(*other, first, second)
+    assert "decisions" not in done and "Rye costs 5" in _stands(hub) and "Rye costs 4" not in _stands(hub)
+
+
+def test_an_older_text_does_not_settle_what_was_refused_after_what_stands(hub, monkeypatch):
+    first, last = _message("price", "Rye costs 4"), _message("price", "Rye costs 50")
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, first)
+    _day(monkeypatch, "2031-04-02")
+    _take(_message("price", "Rye costs 5"))
+    _day(monkeypatch, "2031-04-03")
+    _refuse(hub, last)
+    _day(monkeypatch, "2031-04-04")
+    (ask,) = _take(first)["decisions"]
+    assert _stands(hub) == ["Rye costs 5"] and len(tools.usage("demo")["refused"]) == 1
+    # unless its source had gone back to it: then that is what it said last
+    assert tools.answer(ask["key"], "yes", "demo")["ok"] and _stands(hub) == ["Rye costs 4"]
+    assert tools.usage("demo")["refused"] == []
+
+
+def test_what_was_refused_is_older_than_a_once_refused_text_that_was_said_again(hub, monkeypatch):
+    said = _message("price", "Rye costs 4")
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, said)
+    _day(monkeypatch, "2031-04-02")
+    _take(said)
+    _refuse(hub, between := _message("price", "Rye costs 5"))
+    _day(monkeypatch, "2031-04-03")
+    _take(said)
+    _day(monkeypatch, "2031-04-04")
+    assert _take(between)["decisions"] and _stands(hub) == ["Rye costs 4"]
+
+
+@pytest.mark.parametrize("source", ["", "upload:menu"])
+def test_a_file_refused_unread_and_then_for_the_day_is_one_item(hub, monkeypatch, source):
+    path = _document(hub, 50, "report.txt")
+    for day, limit in ((1, "item_bytes = 10"), (2, "items_per_day = 0"), (3, "items_per_day = 0")):
+        _day(monkeypatch, f"2031-04-0{day}")
+        _set_limits(hub, f"[limits]\n{limit}")
+        tools.file(path, "demo", who="ada", source=source)
+        said = tools.usage("demo")
+        assert len(said["refused"]) == said["total"]["refused"] == 1
+    assert tools.usage("demo", since="2031-04-02")["total"] == {"refused": 1}
+    _set_limits(hub, "[limits]\nitems_per_day = 0")
+    Path(path).write_text("y" * 50, encoding="utf-8")  # another one, as long, that was read
+    tools.file(path, "demo", who="ada", source=source)
+    assert tools.usage("demo")["total"]["refused"] == 2
+
+
+def test_a_new_unread_refusal_passes_for_one_of_its_size_again(hub, monkeypatch):
+    def comes(day, text, limits=""):
+        _day(monkeypatch, f"2031-04-{day:02}")
+        _set_limits(hub, limits)
+        done = _upload(hub, text)
+        for ask in done.get("decisions", []):
+            assert tools.answer(ask["key"], "yes", "demo")["ok"]
+        return bool(done.get("decisions"))
+
+    comes(1, "Rye costs 4", "[limits]\nitem_bytes = 5")
+    assert [comes(day, f"Rye costs {day + 2}") for day in (2, 3, 4)] == [False, True, False]
+    comes(5, "Rye costs 7", "[limits]\nitem_bytes = 5")
+    assert [comes(day, f"Rye costs {day + 1}") for day in (6, 7, 8)] == [True, True, False]
+
+
+def test_what_is_refused_again_after_the_text_that_stands_is_the_last_word(hub, monkeypatch):
+    def comes(day, text, limits=""):
+        _day(monkeypatch, f"2031-04-0{day}")
+        _set_limits(hub, limits)
+        return _upload(hub, text)
+
+    comes(1, "Rye costs 4", "[limits]\nitems_per_day = 0")
+    comes(2, "Rye costs 4")
+    comes(3, "Rye costs 50", "[limits]\nitem_bytes = 5")
+    comes(4, "Rye costs 4")  # its source says it again, and then the other one again
+    comes(5, "Rye costs 50", "[limits]\nitems_per_day = 0")
+    done = comes(6, "Rye costs 50")
+    assert "supersedes" in done["text"] and "decisions" not in done
