@@ -75,7 +75,9 @@ again, and an ask says so (integrate them a second time? by default, no).
 `source` is where it came from (a correspond reference, a URL, a Drive id); `sent`
 when it was sent or held (ISO 8601); `authors` comma-separated handles. `who` sent it
 in, for the event log (the user of an app, by the app’s id).
-More than the profile’s `[limits] item_bytes` is refused, before it is read.
+More than the profile’s `[limits] item_bytes` is refused before it is read (`error_kind`
+`too_large`). A new item over what may come in on a day is refused too: `over_quota`
+when another day would take it, `refused` when none would.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -157,7 +159,8 @@ This is the `command` of a correspond processing rule: `correspond set-rule
 <name> ... --command "ingest take <profile>"`. Exit status 0 settles the items. One over
 the profile’s `[limits] item_bytes` is refused, and settled too: it would be refused each
 time. A rule’s runner shows nothing of a run that ends well, so `pending` counts what was
-refused and `usage` names it; when that log cannot be written the run fails instead.
+refused and `usage` names it; when that log cannot be written the run fails instead. It
+fails too for an item that another day would take (`over_quota`): the rule gives it again.
 `who` sent them in, for the event log.
 
 * **Return type:**

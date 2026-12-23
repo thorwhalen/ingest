@@ -1,6 +1,6 @@
 # ingest.intake
 
-Intake: how much one item may weigh, and the log of what came in.
+Intake: how much one item may weigh, how much may come in a day, and the log of what came in.
 
 Both sit where `ingest file` and `ingest take` ([`ingest.tools`](ingest.tools.html.md#module-ingest.tools)) let an item in,
 whether a person ran it, a correspond rule, or an app for its users. Which user it was is
@@ -8,7 +8,13 @@ for that caller to say (`who=`); nothing here signs anyone in. Library code that
 [`ingest.record.file_item()`](ingest.record.html.md#ingest.record.file_item) itself passes neither.
 
 **The caps** are data, a profile’s `[limits]` table ([`Limits`](#ingest.intake.Limits)); without one there
-is no cap. An item over its cap is refused whole, before anything of it is filed.
+is no cap. An item over its cap is refused whole, before anything of it is filed. Those of a
+day ([`DayCount`](#ingest.intake.DayCount)) count, from the log, the new records of that day, in UTC: what was
+filed already takes nothing. A person is the one that `who=` names; an item that names
+nobody (the owner’s own) counts only in the day’s total. An author is not a person here:
+anyone can choose a handle. The name is compared as it is given: an app passes its own id of
+the person, not what they typed. A refusal says how much came in, of everybody when that is
+the cap: an app words its own for its users.
 
 **The log** is append-only ([`JsonLines`](#ingest.intake.JsonLines), a file per profile in the state folder): one
 event per thing that happened to an item ([`EVENTS`](#ingest.intake.EVENTS)), with who sent it, where from, its
@@ -42,14 +48,54 @@ the index. [`usage()`](#ingest.intake.usage) counts it, or any other events.
 
 ### Classes
 
-| [`JsonLines`](#ingest.intake.JsonLines)(path)      | An append-only log in one file, a JSON object a line, readable by its owner only.   |
-|-----------------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| [`Limits`](#ingest.intake.Limits)([item_bytes]) | The caps of a profile, its `[limits]` table; `None` is no cap.                      |
+| [`DayCount`](#ingest.intake.DayCount)(events, limits, \*[, day])             | What came in on one day, and whether one more item may.                           |
+|--------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| [`JsonLines`](#ingest.intake.JsonLines)(path)                                 | An append-only log in one file, a JSON object a line, readable by its owner only. |
+| [`Limits`](#ingest.intake.Limits)([item_bytes, person_items_per_day, ...]) | The caps of a profile, its `[limits]` table; `None` is no cap.                    |
 
 ### Exceptions
 
-| [`TooLarge`](#ingest.intake.TooLarge)(size, cap)   | An item over a cap.   |
-|------------------------------------------------------------------------|-----------------------|
+| [`OverQuota`](#ingest.intake.OverQuota)(why, \*, size[, ever])   | An item over what may come in on one day.   |
+|-------------------------------------------------------------------------------------|---------------------------------------------|
+| [`TooLarge`](#ingest.intake.TooLarge)(size, cap)                | An item over a cap.                         |
+
+### *class* ingest.intake.DayCount(events, limits, `*`, day='')
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+What came in on one day, and whether one more item may.
+
+Give it what was filed as it is filed ([`add()`](#ingest.intake.DayCount.add)): the log is read once.
+
+```pycon
+>>> log = [event("received", who="ada", bytes=300, now="2031-03-04T09:30:00Z")]
+>>> day = DayCount(log, Limits(person_items_per_day=2, bytes_per_day=1000), day="2031-03-04")
+>>> day.check(500, who="ada")
+>>> day.add(500, who="ada")
+>>> day.check(1, who="ada")
+Traceback (most recent call last):
+...
+ingest.items.OverQuota: ada has sent 2 items on 2031-03-04 (UTC), and may send 2 a day ([limits] person_items_per_day)
+>>> day.check(200, who="bob")
+>>> day.check(300, who="bob")
+Traceback (most recent call last):
+...
+ingest.items.OverQuota: 300 bytes more than the 800 of 2031-03-04 (UTC) is over 1,000 bytes a day ([limits] bytes_per_day)
+```
+
+#### add(size, `*`, who='')
+
+Count one new record.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### check(size, `*`, who='')
+
+[`OverQuota`](#ingest.intake.OverQuota) when one more item, of `size` bytes, would be over a cap of the day.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### ingest.intake.EVENTS *= ('received', 'duplicate', 'refused', 'failed', 'integrated', 'dismissed')*
 
@@ -79,7 +125,14 @@ Add one event; `OSError` when it could not be written whole.
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### *class* ingest.intake.Limits(item_bytes=None)
+#### check_writable()
+
+`OSError` when an event could not be added now.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### *class* ingest.intake.Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -89,11 +142,11 @@ A name or a value that is not understood is an error: a misspelt cap must not re
 
 ```pycon
 >>> Limits.from_dict({"item_bytes": 25_000_000})
-Limits(item_bytes=25000000)
+Limits(item_bytes=25000000, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None)
 >>> Limits.from_dict({"items_bytes": 5})
 Traceback (most recent call last):
 ...
-ValueError: [limits] has no 'items_bytes' (there is: item_bytes)
+ValueError: [limits] has no 'items_bytes' (there is: item_bytes, person_items_per_day, ...)
 ```
 
 #### *classmethod* from_dict(data)
@@ -102,6 +155,16 @@ The caps from a parsed `[limits]` table.
 
 * **Return type:**
   [`Limits`](#ingest.intake.Limits)
+
+#### *property* of_a_day *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether any of them is about a whole day.
+
+### *exception* ingest.intake.OverQuota(why, `*`, size, ever=True)
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+An item over what may come in on one day. `ever` is false when no other day would take it either.
 
 ### *exception* ingest.intake.TooLarge(size, cap)
 

@@ -1,4 +1,4 @@
-> built 2026-12-23 04:44 UTC from 0b49906 (main) · ingest 0.0.12. Details: build_info.json
+> built 2026-12-23 04:55 UTC from f684d11 (main) · ingest 0.0.13. Details: build_info.json
 
 # index.html.md
 
@@ -87,7 +87,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **Records are never rewritten.** Only the integration status, the edit trail, the history, the notes of what came again (`received_again`, `returned`, `last_said`, `repeated`) and a `superseded_by` link change. Records of an older schema can share the index (`[raw] also_read_schemas`).
 - **The profile knows who reads what.** Before the gate decides, each proposal’s target is looked up in the profile, and the stricter of the agent’s claim and the profile’s wins. A shared knowledge base is never edited without your yes, even if the agent forgot to say so.
 - **Two runs at once, or one that is cut short, lose nothing.** Runs over one raw place wait for each other (a lock in the state folder, so on one machine), a record never takes a folder that is there already, and a run that stopped halfway is finished by filing the item again.
-- **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it.
+- **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. `person_items_per_day` and `person_bytes_per_day` cap what one person (`--who`) may send on a day, `items_per_day` and `bytes_per_day` what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it.
 - **People are not this package’s business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
 - **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
 - The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](docs/research/absorb-research.md), and the decisions in [docs/design.md](docs/design.md).
@@ -192,7 +192,7 @@ The parts as bytes (text is encoded as UTF-8).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None), description='', source_file=None)
+### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -270,7 +270,7 @@ the rule runs, so the agent never has to repeat it. `policy` replaces `default_r
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Decision`](_autosummary/ingest.gate.html.md#ingest.gate.Decision)]
 
-### ingest.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
+### ingest.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -279,7 +279,8 @@ when some of its parts must stay out of git: a first line is content too). `rete
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
 `beside` are files that a new record’s folder must have before any of the item’s own is
-there (a `.gitignore`); the record does not list them.
+there (a `.gitignore`); the record does not list them. `before_new` is called when the
+item is to be a new record, before anything of it is written: what it raises keeps it out.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
@@ -362,7 +363,7 @@ filed again, so the original’s hash keeps meaning the original.
 | [`gate`](_autosummary/ingest.gate.html.md#module-ingest.gate)       | The gate: which proposals are done now, which are told in the digest, which wait for the owner.         |
 |--------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | [`guard`](_autosummary/ingest.guard.html.md#module-ingest.guard)     | Guards that keep verbatim material out of places it must not reach.                                     |
-| [`intake`](_autosummary/ingest.intake.html.md#module-ingest.intake)   | Intake: how much one item may weigh, and the log of what came in.                                       |
+| [`intake`](_autosummary/ingest.intake.html.md#module-ingest.intake)   | Intake: how much one item may weigh, how much may come in a day, and the log of what came in.           |
 | [`items`](_autosummary/ingest.items.html.md#module-ingest.items)     | Items: whatever arrives, normalised before it is filed.                                                 |
 | [`kb`](_autosummary/ingest.kb.html.md#module-ingest.kb)           | Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.     |
 | [`lint`](_autosummary/ingest.lint.html.md#module-ingest.lint)       | Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.            |
@@ -560,7 +561,7 @@ A `.gitignore` line that matches exactly this file name in its folder (special c
 
 # ingest.intake
 
-Intake: how much one item may weigh, and the log of what came in.
+Intake: how much one item may weigh, how much may come in a day, and the log of what came in.
 
 Both sit where `ingest file` and `ingest take` ([`ingest.tools`](_autosummary/ingest.tools.html.md#module-ingest.tools)) let an item in,
 whether a person ran it, a correspond rule, or an app for its users. Which user it was is
@@ -568,7 +569,13 @@ for that caller to say (`who=`); nothing here signs anyone in. Library code that
 [`ingest.record.file_item()`](_autosummary/ingest.record.html.md#ingest.record.file_item) itself passes neither.
 
 **The caps** are data, a profile’s `[limits]` table ([`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)); without one there
-is no cap. An item over its cap is refused whole, before anything of it is filed.
+is no cap. An item over its cap is refused whole, before anything of it is filed. Those of a
+day ([`DayCount`](_autosummary/ingest.intake.html.md#ingest.intake.DayCount)) count, from the log, the new records of that day, in UTC: what was
+filed already takes nothing. A person is the one that `who=` names; an item that names
+nobody (the owner’s own) counts only in the day’s total. An author is not a person here:
+anyone can choose a handle. The name is compared as it is given: an app passes its own id of
+the person, not what they typed. A refusal says how much came in, of everybody when that is
+the cap: an app words its own for its users.
 
 **The log** is append-only ([`JsonLines`](_autosummary/ingest.intake.html.md#ingest.intake.JsonLines), a file per profile in the state folder): one
 event per thing that happened to an item ([`EVENTS`](_autosummary/ingest.intake.html.md#ingest.intake.EVENTS)), with who sent it, where from, its
@@ -602,14 +609,54 @@ the index. [`usage()`](_autosummary/ingest.intake.html.md#ingest.intake.usage) c
 
 ### Classes
 
-| [`JsonLines`](_autosummary/ingest.intake.html.md#ingest.intake.JsonLines)(path)      | An append-only log in one file, a JSON object a line, readable by its owner only.   |
-|-----------------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| [`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)([item_bytes]) | The caps of a profile, its `[limits]` table; `None` is no cap.                      |
+| [`DayCount`](_autosummary/ingest.intake.html.md#ingest.intake.DayCount)(events, limits, \*[, day])             | What came in on one day, and whether one more item may.                           |
+|--------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| [`JsonLines`](_autosummary/ingest.intake.html.md#ingest.intake.JsonLines)(path)                                 | An append-only log in one file, a JSON object a line, readable by its owner only. |
+| [`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)([item_bytes, person_items_per_day, ...]) | The caps of a profile, its `[limits]` table; `None` is no cap.                    |
 
 ### Exceptions
 
-| [`TooLarge`](_autosummary/ingest.intake.html.md#ingest.intake.TooLarge)(size, cap)   | An item over a cap.   |
-|------------------------------------------------------------------------|-----------------------|
+| [`OverQuota`](_autosummary/ingest.intake.html.md#ingest.intake.OverQuota)(why, \*, size[, ever])   | An item over what may come in on one day.   |
+|-------------------------------------------------------------------------------------|---------------------------------------------|
+| [`TooLarge`](_autosummary/ingest.intake.html.md#ingest.intake.TooLarge)(size, cap)                | An item over a cap.                         |
+
+### *class* ingest.intake.DayCount(events, limits, `*`, day='')
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+What came in on one day, and whether one more item may.
+
+Give it what was filed as it is filed ([`add()`](_autosummary/ingest.intake.html.md#ingest.intake.DayCount.add)): the log is read once.
+
+```pycon
+>>> log = [event("received", who="ada", bytes=300, now="2031-03-04T09:30:00Z")]
+>>> day = DayCount(log, Limits(person_items_per_day=2, bytes_per_day=1000), day="2031-03-04")
+>>> day.check(500, who="ada")
+>>> day.add(500, who="ada")
+>>> day.check(1, who="ada")
+Traceback (most recent call last):
+...
+ingest.items.OverQuota: ada has sent 2 items on 2031-03-04 (UTC), and may send 2 a day ([limits] person_items_per_day)
+>>> day.check(200, who="bob")
+>>> day.check(300, who="bob")
+Traceback (most recent call last):
+...
+ingest.items.OverQuota: 300 bytes more than the 800 of 2031-03-04 (UTC) is over 1,000 bytes a day ([limits] bytes_per_day)
+```
+
+#### add(size, `*`, who='')
+
+Count one new record.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### check(size, `*`, who='')
+
+[`OverQuota`](_autosummary/ingest.intake.html.md#ingest.intake.OverQuota) when one more item, of `size` bytes, would be over a cap of the day.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### ingest.intake.EVENTS *= ('received', 'duplicate', 'refused', 'failed', 'integrated', 'dismissed')*
 
@@ -639,7 +686,14 @@ Add one event; `OSError` when it could not be written whole.
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### *class* ingest.intake.Limits(item_bytes=None)
+#### check_writable()
+
+`OSError` when an event could not be added now.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### *class* ingest.intake.Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -649,11 +703,11 @@ A name or a value that is not understood is an error: a misspelt cap must not re
 
 ```pycon
 >>> Limits.from_dict({"item_bytes": 25_000_000})
-Limits(item_bytes=25000000)
+Limits(item_bytes=25000000, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None)
 >>> Limits.from_dict({"items_bytes": 5})
 Traceback (most recent call last):
 ...
-ValueError: [limits] has no 'items_bytes' (there is: item_bytes)
+ValueError: [limits] has no 'items_bytes' (there is: item_bytes, person_items_per_day, ...)
 ```
 
 #### *classmethod* from_dict(data)
@@ -662,6 +716,16 @@ The caps from a parsed `[limits]` table.
 
 * **Return type:**
   [`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)
+
+#### *property* of_a_day *: [bool](https://docs.python.org/3/builtins/functions.html#bool)*
+
+Whether any of them is about a whole day.
+
+### *exception* ingest.intake.OverQuota(why, `*`, size, ever=True)
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+An item over what may come in on one day. `ever` is false when no other day would take it either.
 
 ### *exception* ingest.intake.TooLarge(size, cap)
 
@@ -1282,6 +1346,8 @@ ask_expiry_days = 7
 
 [limits]                              # caps on what is filed; without them, none
 item_bytes = 25_000_000               # one item, all its files together
+person_items_per_day = 20             # new records of one `--who`; also person_bytes_per_day
+bytes_per_day = 500_000_000           # of everybody together; also items_per_day
 
 [lint]                                # overrides of ingest.lint.DEFAULT_SETTINGS
 private_terms = ["Example Client"]    # names that must never appear in kind = "research"
@@ -1317,7 +1383,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One place to tie back to: a folder or file, its kind, who reads it, how firm it is.
 
-### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None), description='', source_file=None)
+### *class* ingest.profile.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1552,7 +1618,7 @@ The last of the dates that `item` carries, as it is written there (`""`: none).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
+### ingest.record.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -1561,7 +1627,8 @@ when some of its parts must stay out of git: a first line is content too). `rete
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
 `beside` are files that a new record’s folder must have before any of the item’s own is
-there (a `.gitignore`); the record does not list them.
+there (a `.gitignore`); the record does not list them. `before_new` is called when the
+item is to be a new record, before anything of it is written: what it raises keeps it out.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
@@ -1917,7 +1984,9 @@ again, and an ask says so (integrate them a second time? by default, no).
 `source` is where it came from (a correspond reference, a URL, a Drive id); `sent`
 when it was sent or held (ISO 8601); `authors` comma-separated handles. `who` sent it
 in, for the event log (the user of an app, by the app’s id).
-More than the profile’s `[limits] item_bytes` is refused, before it is read.
+More than the profile’s `[limits] item_bytes` is refused before it is read (`error_kind`
+`too_large`). A new item over what may come in on a day is refused too: `over_quota`
+when another day would take it, `refused` when none would.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1999,7 +2068,8 @@ This is the `command` of a correspond processing rule: `correspond set-rule
 <name> ... --command "ingest take <profile>"`. Exit status 0 settles the items. One over
 the profile’s `[limits] item_bytes` is refused, and settled too: it would be refused each
 time. A rule’s runner shows nothing of a run that ends well, so `pending` counts what was
-refused and `usage` names it; when that log cannot be written the run fails instead.
+refused and `usage` names it; when that log cannot be written the run fails instead. It
+fails too for an item that another day would take (`over_quota`): the rule gives it again.
 `who` sent them in, for the event log.
 
 * **Return type:**
@@ -2077,18 +2147,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 04:44 UTC** from commit 0b49906 on branch main, for **ingest 0.0.12** (from pyproject.toml).
+This documentation was built on **2026-12-23 04:55 UTC** from commit f684d11 on branch main, for **ingest 0.0.13** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.12) is behind the latest release on PyPI (0.0.13): `pip install ingest` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 0b4990693262922edde2da2c644be11db46218a6 |
+| Commit              | f684d11c914fc627e544bdbc38379fd0ecdcd178 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2099,9 +2167,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51249296948                                                                   |
+| Run          | 51251082586                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 0b4990693262922edde2da2c644be11db46218a6 (in the history of the built commit) |
+| Event commit | f684d11c914fc627e544bdbc38379fd0ecdcd178 (in the history of the built commit) |
 
 ## Tools
 
@@ -2126,13 +2194,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.13, newer than the documented version (0.0.12).
+Latest release: 0.0.13, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 0b4990693262922edde2da2c644be11db46218a6
+git checkout f684d11c914fc627e544bdbc38379fd0ecdcd178
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

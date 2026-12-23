@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=3bbcec59"></script>
+    <script src="../../_static/documentation_options.js?v=9fc46840"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.12" />
+  <meta name="docsearch:version" content="0.0.13" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -713,7 +713,7 @@ window.runMermaid = runMermaid;</script>
                   
   <h1>Source code for ingest.intake</h1><div class="highlight"><pre>
 <span></span><span class="c1"># SPDX-License-Identifier: MIT</span>
-<span class="sd">"""Intake: how much one item may weigh, and the log of what came in.</span>
+<span class="sd">"""Intake: how much one item may weigh, how much may come in a day, and the log of what came in.</span>
 
 <span class="sd">Both sit where ``ingest file`` and ``ingest take`` (:mod:`ingest.tools`) let an item in,</span>
 <span class="sd">whether a person ran it, a correspond rule, or an app for its users. Which user it was is</span>
@@ -721,7 +721,13 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">:func:`ingest.record.file_item` itself passes neither.</span>
 
 <span class="sd">**The caps** are data, a profile's ``[limits]`` table (:class:`Limits`); without one there</span>
-<span class="sd">is no cap. An item over its cap is refused whole, before anything of it is filed.</span>
+<span class="sd">is no cap. An item over its cap is refused whole, before anything of it is filed. Those of a</span>
+<span class="sd">day (:class:`DayCount`) count, from the log, the new records of that day, in UTC: what was</span>
+<span class="sd">filed already takes nothing. A person is the one that ``who=`` names; an item that names</span>
+<span class="sd">nobody (the owner's own) counts only in the day's total. An author is not a person here:</span>
+<span class="sd">anyone can choose a handle. The name is compared as it is given: an app passes its own id of</span>
+<span class="sd">the person, not what they typed. A refusal says how much came in, of everybody when that is</span>
+<span class="sd">the cap: an app words its own for its users.</span>
 
 <span class="sd">**The log** is append-only (:class:`JsonLines`, a file per profile in the state folder): one</span>
 <span class="sd">event per thing that happened to an item (:data:`EVENTS`), with who sent it, where from, its</span>
@@ -752,10 +758,20 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.items</span><span class="w"> </span><span class="kn">import</span> <span class="n">TooLarge</span><span class="p">,</span> <span class="n">now_iso</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.items</span><span class="w"> </span><span class="kn">import</span> <span class="n">OverQuota</span><span class="p">,</span> <span class="n">TooLarge</span><span class="p">,</span> <span class="n">now_iso</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.record</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_older</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"EVENTS"</span><span class="p">,</span> <span class="s2">"JsonLines"</span><span class="p">,</span> <span class="s2">"Limits"</span><span class="p">,</span> <span class="s2">"TooLarge"</span><span class="p">,</span> <span class="s2">"check_size"</span><span class="p">,</span> <span class="s2">"event"</span><span class="p">,</span> <span class="s2">"usage"</span><span class="p">]</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
+    <span class="s2">"EVENTS"</span><span class="p">,</span>
+    <span class="s2">"DayCount"</span><span class="p">,</span>
+    <span class="s2">"JsonLines"</span><span class="p">,</span>
+    <span class="s2">"Limits"</span><span class="p">,</span>
+    <span class="s2">"OverQuota"</span><span class="p">,</span>
+    <span class="s2">"TooLarge"</span><span class="p">,</span>
+    <span class="s2">"check_size"</span><span class="p">,</span>
+    <span class="s2">"event"</span><span class="p">,</span>
+    <span class="s2">"usage"</span><span class="p">,</span>
+<span class="p">]</span>
 
 <span class="c1">#: What can happen to an item. ``received``: a new record. ``duplicate``: what it holds was</span>
 <span class="c1">#: filed already, by the same source or another. ``refused``: over a cap, nothing filed.</span>
@@ -773,19 +789,30 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    A name or a value that is not understood is an error: a misspelt cap must not read as none.</span>
 
 <span class="sd">    &gt;&gt;&gt; Limits.from_dict({"item_bytes": 25_000_000})</span>
-<span class="sd">    Limits(item_bytes=25000000)</span>
+<span class="sd">    Limits(item_bytes=25000000, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None)</span>
 <span class="sd">    &gt;&gt;&gt; Limits.from_dict({"items_bytes": 5})</span>
 <span class="sd">    Traceback (most recent call last):</span>
 <span class="sd">    ...</span>
-<span class="sd">    ValueError: [limits] has no 'items_bytes' (there is: item_bytes)</span>
+<span class="sd">    ValueError: [limits] has no 'items_bytes' (there is: item_bytes, person_items_per_day, ...)</span>
 <span class="sd">    """</span>
 
     <span class="n">item_bytes</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">person_items_per_day</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">person_bytes_per_day</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">items_per_day</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">bytes_per_day</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">of_a_day</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Whether any of them is about a whole day."""</span>
+        <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">asdict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">"_per_day"</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">asdict</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
             <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="n">value</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="nb">int</span> <span class="ow">or</span> <span class="n">value</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"[limits] </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be a whole number of bytes, not </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"[limits] </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be a whole number</span><span class="si">{</span><span class="s1">' of bytes'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="s1">'bytes'</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2">, not </span><span class="si">{</span><span class="n">value</span><span class="si">!r}</span><span class="s2">"</span>
+                <span class="p">)</span>
 
 <div class="viewcode-block" id="Limits.from_dict">
 <a class="viewcode-back" href="../../_autosummary/ingest.intake.html#ingest.intake.Limits.from_dict">[docs]</a>
@@ -807,6 +834,77 @@ window.runMermaid = runMermaid;</script>
 <span class="w">    </span><span class="sd">""":class:`TooLarge` when an item of ``size`` bytes, all its parts together, is over its cap."""</span>
     <span class="k">if</span> <span class="n">limits</span><span class="o">.</span><span class="n">item_bytes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="n">limits</span><span class="o">.</span><span class="n">item_bytes</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">TooLarge</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">limits</span><span class="o">.</span><span class="n">item_bytes</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="DayCount">
+<a class="viewcode-back" href="../../_autosummary/ingest.intake.html#ingest.intake.DayCount">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">DayCount</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What came in on one day, and whether one more item may.</span>
+
+<span class="sd">    Give it what was filed as it is filed (:meth:`add`): the log is read once.</span>
+
+<span class="sd">    &gt;&gt;&gt; log = [event("received", who="ada", bytes=300, now="2031-03-04T09:30:00Z")]</span>
+<span class="sd">    &gt;&gt;&gt; day = DayCount(log, Limits(person_items_per_day=2, bytes_per_day=1000), day="2031-03-04")</span>
+<span class="sd">    &gt;&gt;&gt; day.check(500, who="ada")</span>
+<span class="sd">    &gt;&gt;&gt; day.add(500, who="ada")</span>
+<span class="sd">    &gt;&gt;&gt; day.check(1, who="ada")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ingest.items.OverQuota: ada has sent 2 items on 2031-03-04 (UTC), and may send 2 a day ([limits] person_items_per_day)</span>
+<span class="sd">    &gt;&gt;&gt; day.check(200, who="bob")</span>
+<span class="sd">    &gt;&gt;&gt; day.check(300, who="bob")</span>
+<span class="sd">    Traceback (most recent call last):</span>
+<span class="sd">    ...</span>
+<span class="sd">    ingest.items.OverQuota: 300 bytes more than the 800 of 2031-03-04 (UTC) is over 1,000 bytes a day ([limits] bytes_per_day)</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">events</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]],</span> <span class="n">limits</span><span class="p">:</span> <span class="n">Limits</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">day</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">limits</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">day</span> <span class="o">=</span> <span class="n">limits</span><span class="p">,</span> <span class="n">day</span> <span class="ow">or</span> <span class="n">now_iso</span><span class="p">()[:</span><span class="mi">10</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_of</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">int</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># items and bytes: of all under "", of a person by name</span>
+        <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">events</span> <span class="k">if</span> <span class="n">limits</span><span class="o">.</span><span class="n">of_a_day</span> <span class="k">else</span> <span class="p">():</span>
+            <span class="k">if</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"event"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"received"</span> <span class="ow">and</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"at"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))[:</span><span class="mi">10</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">day</span><span class="p">:</span>
+                <span class="n">size</span> <span class="o">=</span> <span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"bytes"</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">size</span> <span class="k">if</span> <span class="nb">type</span><span class="p">(</span><span class="n">size</span><span class="p">)</span> <span class="ow">is</span> <span class="nb">int</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"who"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)))</span>
+
+<div class="viewcode-block" id="DayCount.add">
+<a class="viewcode-back" href="../../_autosummary/ingest.intake.html#ingest.intake.DayCount.add">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Count one new record."""</span>
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">""</span><span class="p">,</span> <span class="n">who</span><span class="p">}:</span>
+            <span class="n">count</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_of</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+            <span class="n">count</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="n">count</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+=</span> <span class="n">size</span></div>
+
+
+<div class="viewcode-block" id="DayCount.check">
+<a class="viewcode-back" href="../../_autosummary/ingest.intake.html#ingest.intake.DayCount.check">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">""":class:`OverQuota` when one more item, of ``size`` bytes, would be over a cap of the day."""</span>
+        <span class="n">rows</span> <span class="o">=</span> <span class="p">[(</span><span class="n">who</span><span class="p">,</span> <span class="s2">"person_"</span><span class="p">),</span> <span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">)]</span> <span class="k">if</span> <span class="n">who</span> <span class="k">else</span> <span class="p">[(</span><span class="s2">""</span><span class="p">,</span> <span class="s2">""</span><span class="p">)]</span>
+        <span class="n">a_day</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="p">(</span><span class="n">whose</span><span class="p">,</span> <span class="n">k</span><span class="p">):</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">limits</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">whose</span><span class="si">}{</span><span class="n">k</span><span class="si">}</span><span class="s2">_per_day"</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">whose</span> <span class="ow">in</span> <span class="n">rows</span>
+            <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"bytes"</span><span class="p">,</span> <span class="s2">"items"</span><span class="p">)</span>
+        <span class="p">}</span>
+        <span class="k">for</span> <span class="p">(</span><span class="n">whose</span><span class="p">,</span> <span class="n">k</span><span class="p">),</span> <span class="n">most</span> <span class="ow">in</span> <span class="n">a_day</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">most</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">most</span> <span class="o">&lt;</span> <span class="p">(</span><span class="n">size</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"bytes"</span> <span class="k">else</span> <span class="mi">1</span><span class="p">):</span>  <span class="c1"># an empty day would not do</span>
+                <span class="n">what</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">size</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes are"</span> <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="s2">"bytes"</span> <span class="k">else</span> <span class="s2">"one item is"</span>
+                <span class="n">why</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">what</span><span class="si">}</span><span class="s2"> over the </span><span class="si">{</span><span class="n">most</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> of any day ([limits] </span><span class="si">{</span><span class="n">whose</span><span class="si">}{</span><span class="n">k</span><span class="si">}</span><span class="s2">_per_day)"</span>
+                <span class="k">raise</span> <span class="n">OverQuota</span><span class="p">(</span><span class="n">why</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span> <span class="n">ever</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">whose</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+            <span class="n">items</span><span class="p">,</span> <span class="n">held</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_of</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+            <span class="n">most</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">a_day</span><span class="p">[</span><span class="n">whose</span><span class="p">,</span> <span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"items"</span><span class="p">,</span> <span class="s2">"bytes"</span><span class="p">)}</span>
+            <span class="n">on</span><span class="p">,</span> <span class="n">sender</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">day</span><span class="si">}</span><span class="s2"> (UTC)"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> has sent"</span> <span class="k">if</span> <span class="n">name</span> <span class="k">else</span> <span class="s2">"there came in"</span>
+            <span class="k">if</span> <span class="n">most</span><span class="p">[</span><span class="s2">"bytes"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">held</span> <span class="o">+</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="n">most</span><span class="p">[</span><span class="s2">"bytes"</span><span class="p">]:</span>
+                <span class="n">said</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">size</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes more than the </span><span class="si">{</span><span class="n">held</span><span class="si">:</span><span class="s2">,</span><span class="si">}{</span><span class="sa">f</span><span class="s1">' of </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1">'</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="n">name</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="s1">''</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="n">on</span><span class="si">}</span><span class="s2"> is over"</span>
+                <span class="n">cap</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">most</span><span class="p">[</span><span class="s1">'bytes'</span><span class="p">]</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> bytes a day ([limits] </span><span class="si">{</span><span class="n">whose</span><span class="si">}</span><span class="s2">bytes_per_day)"</span>
+                <span class="k">raise</span> <span class="n">OverQuota</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">cap</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">most</span><span class="p">[</span><span class="s2">"items"</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">items</span> <span class="o">&gt;=</span> <span class="n">most</span><span class="p">[</span><span class="s2">"items"</span><span class="p">]:</span>
+                <span class="n">may</span> <span class="o">=</span> <span class="s2">"may send"</span> <span class="k">if</span> <span class="n">name</span> <span class="k">else</span> <span class="s2">"the cap is"</span>
+                <span class="n">cap</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">may</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">most</span><span class="p">[</span><span class="s1">'items'</span><span class="p">]</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> a day ([limits] </span><span class="si">{</span><span class="n">whose</span><span class="si">}</span><span class="s2">items_per_day)"</span>
+                <span class="k">raise</span> <span class="n">OverQuota</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">sender</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">items</span><span class="si">:</span><span class="s2">,</span><span class="si">}</span><span class="s2"> items on </span><span class="si">{</span><span class="n">on</span><span class="si">}</span><span class="s2">, and </span><span class="si">{</span><span class="n">cap</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">)</span></div>
+</div>
 
 
 
@@ -882,6 +980,15 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">line</span> <span class="o">=</span> <span class="n">line</span> <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="k">else</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="o">+</span> <span class="n">line</span>
             <span class="k">if</span> <span class="n">f</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">line</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="n">line</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="ne">OSError</span><span class="p">(</span><span class="s2">"the event was written only in part"</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="JsonLines.check_writable">
+<a class="viewcode-back" href="../../_autosummary/ingest.intake.html#ingest.intake.JsonLines.check_writable">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_writable</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""``OSError`` when an event could not be added now."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="s2">"ab"</span><span class="p">,</span> <span class="n">opener</span><span class="o">=</span><span class="n">_open_private</span><span class="p">):</span>
+            <span class="k">pass</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__iter__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]:</span>

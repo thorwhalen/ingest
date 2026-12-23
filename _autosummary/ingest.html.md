@@ -87,7 +87,7 @@ The parts as bytes (text is encoded as UTF-8).
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None), description='', source_file=None)
+### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None), description='', source_file=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -165,7 +165,7 @@ the rule runs, so the agent never has to repeat it. `policy` replaces `default_r
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Decision`](ingest.gate.html.md#ingest.gate.Decision)]
 
-### ingest.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
+### ingest.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -174,7 +174,8 @@ when some of its parts must stay out of git: a first line is content too). `rete
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
 `beside` are files that a new record’s folder must have before any of the item’s own is
-there (a `.gitignore`); the record does not list them.
+there (a `.gitignore`); the record does not list them. `before_new` is called when the
+item is to be a new record, before anything of it is written: what it raises keeps it out.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
@@ -257,7 +258,7 @@ filed again, so the original’s hash keeps meaning the original.
 | [`gate`](ingest.gate.html.md#module-ingest.gate)       | The gate: which proposals are done now, which are told in the digest, which wait for the owner.         |
 |--------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | [`guard`](ingest.guard.html.md#module-ingest.guard)     | Guards that keep verbatim material out of places it must not reach.                                     |
-| [`intake`](ingest.intake.html.md#module-ingest.intake)   | Intake: how much one item may weigh, and the log of what came in.                                       |
+| [`intake`](ingest.intake.html.md#module-ingest.intake)   | Intake: how much one item may weigh, how much may come in a day, and the log of what came in.           |
 | [`items`](ingest.items.html.md#module-ingest.items)     | Items: whatever arrives, normalised before it is filed.                                                 |
 | [`kb`](ingest.kb.html.md#module-ingest.kb)           | Read a knowledge base: the rows of its registers, and the sentences of the pages written from them.     |
 | [`lint`](ingest.lint.html.md#module-ingest.lint)       | Lint a knowledge base: claims that are stale, unsourced or in the wrong place, as proposals.            |

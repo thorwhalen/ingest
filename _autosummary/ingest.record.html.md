@@ -151,7 +151,7 @@ The last of the dates that `item` carries, as it is written there (`""`: none).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### ingest.record.file_item(item, `*`, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None)
+### ingest.record.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -160,7 +160,8 @@ when some of its parts must stay out of git: a first line is content too). `rete
 names the profile’s retention class, recorded with the record. `existing` is the list of
 records already in the store, when the caller files a batch (read once, appended to here).
 `beside` are files that a new record’s folder must have before any of the item’s own is
-there (a `.gitignore`); the record does not list them.
+there (a `.gitignore`); the record does not list them. `before_new` is called when the
+item is to be a new record, before anything of it is written: what it raises keeps it out.
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.

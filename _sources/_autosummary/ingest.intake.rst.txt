@@ -22,6 +22,7 @@ ingest.intake
 
    .. autosummary::
    
+      DayCount
       JsonLines
       Limits
    
@@ -29,5 +30,6 @@ ingest.intake
 
    .. autosummary::
    
+      OverQuota
       TooLarge
    

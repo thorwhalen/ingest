@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=3bbcec59"></script>
+    <script src="../../_static/documentation_options.js?v=9fc46840"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.12" />
+  <meta name="docsearch:version" content="0.0.13" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -769,7 +769,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">weakref</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">,</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">suppress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span><span class="p">,</span> <span class="n">timezone</span>
@@ -1569,6 +1569,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">also_read</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
     <span class="n">existing</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">beside</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">before_new</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Filed</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.</span>
 
@@ -1577,7 +1578,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    names the profile's retention class, recorded with the record. ``existing`` is the list of</span>
 <span class="sd">    records already in the store, when the caller files a batch (read once, appended to here).</span>
 <span class="sd">    ``beside`` are files that a new record's folder must have before any of the item's own is</span>
-<span class="sd">    there (a ``.gitignore``); the record does not list them.</span>
+<span class="sd">    there (a ``.gitignore``); the record does not list them. ``before_new`` is called when the</span>
+<span class="sd">    item is to be a new record, before anything of it is written: what it raises keeps it out.</span>
 
 <span class="sd">    A changed item supersedes the earlier record of the same source, unless the source is</span>
 <span class="sd">    only a file name (``file:...``), which says nothing about identity.</span>
@@ -1649,6 +1651,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">comes_late</span> <span class="ow">and</span> <span class="p">(</span><span class="n">held</span> <span class="o">:=</span> <span class="n">_holder</span><span class="p">(</span><span class="n">parts</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">existing</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">))</span> <span class="ow">and</span> <span class="p">(</span><span class="n">line</span> <span class="o">:=</span> <span class="n">_line_of</span><span class="p">(</span><span class="n">held</span><span class="p">,</span> <span class="n">key</span><span class="p">)):</span>
         <span class="c1"># its source once sent what another one's record holds, and has moved on: noted then</span>
         <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">held</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">again</span><span class="o">=</span><span class="n">line</span><span class="p">)</span>
+    <span class="n">before_new</span><span class="p">()</span>
     <span class="n">stands</span> <span class="o">=</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">if</span> <span class="n">comes_late</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">supersedes</span> <span class="o">=</span> <span class="n">latest</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span> <span class="k">if</span> <span class="n">has_own</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">comes_late</span> <span class="k">else</span> <span class="kc">None</span>
     <span class="n">title</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">title</span> <span class="k">if</span> <span class="n">title_visible</span> <span class="k">else</span> <span class="n">_plain_title</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">kind</span><span class="p">,</span> <span class="n">key</span><span class="p">)</span>

@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=3bbcec59"></script>
+    <script src="../_static/documentation_options.js?v=9fc46840"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.12" />
+  <meta name="docsearch:version" content="0.0.13" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -398,13 +398,19 @@
                   
   <section id="module-ingest.intake">
 <span id="ingest-intake"></span><h1>ingest.intake<a class="headerlink" href="#module-ingest.intake" title="Link to this heading">#</a></h1>
-<p>Intake: how much one item may weigh, and the log of what came in.</p>
+<p>Intake: how much one item may weigh, how much may come in a day, and the log of what came in.</p>
 <p>Both sit where <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">file</span></code> and <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">take</span></code> (<a class="reference internal" href="ingest.tools.html#module-ingest.tools" title="ingest.tools"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.tools</span></code></a>) let an item in,
 whether a person ran it, a correspond rule, or an app for its users. Which user it was is
 for that caller to say (<code class="docutils literal notranslate"><span class="pre">who=</span></code>); nothing here signs anyone in. Library code that calls
 <a class="reference internal" href="ingest.record.html#ingest.record.file_item" title="ingest.record.file_item"><code class="xref py py-func docutils literal notranslate"><span class="pre">ingest.record.file_item()</span></code></a> itself passes neither.</p>
 <p><strong>The caps</strong> are data, a profile’s <code class="docutils literal notranslate"><span class="pre">[limits]</span></code> table (<a class="reference internal" href="#ingest.intake.Limits" title="ingest.intake.Limits"><code class="xref py py-class docutils literal notranslate"><span class="pre">Limits</span></code></a>); without one there
-is no cap. An item over its cap is refused whole, before anything of it is filed.</p>
+is no cap. An item over its cap is refused whole, before anything of it is filed. Those of a
+day (<a class="reference internal" href="#ingest.intake.DayCount" title="ingest.intake.DayCount"><code class="xref py py-class docutils literal notranslate"><span class="pre">DayCount</span></code></a>) count, from the log, the new records of that day, in UTC: what was
+filed already takes nothing. A person is the one that <code class="docutils literal notranslate"><span class="pre">who=</span></code> names; an item that names
+nobody (the owner’s own) counts only in the day’s total. An author is not a person here:
+anyone can choose a handle. The name is compared as it is given: an app passes its own id of
+the person, not what they typed. A refusal says how much came in, of everybody when that is
+the cap: an app words its own for its users.</p>
 <p><strong>The log</strong> is append-only (<a class="reference internal" href="#ingest.intake.JsonLines" title="ingest.intake.JsonLines"><code class="xref py py-class docutils literal notranslate"><span class="pre">JsonLines</span></code></a>, a file per profile in the state folder): one
 event per thing that happened to an item (<a class="reference internal" href="#ingest.intake.EVENTS" title="ingest.intake.EVENTS"><code class="xref py py-data docutils literal notranslate"><span class="pre">EVENTS</span></code></a>), with who sent it, where from, its
 size and its record. The content of an item is never in it; the words of a title can be, as a
@@ -448,10 +454,13 @@ the index. <a class="reference internal" href="#ingest.intake.usage" title="inge
 <p class="rubric">Classes</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.intake.JsonLines" title="ingest.intake.JsonLines"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JsonLines</span></code></a>(path)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.intake.DayCount" title="ingest.intake.DayCount"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DayCount</span></code></a>(events, limits, *[, day])</p></td>
+<td><p>What came in on one day, and whether one more item may.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.intake.JsonLines" title="ingest.intake.JsonLines"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JsonLines</span></code></a>(path)</p></td>
 <td><p>An append-only log in one file, a JSON object a line, readable by its owner only.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.intake.Limits" title="ingest.intake.Limits"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Limits</span></code></a>([item_bytes])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.intake.Limits" title="ingest.intake.Limits"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Limits</span></code></a>([item_bytes, person_items_per_day, ...])</p></td>
 <td><p>The caps of a profile, its <code class="docutils literal notranslate"><span class="pre">[limits]</span></code> table; <code class="docutils literal notranslate"><span class="pre">None</span></code> is no cap.</p></td>
 </tr>
 </tbody>
@@ -460,12 +469,62 @@ the index. <a class="reference internal" href="#ingest.intake.usage" title="inge
 <p class="rubric">Exceptions</p>
 <div class="pst-scrollable-table-container"><table class="autosummary longtable table">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.intake.TooLarge" title="ingest.intake.TooLarge"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TooLarge</span></code></a>(size, cap)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.intake.OverQuota" title="ingest.intake.OverQuota"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OverQuota</span></code></a>(why, *, size[, ever])</p></td>
+<td><p>An item over what may come in on one day.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.intake.TooLarge" title="ingest.intake.TooLarge"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TooLarge</span></code></a>(size, cap)</p></td>
 <td><p>An item over a cap.</p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<dl class="py class">
+<dt class="sig sig-object py" id="ingest.intake.DayCount">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.intake.</span></span><span class="sig-name descname"><span class="pre">DayCount</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">events</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limits</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">day</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/intake.html#DayCount"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.intake.DayCount" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
+<p>What came in on one day, and whether one more item may.</p>
+<p>Give it what was filed as it is filed (<a class="reference internal" href="#ingest.intake.DayCount.add" title="ingest.intake.DayCount.add"><code class="xref py py-meth docutils literal notranslate"><span class="pre">add()</span></code></a>): the log is read once.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">log</span> <span class="o">=</span> <span class="p">[</span><span class="n">event</span><span class="p">(</span><span class="s2">"received"</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="s2">"ada"</span><span class="p">,</span> <span class="nb">bytes</span><span class="o">=</span><span class="mi">300</span><span class="p">,</span> <span class="n">now</span><span class="o">=</span><span class="s2">"2031-03-04T09:30:00Z"</span><span class="p">)]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">day</span> <span class="o">=</span> <span class="n">DayCount</span><span class="p">(</span><span class="n">log</span><span class="p">,</span> <span class="n">Limits</span><span class="p">(</span><span class="n">person_items_per_day</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">bytes_per_day</span><span class="o">=</span><span class="mi">1000</span><span class="p">),</span> <span class="n">day</span><span class="o">=</span><span class="s2">"2031-03-04"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">day</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="mi">500</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="s2">"ada"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">day</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="mi">500</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="s2">"ada"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">day</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="s2">"ada"</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">ingest.items.OverQuota</span>: <span class="n">ada has sent 2 items on 2031-03-04 (UTC), and may send 2 a day ([limits] person_items_per_day)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">day</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="mi">200</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="s2">"bob"</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">day</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="mi">300</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="s2">"bob"</span><span class="p">)</span>
+<span class="gt">Traceback (most recent call last):</span>
+<span class="c">...</span>
+<span class="gr">ingest.items.OverQuota</span>: <span class="n">300 bytes more than the 800 of 2031-03-04 (UTC) is over 1,000 bytes a day ([limits] bytes_per_day)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="ingest.intake.DayCount.add">
+<span class="sig-name descname"><span class="pre">add</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">size</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">who</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/intake.html#DayCount.add"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.intake.DayCount.add" title="Link to this definition">#</a></dt>
+<dd><p>Count one new record.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="ingest.intake.DayCount.check">
+<span class="sig-name descname"><span class="pre">check</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">size</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">who</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/intake.html#DayCount.check"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.intake.DayCount.check" title="Link to this definition">#</a></dt>
+<dd><p><a class="reference internal" href="#ingest.intake.OverQuota" title="ingest.intake.OverQuota"><code class="xref py py-class docutils literal notranslate"><span class="pre">OverQuota</span></code></a> when one more item, of <code class="docutils literal notranslate"><span class="pre">size</span></code> bytes, would be over a cap of the day.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="ingest.intake.EVENTS">
 <span class="sig-prename descclassname"><span class="pre">ingest.intake.</span></span><span class="sig-name descname"><span class="pre">EVENTS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('received',</span> <span class="pre">'duplicate',</span> <span class="pre">'refused',</span> <span class="pre">'failed',</span> <span class="pre">'integrated',</span> <span class="pre">'dismissed')</span></span><a class="headerlink" href="#ingest.intake.EVENTS" title="Link to this definition">#</a></dt>
@@ -503,20 +562,31 @@ cut short when a machine went down, is passed over, and the next event starts a 
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="ingest.intake.JsonLines.check_writable">
+<span class="sig-name descname"><span class="pre">check_writable</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/intake.html#JsonLines.check_writable"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.intake.JsonLines.check_writable" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">OSError</span></code> when an event could not be added now.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="ingest.intake.Limits">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.intake.</span></span><span class="sig-name descname"><span class="pre">Limits</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">item_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/intake.html#Limits"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.intake.Limits" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.intake.</span></span><span class="sig-name descname"><span class="pre">Limits</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">item_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">person_items_per_day</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">person_bytes_per_day</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">items_per_day</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bytes_per_day</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/intake.html#Limits"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.intake.Limits" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The caps of a profile, its <code class="docutils literal notranslate"><span class="pre">[limits]</span></code> table; <code class="docutils literal notranslate"><span class="pre">None</span></code> is no cap.</p>
 <p>A name or a value that is not understood is an error: a misspelt cap must not read as none.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">Limits</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"item_bytes"</span><span class="p">:</span> <span class="mi">25_000_000</span><span class="p">})</span>
-<span class="go">Limits(item_bytes=25000000)</span>
+<span class="go">Limits(item_bytes=25000000, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">Limits</span><span class="o">.</span><span class="n">from_dict</span><span class="p">({</span><span class="s2">"items_bytes"</span><span class="p">:</span> <span class="mi">5</span><span class="p">})</span>
 <span class="gt">Traceback (most recent call last):</span>
 <span class="c">...</span>
-<span class="gr">ValueError</span>: <span class="n">[limits] has no 'items_bytes' (there is: item_bytes)</span>
+<span class="gr">ValueError</span>: <span class="n">[limits] has no 'items_bytes' (there is: item_bytes, person_items_per_day, ...)</span>
 </pre></div>
 </div>
 <dl class="field-list simple">
@@ -532,6 +602,21 @@ cut short when a machine went down, is passed over, and the next event starts a 
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="ingest.intake.Limits.of_a_day">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">of_a_day</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#ingest.intake.Limits.of_a_day" title="Link to this definition">#</a></dt>
+<dd><p>Whether any of them is about a whole day.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="ingest.intake.OverQuota">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.intake.</span></span><span class="sig-name descname"><span class="pre">OverQuota</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">why</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ever</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/items.html#OverQuota"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.intake.OverQuota" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#ValueError" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">ValueError</span></code></a></p>
+<p>An item over what may come in on one day. <code class="docutils literal notranslate"><span class="pre">ever</span></code> is false when no other day would take it either.</p>
+<dl class="field-list simple">
+</dl>
 </dd></dl>
 
 <dl class="py exception">
@@ -634,15 +719,23 @@ unless it has the size of the refused one.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.DayCount"><code class="docutils literal notranslate"><span class="pre">DayCount</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.DayCount.add"><code class="docutils literal notranslate"><span class="pre">DayCount.add()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.DayCount.check"><code class="docutils literal notranslate"><span class="pre">DayCount.check()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.EVENTS"><code class="docutils literal notranslate"><span class="pre">EVENTS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.JsonLines"><code class="docutils literal notranslate"><span class="pre">JsonLines</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.JsonLines.append"><code class="docutils literal notranslate"><span class="pre">JsonLines.append()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.JsonLines.check_writable"><code class="docutils literal notranslate"><span class="pre">JsonLines.check_writable()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.Limits"><code class="docutils literal notranslate"><span class="pre">Limits</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.Limits.from_dict"><code class="docutils literal notranslate"><span class="pre">Limits.from_dict()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.Limits.of_a_day"><code class="docutils literal notranslate"><span class="pre">Limits.of_a_day</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.OverQuota"><code class="docutils literal notranslate"><span class="pre">OverQuota</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.TooLarge"><code class="docutils literal notranslate"><span class="pre">TooLarge</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.check_size"><code class="docutils literal notranslate"><span class="pre">check_size()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.intake.event"><code class="docutils literal notranslate"><span class="pre">event()</span></code></a></li>

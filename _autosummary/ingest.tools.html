@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=3bbcec59"></script>
+    <script src="../_static/documentation_options.js?v=9fc46840"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.12" />
+  <meta name="docsearch:version" content="0.0.13" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -518,7 +518,9 @@ again, and an ask says so (integrate them a second time? by default, no).</p>
 <p><code class="docutils literal notranslate"><span class="pre">source</span></code> is where it came from (a correspond reference, a URL, a Drive id); <code class="docutils literal notranslate"><span class="pre">sent</span></code>
 when it was sent or held (ISO 8601); <code class="docutils literal notranslate"><span class="pre">authors</span></code> comma-separated handles. <code class="docutils literal notranslate"><span class="pre">who</span></code> sent it
 in, for the event log (the user of an app, by the app’s id).
-More than the profile’s <code class="docutils literal notranslate"><span class="pre">[limits]</span> <span class="pre">item_bytes</span></code> is refused, before it is read.</p>
+More than the profile’s <code class="docutils literal notranslate"><span class="pre">[limits]</span> <span class="pre">item_bytes</span></code> is refused before it is read (<code class="docutils literal notranslate"><span class="pre">error_kind</span></code>
+<code class="docutils literal notranslate"><span class="pre">too_large</span></code>). A new item over what may come in on a day is refused too: <code class="docutils literal notranslate"><span class="pre">over_quota</span></code>
+when another day would take it, <code class="docutils literal notranslate"><span class="pre">refused</span></code> when none would.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -626,7 +628,8 @@ thread), titled <code class="docutils literal notranslate"><span class="pre">tit
 <span class="pre">&lt;name&gt;</span> <span class="pre">...</span> <span class="pre">--command</span> <span class="pre">&quot;ingest</span> <span class="pre">take</span> <span class="pre">&lt;profile&gt;&quot;</span></code>. Exit status 0 settles the items. One over
 the profile’s <code class="docutils literal notranslate"><span class="pre">[limits]</span> <span class="pre">item_bytes</span></code> is refused, and settled too: it would be refused each
 time. A rule’s runner shows nothing of a run that ends well, so <code class="docutils literal notranslate"><span class="pre">pending</span></code> counts what was
-refused and <code class="docutils literal notranslate"><span class="pre">usage</span></code> names it; when that log cannot be written the run fails instead.
+refused and <code class="docutils literal notranslate"><span class="pre">usage</span></code> names it; when that log cannot be written the run fails instead. It
+fails too for an item that another day would take (<code class="docutils literal notranslate"><span class="pre">over_quota</span></code>): the rule gives it again.
 <code class="docutils literal notranslate"><span class="pre">who</span></code> sent them in, for the event log.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
