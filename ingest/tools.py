@@ -222,7 +222,7 @@ def _again_proposal(record: dict[str, Any], again: dict[str, Any]) -> Proposal:
 _SOURCE = "source"
 
 
-def _back_proposal(record: dict[str, Any], latest: dict[str, Any]) -> Proposal:
+def _back_proposal(record: dict[str, Any], latest: dict[str, Any], *, sent: str = "") -> Proposal:
     """Whether a source went back to what ``record`` holds, from ``latest``, which it said last.
 
     One question each time the source comes to ``latest``: the key holds how often it went
@@ -242,6 +242,7 @@ def _back_proposal(record: dict[str, Any], latest: dict[str, Any]) -> Proposal:
         why="no: the dates cannot tell a change back from an old copy sent again",
         default=f"{over} stands",
         duplicate=True,
+        sent=sent,
         key=hashlib.sha256(f"back|{record['id']}|{over}|{turn}".encode()).hexdigest()[:16],
     )
 
@@ -260,7 +261,7 @@ def _ask_of_duplicates(
     proposals = {}
     for f in filed:
         if _still_in_doubt(f, existing):
-            p = _back_proposal(f.record, f.in_doubt)
+            p = _back_proposal(f.record, f.in_doubt, sent=f.sent)
             proposals.setdefault(p.key, p)
         if f.again and "round" in f.again and not _pending([f.record]):
             p = _again_proposal(f.record, f.again)
@@ -555,7 +556,10 @@ def pending(profile: str) -> dict[str, Any]:
         for r in rows
     )
     for stands, late in to_check.items():
-        text += f"\n{stands} is dated after the day it came, so what came since was taken for older: {', '.join(late)}"
+        text += (
+            f"\n{stands} has a date after the day it came, so what came since was taken for older: "
+            f"{', '.join(late)}. Correct that date in its record.yaml, then file those again"
+        )
     if to_check:
         also = f"; {len(to_check)} date(s) to check{also}"
     return {
@@ -965,7 +969,7 @@ def _answer(key: str, reply: str, p: Profile) -> dict[str, Any]:
             try:
                 moved_on = back and not _is_open_question(key, record, store)
                 if back and not moved_on:
-                    _record.go_back(record, store=store)
+                    _record.go_back(record, store=store, sent=asked["proposal"].get("sent") or "")
                 elif not back:
                     _record.reopen(record, "integrate again: the same material came again", store=store)
             except KeyError:

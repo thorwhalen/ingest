@@ -13,7 +13,7 @@ came from, when, a sha256 for every file (fixity, in the manner of BagIt's
     integration: {status: none, into: [], outstanding: ""}
 
 Filing is idempotent: the ``key`` of a record is the hash of its source and its content,
-so filing the same item twice changes nothing, and a changed item (an edited message, a
+so filing the same item twice changes nothing but the note of when it came, and a changed item (an edited message, a
 fuller transcript) becomes a new record that ``supersedes`` the old one. The record is
 never edited after the fact except through :func:`set_status`, :func:`add_edit`,
 :func:`reopen` and a second arrival, which keep a dated trail.
@@ -195,6 +195,8 @@ class Filed:
     again: Mapping[str, Any] | None = None
     in_doubt: Mapping[str, Any] | None = None
     older_than: str | None = None
+    #: with ``in_doubt``: the date the item has, for :func:`go_back`
+    sent: str = ""
 
     @property
     def id(self) -> str:
@@ -221,7 +223,13 @@ def _of_source(ref: str, records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The records of one source (none when it is only a file name, which identifies nothing)."""
     if ref.startswith("file:"):
         return []
-    return [r for r in records if (r.get("source") or {}).get("ref") == ref and r.get("schema") == SCHEMA]
+    return [r for r in records if r.get("schema") == SCHEMA and _ref_of(r) == ref]
+
+
+def _ref_of(said: Any) -> str | None:
+    """The source a record or a line names, or ``None``: somebody may have written it by hand."""
+    source = said.get("source") if isinstance(said, Mapping) else None
+    return source.get("ref") if isinstance(source, Mapping) else None
 
 
 def _live(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -245,8 +253,19 @@ def _lines_of(ref: str, records: list[dict[str, Any]]) -> list[tuple[dict[str, A
         for r in records
         if r.get("schema") == SCHEMA
         for line in r.get("received_again") or ()
-        if (line.get("source") or {}).get("ref") == ref
+        if _ref_of(line) == ref
     ]
+
+
+def _last_line(
+    lines: list[tuple[dict[str, Any], Mapping[str, Any]]],
+) -> tuple[dict[str, Any] | None, Mapping[str, Any] | None]:
+    """Of ``(record, line)`` pairs of one source, the one it said last."""
+    last, last_line = None, None
+    for record, line in sorted(lines, key=lambda pair: str(pair[1].get("at") or "")):
+        if last_line is None or _is_later(_dates_of_line(line), _dates_of_line(last_line)) is not False:
+            last, last_line = record, line
+    return last, last_line
 
 
 def _dates_of_line(line: Mapping[str, Any]) -> dict[str, str]:
@@ -267,10 +286,7 @@ def said_last(ref: str, records: list[dict[str, Any]]) -> dict[str, Any] | None:
     of_source = _of_source(ref, records)
     if live := _live(of_source):
         return max(live, key=_arrived)
-    last, last_line = None, None
-    for record, line in sorted(_lines_of(ref, records), key=lambda pair: str(pair[1].get("at") or "")):
-        if last_line is None or _is_later(_dates_of_line(line), _dates_of_line(last_line)) is not False:
-            last, last_line = record, line
+    last, _ = _last_line(_lines_of(ref, records))
     return last or max(of_source, key=_arrived, default=None)
 
 
@@ -366,11 +382,15 @@ def _is_later(dates: Mapping[str, str], than: Mapping[str, str]) -> bool | None:
     return True if a[0] - unsure > b[1] else None
 
 
-def _is_newer(dates: Mapping[str, str], record: Mapping[str, Any]) -> bool | None:
+def _is_newer(dates: Mapping[str, str], record: Mapping[str, Any], *, ref: str = "") -> bool | None:
     """Whether an item of these dates came after its source last said what ``record`` holds.
 
     When it said that without a date, all that is known is that it had by the time it arrived.
+    ``ref`` is that source when the record may be another one's, which said it at dates of its own.
     """
+    if ref and _ref_of(record) != ref:
+        _, line = _last_line(_lines_of(ref, [record]))
+        return _is_after_line(dates, line) if line else None
     later = _comes_after(dates, _dates_of(record), arrived=_arrived(record))
     if later and (repeated := record.get("repeated")):
         return _is_later(dates, {"sent": repeated}) or None
@@ -383,47 +403,58 @@ def _comes_after(dates: Mapping[str, str], held: Mapping[str, str], *, arrived: 
     return _is_later(dates, {"sent": arrived}) or None
 
 
+def _is_after_line(dates: Mapping[str, str], line: Mapping[str, Any]) -> bool | None:
+    return _comes_after(dates, _dates_of_line(line), arrived=str(line.get("at") or ""))
+
+
 def _comes_late(ref: str, dates: Mapping[str, str], records: list[dict[str, Any]]) -> bool:
     """Whether an item of these dates is older than anything its source ``ref`` said.
 
     Anything, not only the last: that may have no date.
     """
     return any(_is_newer(dates, r) is False for r in _of_source(ref, records)) or any(
-        _comes_after(dates, _dates_of_line(line), arrived=str(line.get("at") or "")) is False
-        for _, line in _lines_of(ref, records)
+        _is_after_line(dates, line) is False for _, line in _lines_of(ref, records)
     )
 
 
 def taken_for_older(records: list[dict[str, Any]]) -> dict[str, list[str]]:
-    """The records that stand on a date that cannot be right, each with what was filed as older than it.
+    """The records with a date that cannot be right, each with what was filed as an older version because of it.
 
-    A date well after the moment the record arrived is a mistake (2301 for 2031), and until
-    then every change of that source is taken for an older version. Those that somebody has
-    integrated all the same are left out.
+    A date well after the moment it came is a mistake (2301 for 2031), and until then every
+    change of that source is taken for an older version, whatever that source says last by now.
+    Left out are those that somebody has integrated all the same, and those of a source that
+    has moved on since.
     """
-    by_id = {r["id"]: r for r in records if r.get("schema") == SCHEMA}
-    late: dict[str, list[str]] = {}
-    for r in by_id.values():
-        stands = by_id.get(str(r.get("older_than")))
-        if stands is None or r.get("superseded_by") != stands["id"] or _integrated(r):
+    found: dict[str, list[str]] = {}
+    for r in records:
+        ref = _ref_of(r)
+        if not (older := r.get("older_than")) or r.get("superseded_by") != older or _integrated(r):
             continue
-        if _is_later(_last_as_sent(_dates_of(stands)), {"sent": _arrived(stands)}):
-            late.setdefault(stands["id"], []).append(r["id"])
-    return {i: ids for i, ids in late.items() if _stands(by_id[i], records)}
+        if not ref or (said_last(ref, records) or {}).get("id") != older:
+            continue
+        for wrong in _wrongly_dated(ref, records):
+            if wrong != r["id"]:
+                found.setdefault(wrong, []).append(r["id"])
+    return found
 
 
-def _last_as_sent(dates: Mapping[str, str]) -> dict[str, str]:
-    return {"sent": _last_date(dates.get("sent"), dates)}
-
-
-def _stands(record: Mapping[str, Any], records: list[dict[str, Any]]) -> bool:
-    latest = said_last(record["source"]["ref"], records)
-    return latest is not None and latest["id"] == record["id"]
+def _wrongly_dated(ref: str, records: list[dict[str, Any]]) -> list[str]:
+    """The records that keep a date of the source ``ref`` well after the moment it came."""
+    said = [(r, _dates(r.get("sent"), r.get("native")), _arrived(r)) for r in _of_source(ref, records)]
+    said += [(r, _dates_of(r), str((r.get("last_said") or {}).get("at") or "")) for r, _, _ in said]
+    said += [(r, _dates_of_line(line), str(line.get("at") or "")) for r, line in _lines_of(ref, records)]
+    wrong = [
+        r["id"]
+        for r, dates, came in said
+        if any(_is_later({"sent": date}, {"sent": came}) for date in dates.values())
+    ]
+    return list(dict.fromkeys(wrong))
 
 
 def _line_of(record: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
     """The ``received_again`` line of one arrival, if ``record`` has it."""
-    return next((a for a in record.get("received_again") or () if a.get("key") == key), None)
+    lines = record.get("received_again") or ()
+    return next((a for a in lines if isinstance(a, Mapping) and a.get("key") == key), None)
 
 
 def _holder(
@@ -476,18 +507,36 @@ def _receive_again(
     store: MutableMapping[str, bytes],
     title: str,
     comes_late: bool = False,
+    goes_back: bool = False,
 ) -> Mapping[str, Any]:
     """Note on ``record`` that the same material came again; once per arrival, with its last dates.
 
     ``round`` counts how often the record had been reopened by then. It is there only when
     the record was integrated, so that there is something to ask. A record superseded before
     anybody integrated it waits to be integrated again: another source still says it. Unless
-    that one has said something else since (``comes_late``).
+    that one has said something else since (``comes_late``). When it had, and now says this
+    again at a later date (``goes_back``), it is as if it had not said it before.
     """
     dates = _dates(item.sent, item.native)
+
+    def reopen(r, line):
+        if _integrated(r):
+            events = (str(h.get("event", "")) for h in r.get("history") or ())
+            line["round"] = sum(event.startswith(REOPENED) for event in events)
+        elif was := r.pop("superseded_by", None):
+            event = f"still to integrate: {item.source} sent it too (it was superseded by {was})"
+            r.setdefault("history", []).append({"at": now_iso(), "event": event})
+
     if line := _line_of(record, key):
-        if _comes_after(dates, _dates_of_line(line), arrived=str(line.get("at") or "")):
-            _update_in_place(record, lambda r: _line_of(r, key).update(dates=dates), store=store)
+
+        def say_later(r):
+            line = _line_of(r, key)
+            line["dates"] = dates
+            if goes_back and not comes_late:
+                reopen(r, line)
+
+        if _is_after_line(dates, line):
+            _update_in_place(record, say_later, store=store)
         return _line_of(record, key)
     entry = {
         "key": key,
@@ -500,15 +549,11 @@ def _receive_again(
     }
     if dates.keys() - {"sent"}:
         entry["dates"] = dates
-    if _integrated(record) and not comes_late:
-        events = (str(h.get("event", "")) for h in record.get("history") or ())
-        entry["round"] = sum(event.startswith(REOPENED) for event in events)
 
     def note(r):
+        if not comes_late:
+            reopen(r, entry)
         r.setdefault("received_again", []).append(entry)
-        if not comes_late and not _integrated(r) and (was := r.pop("superseded_by", None)):
-            event = f"still to integrate: {item.source} sent it too (it was superseded by {was})"
-            r.setdefault("history", []).append({"at": now_iso(), "event": event})
 
     _update_in_place(record, note, store=store)
     return entry
@@ -667,16 +712,22 @@ def _go_back(
     _update_in_place(record, back, store=store)
 
 
-def go_back(record_id: str, *, store: MutableMapping[str, bytes]) -> dict[str, Any]:
+def go_back(record_id: str, *, store: MutableMapping[str, bytes], sent: str = "") -> dict[str, Any]:
     """Take it that the source of a record says again what that record holds, whatever it said last.
 
-    When it did is not known, only that it was after what it said before: that date is kept, or,
-    when that has none, the record's own.
+    It did after what it said before: that date is kept, or, when that has none, the record's
+    own. Unless ``sent``, the date of the item that says it again, comes after them.
     """
     record = read_record(record_id, store=store)
-    latest = said_last(record["source"]["ref"], list(iter_records(store=store)))
+    ref = record["source"]["ref"]
+    latest = said_last(ref, list(iter_records(store=store)))
     if latest and latest["id"] != record_id:
-        dates = next((d for d in map(_dates_of, (latest, record)) if _span(d)), {})
+        _, line = _last_line(_lines_of(ref, [latest]))
+        before = _dates_of(latest) if _ref_of(latest) == ref else _dates_of_line(line or {})
+        dates = next((d for d in (before, _dates_of(record)) if _span(d)), {})
+        given = {"sent": sent}
+        if _span(given) and (not dates or _is_later(given, {"sent": _last_date(dates.get("sent"), dates)})):
+            dates = given
         _go_back(record, latest, dates, store=store)
     return record
 
@@ -688,13 +739,17 @@ def _say_again(
 
     Without them an older payload that arrives late would look newer than what the source says.
     When the record has dates and the item none, the time it came is kept (``repeated``): what
-    is dated before that may be older or not.
+    is dated before that may be older or not. So it stays until a date comes after it.
     """
-    if _is_newer(dates, record):
+    first_dated = _span(dates) and not _span(_dates_of(record))
+    if first_dated or _comes_after(dates, _dates_of(record), arrived=_arrived(record)):
 
         def said(r):
+            if first_dated:  # it had said so without a date, by then
+                r["repeated"] = r.get("repeated") or _arrived(r)
             r["last_said"] = {"at": now_iso(), "dates": dict(dates)}
-            r.pop("repeated", None)
+            if _is_later(dates, {"sent": str(r.get("repeated") or "")}):
+                del r["repeated"]
 
         _update_in_place(record, said, store=store)
     elif not dates and _span(_dates_of(record)):
@@ -763,7 +818,7 @@ def file_item(
                 if latest:
                     _say_again(record, dates, store=store)
                 return Filed(record=record, created=False)
-            later = False if comes_late else _is_newer(dates, latest)
+            later = False if comes_late else _is_newer(dates, latest, ref=item.source)
             if later:
                 _go_back(record, latest, dates, store=store)
             return Filed(
@@ -771,12 +826,19 @@ def file_item(
                 created=False,
                 superseded=latest["id"] if later else None,
                 in_doubt=latest if later is None else None,
+                sent=dated(item) if later is None else "",
             )
     if not has_own and (held := _holder(parts, key, existing, store=store)):
         # the same content under another name is as private as the copy already held
         shown = title_visible and held.get("title") != _plain_title(held.get("kind"), held.get("key", ""))
         again = _receive_again(
-            item, key, held, store=store, title=item.title if shown else "", comes_late=comes_late
+            item,
+            key,
+            held,
+            store=store,
+            title=item.title if shown else "",
+            comes_late=comes_late,
+            goes_back=latest is not None and latest["id"] != held["id"],
         )
         return Filed(record=held, created=False, again=again)
     if comes_late and (held := _holder(parts, key, existing, store=store)) and (line := _line_of(held, key)):

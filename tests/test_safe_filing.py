@@ -695,3 +695,105 @@ def test_a_latest_record_deleted_by_hand_leaves_the_one_before_it_waiting(profil
     (profile.parent / "raw" / new).rename(tmp_path / "gone")
     send("rye,4", 1)
     assert _waiting(profile) == [old]
+
+
+def test_a_second_source_that_goes_back_to_an_old_copy_brings_it_back(profile, send):
+    old, _ = send("rye,4", 1)
+    new, _ = send("rye,5", 5)
+    send("rye,5", 7, "mail:9")
+    send("rye,4", 2, "mail:9")  # late
+    assert _waiting(profile) == [new]
+    assert send("rye,4", 9, "mail:9")[0] == old and _waiting(profile) == [old, new]
+
+
+def test_a_second_source_that_goes_back_to_what_was_integrated_is_a_question(profile, send):
+    old, _ = send("rye,4", 1)
+    tools.status(old, "integrated", str(profile))
+    send("rye,5", 5)
+    send("rye,5", 7, "mail:9")
+    assert not send("rye,4", 2, "mail:9")[1].get("decisions")
+    assert len(send("rye,4", 9, "mail:9")[1]["decisions"]) == 1
+    send("rye,4", 10, "mail:9")  # it says so already
+    assert len(tools.asks(str(profile))["asks"]) == 1
+
+
+def test_a_source_is_compared_with_its_own_dates_in_a_record_of_another(profile, send):
+    both, _ = send("rye,5", 12)
+    send("rye,5", 5, "mail:9")
+    late, _ = send("rye,6", 3, "mail:9")
+    assert _waiting(profile) == [both]
+    assert send("rye,6", 9, "mail:9")[0] == late and _waiting(profile) == [late, both]
+    assert "superseded_by" not in read_record(both, store=folder_store(profile.parent / "raw"))
+
+
+def test_a_yes_keeps_the_date_of_what_was_asked_about(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    new, _ = send("rye,5", 3, year=2021)
+    send("rye,5", None)
+    send("rye,4", 8, year=2021)
+    [key] = tools.asks(str(profile))["asks"]
+    assert tools.answer(key, "yes", str(profile))["ok"] and _waiting(profile) == [old]
+    send("rye,5", 6, year=2021)
+    assert _waiting(profile) == [old]
+
+
+def test_a_yes_uses_the_date_of_the_sources_own_line(profile, send):
+    both, _ = send("rye,5", 12, year=2021)
+    send("rye,5", 5, "mail:9", year=2021)
+    late, _ = send("rye,6", 3, "mail:9", year=2021)
+    send("rye,6", None, "mail:9")
+    [key] = tools.asks(str(profile))["asks"]
+    assert tools.answer(key, "yes", str(profile))["ok"]
+    newest, _ = send("rye,7", 9, "mail:9", year=2021)
+    assert _waiting(profile) == [newest, both]
+
+
+def test_a_date_given_later_to_an_undated_text_counts(profile, send):
+    stands, _ = send("rye,5", None)
+    send("rye,5", 16, year=2021)
+    send("rye,4", 4, year=2021)
+    assert _waiting(profile) == [stands]
+
+
+
+def test_a_dated_repeat_counts_after_an_undated_one(profile, send):
+    stands, _ = send("rye,4", 3, year=2021)
+    send("rye,4", None)
+    send("rye,4", 7, year=2021)
+    send("rye,5", 5, year=2021)
+    assert _waiting(profile) == [stands]
+
+
+def test_a_wrong_date_in_the_line_of_a_second_source_is_to_check(profile, send):
+    both, _ = send("rye,5", 1, year=2021)
+    send("rye,5", 3, "mail:9", year=2301)
+    late, _ = send("rye,6", 5, "mail:9", year=2021)
+    said = tools.pending(str(profile))["text"]
+    assert f"{both} has a date after the day it came" in said and f"{late}. Correct that date" in said
+
+
+def test_a_wrong_date_is_to_check_while_an_undated_change_stands(profile, send):
+    wrong, _ = send("rye,4", 3, year=2301)
+    send("rye,5", None)
+    assert "to check" not in tools.pending(str(profile))["summary"]
+    send("rye,6", 9, year=2021)
+    assert f"{wrong} has a date after" in tools.pending(str(profile))["text"]
+    send("rye,7", None)  # the source has moved on: what was taken for older is older by now
+    assert "to check" not in tools.pending(str(profile))["summary"]
+
+
+def test_a_corrected_date_lets_what_is_filed_again_take_over(profile, send):
+    wrong, _ = send("rye,4", 3, year=2301)
+    late, _ = send("rye,5", 9, year=2021)
+    path = profile.parent / "raw" / wrong / "record.yaml"
+    path.write_text(path.read_text().replace("2301-", "2021-"))
+    assert send("rye,5", 9, year=2021)[0] == late and _waiting(profile) == [late]
+
+
+@pytest.mark.parametrize("line", ["- mail:9 sent it too", "- {source: mail:9, key: 1}", "- 3"])
+def test_a_line_written_by_hand_stops_no_other_item(profile, send, line):
+    first, _ = send("rye,4", 1)
+    path = profile.parent / "raw" / first / "record.yaml"
+    path.write_text(path.read_text() + f"received_again:\n{line}\n")
+    other, _ = send("wheat,4", 2, "mail:9")
+    assert _waiting(profile) == [first, other]
