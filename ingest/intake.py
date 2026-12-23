@@ -297,7 +297,7 @@ def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[..., bool]:
     A refusal that was not read is known by its source, size and date alone, so a new version of
     the very same size and date passes for it: it is kept as an older one, and what stood stands
     until the question is answered, also when what the record holds has that size and date too.
-    That happens once: when two of that size have come in, one of them is taken for it, and a
+    That happens once for each: when two of that size have come in, one is taken for it, and a
     further one is a new version of a record of that size.
 
     >>> log = [event("refused", key="v1", source="s"), event("received", record="r2", source="s"), event("refused", key="v3")]

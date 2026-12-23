@@ -1045,3 +1045,33 @@ def test_a_file_refused_unread_and_then_for_the_day_is_one_item(hub, monkeypatch
     Path(path).write_text("y" * 50, encoding="utf-8")  # another one, as long, that was read
     tools.file(path, "demo", who="ada", source=source)
     assert tools.usage("demo")["total"]["refused"] == 2
+
+
+def test_a_new_unread_refusal_passes_for_one_of_its_size_again(hub, monkeypatch):
+    def comes(day, text, limits=""):
+        _day(monkeypatch, f"2031-04-{day:02}")
+        _set_limits(hub, limits)
+        done = _upload(hub, text)
+        for ask in done.get("decisions", []):
+            assert tools.answer(ask["key"], "yes", "demo")["ok"]
+        return bool(done.get("decisions"))
+
+    comes(1, "Rye costs 4", "[limits]\nitem_bytes = 5")
+    assert [comes(day, f"Rye costs {day + 2}") for day in (2, 3, 4)] == [False, True, False]
+    comes(5, "Rye costs 7", "[limits]\nitem_bytes = 5")
+    assert [comes(day, f"Rye costs {day + 1}") for day in (6, 7, 8)] == [True, True, False]
+
+
+def test_what_is_refused_again_after_the_text_that_stands_is_the_last_word(hub, monkeypatch):
+    def comes(day, text, limits=""):
+        _day(monkeypatch, f"2031-04-0{day}")
+        _set_limits(hub, limits)
+        return _upload(hub, text)
+
+    comes(1, "Rye costs 4", "[limits]\nitems_per_day = 0")
+    comes(2, "Rye costs 4")
+    comes(3, "Rye costs 50", "[limits]\nitem_bytes = 5")
+    comes(4, "Rye costs 4")  # its source says it again, and then the other one again
+    comes(5, "Rye costs 50", "[limits]\nitems_per_day = 0")
+    done = comes(6, "Rye costs 50")
+    assert "supersedes" in done["text"] and "decisions" not in done
