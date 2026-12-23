@@ -990,6 +990,20 @@ def test_a_source_that_went_back_is_not_asked_about_again(profile, send, day, mo
     assert len(asked) == 1
 
 
+def test_what_was_integrated_is_asked_about_when_its_successor_is_gone(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    send("rye,4", 2, "mail:9", year=2021)
+    tools.status(old, "integrated", str(profile))
+    new, _ = send("rye,5", 5, year=2021)
+    _correct(profile, old, f"superseded_by: {new}", "superseded_by: kept in the archive")
+    send("rye,4", 2, "mail:9", year=2021)
+    assert not tools.asks(str(profile))["asks"]  # somebody's own words are not a deleted record
+    _correct(profile, old, "superseded_by: kept in the archive", f"superseded_by: {new}")
+    (profile.parent / "raw" / new).rename(profile.parent / "deleted")
+    send("rye,4", 2, "mail:9", year=2021)
+    assert len(tools.asks(str(profile))["asks"]) == 1
+
+
 def test_words_written_by_hand_in_a_record_are_not_a_deleted_record(profile, send):
     old, _ = send("rye,4", 1, year=2021)
     new, _ = send("rye,5", 5, year=2021)
