@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=544df88d"></script>
+    <script src="../../_static/documentation_options.js?v=f0357c94"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.14" />
+  <meta name="docsearch:version" content="0.0.15" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -802,13 +802,17 @@ window.runMermaid = runMermaid;</script>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_counts</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">since</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""What came in, from the event log and, for the dates, the records."""</span>
+<span class="w">    </span><span class="sd">"""What came in, from the event log and, for the dates and the contents, the records."""</span>
 
     <span class="nd">@cache</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">date_of</span><span class="p">(</span><span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_record</span><span class="o">.</span><span class="n">date_of</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">_store</span><span class="p">(</span><span class="n">profile</span><span class="p">))</span>
 
-    <span class="k">return</span> <span class="n">_usage</span><span class="p">(</span><span class="n">_events</span><span class="p">(</span><span class="n">profile</span><span class="p">),</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span> <span class="n">date_of</span><span class="o">=</span><span class="n">date_of</span><span class="p">)</span>
+    <span class="nd">@cache</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">record_of</span><span class="p">(</span><span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+        <span class="k">return</span> <span class="n">_record</span><span class="o">.</span><span class="n">read_if_there</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">_store</span><span class="p">(</span><span class="n">profile</span><span class="p">))</span>
+
+    <span class="k">return</span> <span class="n">_usage</span><span class="p">(</span><span class="n">_events</span><span class="p">(</span><span class="n">profile</span><span class="p">),</span> <span class="n">since</span><span class="o">=</span><span class="n">since</span><span class="p">,</span> <span class="n">date_of</span><span class="o">=</span><span class="n">date_of</span><span class="p">,</span> <span class="n">record_of</span><span class="o">=</span><span class="n">record_of</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_sender_of</span><span class="p">(</span><span class="n">record</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
@@ -1041,7 +1045,8 @@ window.runMermaid = runMermaid;</script>
         <span class="p">)</span>
         <span class="n">said</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"author"</span><span class="p">:</span> <span class="n">_names</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">authors</span><span class="p">),</span> <span class="s2">"source"</span><span class="p">:</span> <span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="s2">"bytes"</span><span class="p">:</span> <span class="nb">sum</span><span class="p">(</span><span class="n">sizes</span><span class="p">),</span> <span class="o">**</span><span class="n">said</span><span class="p">}</span>
         <span class="k">if</span> <span class="n">what</span> <span class="o">==</span> <span class="s2">"refused"</span><span class="p">:</span>
-            <span class="n">said</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">dated</span><span class="o">=</span><span class="n">_record</span><span class="o">.</span><span class="n">dated</span><span class="p">(</span><span class="n">item</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">_record</span><span class="o">.</span><span class="n">key_of</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">part_bytes</span><span class="p">()))</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="n">_record</span><span class="o">.</span><span class="n">names_of</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
+            <span class="n">said</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">dated</span><span class="o">=</span><span class="n">_record</span><span class="o">.</span><span class="n">dated</span><span class="p">(</span><span class="n">item</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">names</span><span class="p">[</span><span class="s2">"key"</span><span class="p">],</span> <span class="n">text_key</span><span class="o">=</span><span class="n">names</span><span class="p">[</span><span class="s2">"text_key"</span><span class="p">])</span>
         <span class="n">unlogged</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_log</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">what</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">,</span> <span class="o">**</span><span class="n">said</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">unlogged</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
 
@@ -1069,11 +1074,16 @@ window.runMermaid = runMermaid;</script>
         <span class="n">refused_first</span> <span class="o">=</span> <span class="n">came_first</span><span class="p">(</span><span class="n">log</span><span class="p">)</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># without a cap of a day, a log that cannot be read costs no work</span>
         <span class="n">refused_first</span> <span class="o">=</span> <span class="n">came_first</span><span class="p">(())</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">let_in</span><span class="p">(</span><span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Raise when a new record of ``size`` bytes is over a cap; what is filed already adds nothing."""</span>
+        <span class="n">check_size</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">profile</span><span class="o">.</span><span class="n">limits</span><span class="p">)</span>
+        <span class="n">today</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">)</span>
+
     <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">items</span><span class="p">:</span>
         <span class="n">names</span> <span class="o">=</span> <span class="n">_excluded</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">profile</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">size</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">part_bytes</span><span class="p">()</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
-            <span class="n">check_size</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">profile</span><span class="o">.</span><span class="n">limits</span><span class="p">)</span>
             <span class="n">filed</span> <span class="o">=</span> <span class="n">_record</span><span class="o">.</span><span class="n">file_item</span><span class="p">(</span>
                 <span class="n">item</span><span class="p">,</span>
                 <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span>
@@ -1084,8 +1094,8 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">also_read</span><span class="o">=</span><span class="n">profile</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">also_read_schemas</span><span class="p">,</span>
                 <span class="n">existing</span><span class="o">=</span><span class="n">existing</span><span class="p">,</span>
                 <span class="n">beside</span><span class="o">=</span><span class="n">_guard_file</span><span class="p">(</span><span class="n">names</span><span class="p">),</span>
-                <span class="n">before_new</span><span class="o">=</span><span class="n">partial</span><span class="p">(</span><span class="n">today</span><span class="o">.</span><span class="n">check</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">),</span>
-                <span class="n">came_first</span><span class="o">=</span><span class="n">refused_first</span><span class="p">,</span>
+                <span class="n">before_new</span><span class="o">=</span><span class="n">partial</span><span class="p">(</span><span class="n">let_in</span><span class="p">,</span> <span class="n">size</span><span class="p">),</span>
+                <span class="n">came_first</span><span class="o">=</span><span class="n">partial</span><span class="p">(</span><span class="n">refused_first</span><span class="p">,</span> <span class="n">also</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">_record</span><span class="o">.</span><span class="n">names_of</span><span class="p">(</span><span class="n">item</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">())),</span>
             <span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">filed</span><span class="o">.</span><span class="n">created</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">filed</span><span class="o">.</span><span class="n">again</span><span class="p">:</span>  <span class="c1"># (a copy received again adds no file)</span>
                 <span class="n">store</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">filed</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">:</span> <span class="n">data</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">data</span> <span class="ow">in</span> <span class="n">_guard_file</span><span class="p">(</span><span class="n">names</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>

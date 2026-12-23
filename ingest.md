@@ -1,4 +1,4 @@
-> built 2026-12-23 06:48 UTC from 1a4b148 (main) · ingest 0.0.14. Details: build_info.json
+> built 2026-12-23 14:13 UTC from 86c9112 (main) · ingest 0.0.15. Details: build_info.json
 
 # index.html.md
 
@@ -87,7 +87,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **Records are never rewritten.** Only the integration status, the edit trail, the history, the notes of what came again (`received_again`, `returned`, `last_said`, `repeated`) and a `superseded_by` link change. Records of an older schema can share the index (`[raw] also_read_schemas`).
 - **The profile knows who reads what.** Before the gate decides, each proposal’s target is looked up in the profile, and the stricter of the agent’s claim and the profile’s wins. A shared knowledge base is never edited without your yes, even if the agent forgot to say so.
 - **Two runs at once, or one that is cut short, lose nothing.** Runs over one raw place wait for each other (a lock in the state folder, so on one machine), a record never takes a folder that is there already, and a run that stopped halfway is finished by filing the item again.
-- **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. `person_items_per_day` and `person_bytes_per_day` cap what one person (`--who`) may send on a day, `items_per_day` and `bytes_per_day` what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it.
+- **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. `person_items_per_day` and `person_bytes_per_day` cap what one person (`--who`) may send on a day, `items_per_day` and `bytes_per_day` what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it; an item refused each time it is sent counts once. A copy of what is filed already is never refused by `ingest take`, however big.
 - **People are not this package’s business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
 - **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
 - The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](docs/research/absorb-research.md), and the decisions in [docs/design.md](docs/design.md).
@@ -609,7 +609,7 @@ the index. [`usage()`](_autosummary/ingest.intake.html.md#ingest.intake.usage) c
 | [`check_size`](_autosummary/ingest.intake.html.md#ingest.intake.check_size)(size, limits)                           | [`TooLarge`](_autosummary/ingest.intake.html.md#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.   |
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
 | [`event`](_autosummary/ingest.intake.html.md#ingest.intake.event)(what, \*[, who, author, source, bytes, ...]) | One line of the log; what is not known is left out.                                                                                |
-| [`usage`](_autosummary/ingest.intake.html.md#ingest.intake.usage)(events, \*[, since, date_of])                | How many events of each kind, and the bytes received, since a date or a time.                                                      |
+| [`usage`](_autosummary/ingest.intake.html.md#ingest.intake.usage)(events, \*[, since, date_of, record_of])     | How many events of each kind, and the bytes received, since a date or a time.                                                      |
 
 ### Classes
 
@@ -744,27 +744,33 @@ An item over a cap. `size` is what it weighs, in bytes (at least, when it was no
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', key='', now=None)
+### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', key='', text_key='', now=None)
 
 One line of the log; what is not known is left out.
 
 `who` is the caller’s word for who sent the item in, `author` the handle the item
-came with: anyone can choose a handle, so one never stands for the other. `dated` and
-`key` are the own date and the key of an item that was refused: a record has its own.
+came with: anyone can choose a handle, so one never stands for the other. `dated`,
+`key` and `text_key` are the own date and the keys of an item that was refused, whole and
+by its text alone (`ingest.record.names_of()`): a record has its own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.intake.usage(events, \*, since='', date_of=<function <lambda>>)
+### ingest.intake.usage(events, \*, since='', date_of=<function <lambda>>, record_of=<function <lambda>>)
 
 How many events of each kind, and the bytes received, since a date or a time.
 
 In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
-say who. `refused` are the last refusals that are not settled: neither has that source
-come in since from the same sender, nor was it `dismissed`. An older item of the source
-that is delivered again (a `duplicate` of another size), or whose record is dated
-before the refused one (`date_of` gives the date of a record, by its id), settles nothing,
-unless it has the size of the refused one.
+say who. An item refused each time it is sent counts as one `refused`. The row `refused`
+are the last refusals that are not settled: neither has that source come in since from the
+same sender, nor was it `dismissed`. An older item of the source that is delivered again
+(a `duplicate` of another size), or whose record is dated before the refused one
+(`date_of` gives the date of a record, by its id), settles nothing, unless it is the
+refused one (`record_of` gives a record by its id, which tells; else its size does). A
+source that is a file’s name says little: files of one name refused from one sender are each
+named until they come in themselves, but for those that were not read and have the same
+size, which nothing tells apart. (A single one that was not read is settled by the next file
+of that name.)
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -2163,18 +2169,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 06:48 UTC** from commit 1a4b148 on branch main, for **ingest 0.0.14** (from pyproject.toml).
+This documentation was built on **2026-12-23 14:13 UTC** from commit 86c9112 on branch main, for **ingest 0.0.15** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.14) is behind the latest release on PyPI (0.0.15): `pip install ingest` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 1a4b148bbee5c9d69db00eb746303c2b64d4bd6a |
+| Commit              | 86c9112ff38b2326d2072b645ca0a8b210ad325c |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2185,9 +2189,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51269119373                                                                   |
+| Run          | 51352656256                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 1a4b148bbee5c9d69db00eb746303c2b64d4bd6a (in the history of the built commit) |
+| Event commit | 86c9112ff38b2326d2072b645ca0a8b210ad325c (in the history of the built commit) |
 
 ## Tools
 
@@ -2212,13 +2216,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.15, newer than the documented version (0.0.14).
+Latest release: 0.0.15, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 1a4b148bbee5c9d69db00eb746303c2b64d4bd6a
+git checkout 86c9112ff38b2326d2072b645ca0a8b210ad325c
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

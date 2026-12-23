@@ -44,7 +44,7 @@ the index. [`usage()`](#ingest.intake.usage) counts it, or any other events.
 | [`check_size`](#ingest.intake.check_size)(size, limits)                           | [`TooLarge`](#ingest.intake.TooLarge) when an item of `size` bytes, all its parts together, is over its cap.   |
 |-----------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
 | [`event`](#ingest.intake.event)(what, \*[, who, author, source, bytes, ...]) | One line of the log; what is not known is left out.                                                                                |
-| [`usage`](#ingest.intake.usage)(events, \*[, since, date_of])                | How many events of each kind, and the bytes received, since a date or a time.                                                      |
+| [`usage`](#ingest.intake.usage)(events, \*[, since, date_of, record_of])     | How many events of each kind, and the bytes received, since a date or a time.                                                      |
 
 ### Classes
 
@@ -179,27 +179,33 @@ An item over a cap. `size` is what it weighs, in bytes (at least, when it was no
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', key='', now=None)
+### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', key='', text_key='', now=None)
 
 One line of the log; what is not known is left out.
 
 `who` is the caller’s word for who sent the item in, `author` the handle the item
-came with: anyone can choose a handle, so one never stands for the other. `dated` and
-`key` are the own date and the key of an item that was refused: a record has its own.
+came with: anyone can choose a handle, so one never stands for the other. `dated`,
+`key` and `text_key` are the own date and the keys of an item that was refused, whole and
+by its text alone (`ingest.record.names_of()`): a record has its own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### ingest.intake.usage(events, \*, since='', date_of=<function <lambda>>)
+### ingest.intake.usage(events, \*, since='', date_of=<function <lambda>>, record_of=<function <lambda>>)
 
 How many events of each kind, and the bytes received, since a date or a time.
 
 In all (`total`), `by_who` sent them, and `by_author` for those whose caller did not
-say who. `refused` are the last refusals that are not settled: neither has that source
-come in since from the same sender, nor was it `dismissed`. An older item of the source
-that is delivered again (a `duplicate` of another size), or whose record is dated
-before the refused one (`date_of` gives the date of a record, by its id), settles nothing,
-unless it has the size of the refused one.
+say who. An item refused each time it is sent counts as one `refused`. The row `refused`
+are the last refusals that are not settled: neither has that source come in since from the
+same sender, nor was it `dismissed`. An older item of the source that is delivered again
+(a `duplicate` of another size), or whose record is dated before the refused one
+(`date_of` gives the date of a record, by its id), settles nothing, unless it is the
+refused one (`record_of` gives a record by its id, which tells; else its size does). A
+source that is a file’s name says little: files of one name refused from one sender are each
+named until they come in themselves, but for those that were not read and have the same
+size, which nothing tells apart. (A single one that was not read is settled by the next file
+of that name.)
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
