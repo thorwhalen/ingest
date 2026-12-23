@@ -292,7 +292,8 @@ def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[..., bool]:
     missing, or not be there yet. ``also`` are other names the refusal may be under, when the
     item is not to the byte what was refused, or that was not read (:func:`ingest.record.names_of`).
     A refusal that was not read is known by its source, size and date alone, so a new version of
-    the very same size and date passes for it: it is kept as an older one, and a question asked.
+    the very same size and date passes for it: it is kept as an older one, and a question asked
+    (not when what the record holds has that size and date too).
 
     >>> log = [event("refused", key="v1", source="s"), event("received", record="r2", source="s"), event("refused", key="v3")]
     >>> before = came_first(log)
@@ -340,14 +341,16 @@ def usage(
     """How many events of each kind, and the bytes received, since a date or a time.
 
     In all (``total``), ``by_who`` sent them, and ``by_author`` for those whose caller did not
-    say who. An item refused each time it is sent counts as one ``refused``. The row ``refused`` are the last refusals that are not settled: neither has that source
-    come in since from the same sender, nor was it ``dismissed``. An older item of the source
-    that is delivered again (a ``duplicate`` of another size), or whose record is dated
-    before the refused one (``date_of`` gives the date of a record, by its id), settles nothing,
-    unless it is the refused one (``record_of`` gives a record by its id, which tells; else its
-    size does). A source that is a file's name says little: files of one name refused from one
-    sender are each named until they come in themselves, but for those that were not read and have
-    the same size, which nothing tells apart.
+    say who. An item refused each time it is sent counts as one ``refused``. The row ``refused``
+    are the last refusals that are not settled: neither has that source come in since from the
+    same sender, nor was it ``dismissed``. An older item of the source that is delivered again
+    (a ``duplicate`` of another size), or whose record is dated before the refused one
+    (``date_of`` gives the date of a record, by its id), settles nothing, unless it is the
+    refused one (``record_of`` gives a record by its id, which tells; else its size does). A
+    source that is a file's name says little: files of one name refused from one sender are each
+    named until they come in themselves, but for those that were not read and have the same
+    size, which nothing tells apart. (A single one that was not read is settled by the next file
+    of that name.)
     """
     since = _utc(since) if since else ""
     counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}

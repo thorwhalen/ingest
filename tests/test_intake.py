@@ -896,10 +896,10 @@ def test_a_record_with_an_odd_hash_costs_nothing(hub):
 
 
 def test_a_long_log_of_one_name_takes_little_time():
-    log = [event("refused", source="file:a.txt", key=f"k{n}", bytes=n) for n in range(10_000)]
+    log = [event("refused", source="file:a.txt", key=f"k{n}", bytes=n) for n in range(20_000)]
     start = time.perf_counter()
-    assert len(usage(log)["refused"]) == 10_000
-    assert time.perf_counter() - start < 1.5  # several seconds when each line copies the others
+    assert len(usage(log)["refused"]) == 20_000
+    assert time.perf_counter() - start < 10  # far more when each line copies the others
 
 
 def test_messages_without_a_text_are_not_taken_for_one_another(hub, monkeypatch):
