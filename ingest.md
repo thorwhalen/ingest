@@ -1,4 +1,4 @@
-> built 2026-12-23 04:55 UTC from f684d11 (main) · ingest 0.0.13. Details: build_info.json
+> built 2026-12-23 06:48 UTC from 1a4b148 (main) · ingest 0.0.14. Details: build_info.json
 
 # index.html.md
 
@@ -270,7 +270,7 @@ the rule runs, so the agent never has to repeat it. `policy` replaces `default_r
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Decision`](_autosummary/ingest.gate.html.md#ingest.gate.Decision)]
 
-### ingest.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>)
+### ingest.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>, came_first=<function <lambda>>)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -281,12 +281,16 @@ records already in the store, when the caller files a batch (read once, appended
 `beside` are files that a new record’s folder must have before any of the item’s own is
 there (a `.gitignore`); the record does not list them. `before_new` is called when the
 item is to be a new record, before anything of it is written: what it raises keeps it out.
+`came_first` says whether the item, by its key and its source, was kept out before that
+source last said what a record holds, given when it said that again (`""`: it did not).
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
 
 Unless it is dated before what the source said last: an older version that came late is
-filed as superseded already (`Filed.older_than`). When the dates cannot tell, what
+filed as superseded already (`Filed.older_than`), as is one that was kept out when it
+first came, before what the source said last: that one is in doubt too, since the source may
+have gone back to it. Otherwise, when the dates cannot tell, what
 came last is what the source says now.
 
 An item from another source whose files one record already holds is not filed again: that
@@ -740,13 +744,13 @@ An item over a cap. `size` is what it weighs, in bytes (at least, when it was no
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
-### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', now=None)
+### ingest.intake.event(what, `*`, who='', author='', source='', bytes=None, record='', why='', dated='', key='', now=None)
 
 One line of the log; what is not known is left out.
 
 `who` is the caller’s word for who sent the item in, `author` the handle the item
-came with: anyone can choose a handle, so one never stands for the other. `dated` is
-the own date of an item that was refused: a record has its own.
+came with: anyone can choose a handle, so one never stands for the other. `dated` and
+`key` are the own date and the key of an item that was refused: a record has its own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1547,7 +1551,7 @@ False
 | [`Filed`](_autosummary/ingest.record.html.md#ingest.record.Filed)(record, created[, superseded, again, ...])   | The result of filing one item: the record, and whether this call created it.   |
 |-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
-### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None, sent='')
+### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None, kept_out=False, sent='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1558,7 +1562,8 @@ line of the record’s `received_again` that says where and when it came.
 
 `superseded` is the record this one took the place of: with `created`, a change; without,
 the source went back to what `record` holds. `in_doubt` is the record the source said
-last, when the dates cannot tell going back from an old payload sent again.
+last, when the dates cannot tell going back from an old payload sent again, or from one that
+was refused when it first came.
 
 `older_than` is the record that stands, when this one was created from an older version
 that came after it: it is superseded from the start.
@@ -1566,6 +1571,13 @@ that came after it: it is superseded from the start.
 #### *property* id *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
 The record’s id (its folder name).
+
+#### kept_out *: [bool](https://docs.python.org/3/builtins/functions.html#bool)* *= False*
+
+it was refused when it first came, before that one; no date says so
+
+* **Type:**
+  with `older_than`
 
 #### sent *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
 
@@ -1618,7 +1630,7 @@ The last of the dates that `item` carries, as it is written there (`""`: none).
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### ingest.record.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>)
+### ingest.record.file_item(item, \*, store, profile='', absorbed_by='', title_visible=True, retention='', also_read=(), existing=None, beside=None, before_new=<function <lambda>>, came_first=<function <lambda>>)
 
 File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.
 
@@ -1629,12 +1641,16 @@ records already in the store, when the caller files a batch (read once, appended
 `beside` are files that a new record’s folder must have before any of the item’s own is
 there (a `.gitignore`); the record does not list them. `before_new` is called when the
 item is to be a new record, before anything of it is written: what it raises keeps it out.
+`came_first` says whether the item, by its key and its source, was kept out before that
+source last said what a record holds, given when it said that again (`""`: it did not).
 
 A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (`file:...`), which says nothing about identity.
 
 Unless it is dated before what the source said last: an older version that came late is
-filed as superseded already (`Filed.older_than`). When the dates cannot tell, what
+filed as superseded already (`Filed.older_than`), as is one that was kept out when it
+first came, before what the source said last: that one is in doubt too, since the source may
+have gone back to it. Otherwise, when the dates cannot tell, what
 came last is what the source says now.
 
 An item from another source whose files one record already holds is not filed again: that
@@ -2147,16 +2163,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 04:55 UTC** from commit f684d11 on branch main, for **ingest 0.0.13** (from pyproject.toml).
+This documentation was built on **2026-12-23 06:48 UTC** from commit 1a4b148 on branch main, for **ingest 0.0.14** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.14) is behind the latest release on PyPI (0.0.15): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | f684d11c914fc627e544bdbc38379fd0ecdcd178 |
+| Commit              | 1a4b148bbee5c9d69db00eb746303c2b64d4bd6a |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2167,9 +2185,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51251082586                                                                   |
+| Run          | 51269119373                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | f684d11c914fc627e544bdbc38379fd0ecdcd178 (in the history of the built commit) |
+| Event commit | 1a4b148bbee5c9d69db00eb746303c2b64d4bd6a (in the history of the built commit) |
 
 ## Tools
 
@@ -2194,13 +2212,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.13, the same as the documented version.
+Latest release: 0.0.15, newer than the documented version (0.0.14).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout f684d11c914fc627e544bdbc38379fd0ecdcd178
+git checkout 1a4b148bbee5c9d69db00eb746303c2b64d4bd6a
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

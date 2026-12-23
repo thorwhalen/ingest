@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=9fc46840"></script>
+    <script src="../_static/documentation_options.js?v=544df88d"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.13" />
+  <meta name="docsearch:version" content="0.0.14" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -511,14 +511,15 @@ nothing: whether to integrate it a second time is a question for the gate.</p>
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="ingest.record.Filed">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">Filed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">created</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">superseded</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">again</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_doubt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">older_than</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#Filed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.Filed" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">Filed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">created</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">superseded</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">again</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_doubt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">older_than</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kept_out</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#Filed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.Filed" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The result of filing one item: the record, and whether this call created it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">again</span></code> is set when the item is a second copy of what <code class="docutils literal notranslate"><span class="pre">record</span></code> already holds: the
 line of the record’s <code class="docutils literal notranslate"><span class="pre">received_again</span></code> that says where and when it came.</p>
 <p><code class="docutils literal notranslate"><span class="pre">superseded</span></code> is the record this one took the place of: with <code class="docutils literal notranslate"><span class="pre">created</span></code>, a change; without,
 the source went back to what <code class="docutils literal notranslate"><span class="pre">record</span></code> holds. <code class="docutils literal notranslate"><span class="pre">in_doubt</span></code> is the record the source said
-last, when the dates cannot tell going back from an old payload sent again.</p>
+last, when the dates cannot tell going back from an old payload sent again, or from one that
+was refused when it first came.</p>
 <p><code class="docutils literal notranslate"><span class="pre">older_than</span></code> is the record that stands, when this one was created from an older version
 that came after it: it is superseded from the start.</p>
 <dl class="field-list simple">
@@ -527,6 +528,17 @@ that came after it: it is superseded from the start.</p>
 <dt class="sig sig-object py" id="ingest.record.Filed.id">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">id</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#ingest.record.Filed.id" title="Link to this definition">#</a></dt>
 <dd><p>The record’s id (its folder name).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ingest.record.Filed.kept_out">
+<span class="sig-name descname"><span class="pre">kept_out</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">False</span></span><a class="headerlink" href="#ingest.record.Filed.kept_out" title="Link to this definition">#</a></dt>
+<dd><p>it was refused when it first came, before that one; no date says so</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>with <code class="docutils literal notranslate"><span class="pre">older_than</span></code></p>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py attribute">
@@ -608,7 +620,7 @@ integrated: takeaways and tie-back done (<code class="docutils literal notransla
 
 <dl class="py function">
 <dt class="sig sig-object py" id="ingest.record.file_item">
-<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">file_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">item</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">absorbed_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title_visible</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retention</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">also_read</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">existing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beside</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">before_new</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">&lt;lambda&gt;&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#file_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.file_item" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">file_item</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">item</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">profile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">absorbed_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title_visible</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">retention</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">also_read</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">existing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beside</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">before_new</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">&lt;lambda&gt;&gt;</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">came_first</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">&lt;function</span> <span class="pre">&lt;lambda&gt;&gt;</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#file_item"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.file_item" title="Link to this definition">#</a></dt>
 <dd><p>File <code class="docutils literal notranslate"><span class="pre">item</span></code> verbatim with its <code class="docutils literal notranslate"><span class="pre">record.yaml</span></code>; a no-op when the same content is already filed.</p>
 <p><code class="docutils literal notranslate"><span class="pre">title_visible=False</span></code> keeps the item’s own words out of the record’s id and title (used
 when some of its parts must stay out of git: a first line is content too). <code class="docutils literal notranslate"><span class="pre">retention</span></code>
@@ -616,11 +628,15 @@ names the profile’s retention class, recorded with the record. <code class="do
 records already in the store, when the caller files a batch (read once, appended to here).
 <code class="docutils literal notranslate"><span class="pre">beside</span></code> are files that a new record’s folder must have before any of the item’s own is
 there (a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code>); the record does not list them. <code class="docutils literal notranslate"><span class="pre">before_new</span></code> is called when the
-item is to be a new record, before anything of it is written: what it raises keeps it out.</p>
+item is to be a new record, before anything of it is written: what it raises keeps it out.
+<code class="docutils literal notranslate"><span class="pre">came_first</span></code> says whether the item, by its key and its source, was kept out before that
+source last said what a record holds, given when it said that again (<code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>: it did not).</p>
 <p>A changed item supersedes the earlier record of the same source, unless the source is
 only a file name (<code class="docutils literal notranslate"><span class="pre">file:...</span></code>), which says nothing about identity.</p>
 <p>Unless it is dated before what the source said last: an older version that came late is
-filed as superseded already (<code class="xref py py-attr docutils literal notranslate"><span class="pre">Filed.older_than</span></code>). When the dates cannot tell, what
+filed as superseded already (<code class="xref py py-attr docutils literal notranslate"><span class="pre">Filed.older_than</span></code>), as is one that was kept out when it
+first came, before what the source said last: that one is in doubt too, since the source may
+have gone back to it. Otherwise, when the dates cannot tell, what
 came last is what the source says now.</p>
 <p>An item from another source whose files one record already holds is not filed again: that
 record is returned, with <code class="xref py py-attr docutils literal notranslate"><span class="pre">Filed.again</span></code> set. (A known source that now holds what
@@ -815,6 +831,7 @@ filed again, so the original’s hash keeps meaning the original.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.Filed"><code class="docutils literal notranslate"><span class="pre">Filed</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.Filed.id"><code class="docutils literal notranslate"><span class="pre">Filed.id</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.Filed.kept_out"><code class="docutils literal notranslate"><span class="pre">Filed.kept_out</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.Filed.sent"><code class="docutils literal notranslate"><span class="pre">Filed.sent</span></code></a></li>
 </ul>
 </li>

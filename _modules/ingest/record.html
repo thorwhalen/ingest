@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=9fc46840"></script>
+    <script src="../../_static/documentation_options.js?v=544df88d"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.13" />
+  <meta name="docsearch:version" content="0.0.14" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -911,7 +911,8 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``superseded`` is the record this one took the place of: with ``created``, a change; without,</span>
 <span class="sd">    the source went back to what ``record`` holds. ``in_doubt`` is the record the source said</span>
-<span class="sd">    last, when the dates cannot tell going back from an old payload sent again.</span>
+<span class="sd">    last, when the dates cannot tell going back from an old payload sent again, or from one that</span>
+<span class="sd">    was refused when it first came.</span>
 
 <span class="sd">    ``older_than`` is the record that stands, when this one was created from an older version</span>
 <span class="sd">    that came after it: it is superseded from the start.</span>
@@ -923,6 +924,8 @@ window.runMermaid = runMermaid;</script>
     <span class="n">again</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">in_doubt</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">older_than</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="c1">#: with ``older_than``: it was refused when it first came, before that one; no date says so</span>
+    <span class="n">kept_out</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="c1">#: with ``in_doubt``: the date the item has, for :func:`go_back`</span>
     <span class="n">sent</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
 
@@ -933,7 +936,8 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_key</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">Item</span><span class="p">,</span> <span class="n">parts</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">key_of</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">Item</span><span class="p">,</span> <span class="n">parts</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What tells an item from any other: its source and what its parts hold."""</span>
     <span class="n">h</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">parts</span><span class="p">):</span>
         <span class="n">h</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span> <span class="o">+</span> <span class="sa">b</span><span class="s2">"</span><span class="se">\0</span><span class="s2">"</span> <span class="o">+</span> <span class="n">_sha256</span><span class="p">(</span><span class="n">parts</span><span class="p">[</span><span class="n">name</span><span class="p">])</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"ascii"</span><span class="p">))</span>
@@ -1570,6 +1574,7 @@ window.runMermaid = runMermaid;</script>
     <span class="n">existing</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">beside</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">before_new</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[],</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">came_first</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="nb">str</span><span class="p">],</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">key</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">record</span><span class="p">,</span> <span class="n">again</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Filed</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""File ``item`` verbatim with its ``record.yaml``; a no-op when the same content is already filed.</span>
 
@@ -1580,12 +1585,16 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">    ``beside`` are files that a new record's folder must have before any of the item's own is</span>
 <span class="sd">    there (a ``.gitignore``); the record does not list them. ``before_new`` is called when the</span>
 <span class="sd">    item is to be a new record, before anything of it is written: what it raises keeps it out.</span>
+<span class="sd">    ``came_first`` says whether the item, by its key and its source, was kept out before that</span>
+<span class="sd">    source last said what a record holds, given when it said that again (``""``: it did not).</span>
 
 <span class="sd">    A changed item supersedes the earlier record of the same source, unless the source is</span>
 <span class="sd">    only a file name (``file:...``), which says nothing about identity.</span>
 
 <span class="sd">    Unless it is dated before what the source said last: an older version that came late is</span>
-<span class="sd">    filed as superseded already (:attr:`Filed.older_than`). When the dates cannot tell, what</span>
+<span class="sd">    filed as superseded already (:attr:`Filed.older_than`), as is one that was kept out when it</span>
+<span class="sd">    first came, before what the source said last: that one is in doubt too, since the source may</span>
+<span class="sd">    have gone back to it. Otherwise, when the dates cannot tell, what</span>
 <span class="sd">    came last is what the source says now.</span>
 
 <span class="sd">    An item from another source whose files one record already holds is not filed again: that</span>
@@ -1608,7 +1617,7 @@ window.runMermaid = runMermaid;</script>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"an item may not carry a part named </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">beside</span> <span class="ow">or</span> <span class="p">{}):</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"the item has a </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> of its own, where its folder needs another"</span><span class="p">)</span>
-    <span class="n">key</span> <span class="o">=</span> <span class="n">_key</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">parts</span><span class="p">)</span>
+    <span class="n">key</span> <span class="o">=</span> <span class="n">key_of</span><span class="p">(</span><span class="n">item</span><span class="p">,</span> <span class="n">parts</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">existing</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">existing</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">iter_records</span><span class="p">(</span><span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">,</span> <span class="n">also_read</span><span class="o">=</span><span class="n">also_read</span><span class="p">))</span>
     <span class="n">latest</span> <span class="o">=</span> <span class="n">said_last</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">existing</span><span class="p">)</span>
@@ -1632,6 +1641,17 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">in_doubt</span><span class="o">=</span><span class="n">latest</span> <span class="k">if</span> <span class="n">later</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
                 <span class="n">sent</span><span class="o">=</span><span class="n">dated</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">if</span> <span class="n">later</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
             <span class="p">)</span>
+    <span class="n">kept_out</span> <span class="o">=</span> <span class="kc">False</span>
+    <span class="k">if</span> <span class="n">latest</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">comes_late</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">has_own</span><span class="p">:</span>
+            <span class="n">said</span><span class="p">,</span> <span class="n">again</span> <span class="o">=</span> <span class="n">_dates_of</span><span class="p">(</span><span class="n">latest</span><span class="p">),</span> <span class="nb">str</span><span class="p">(</span><span class="n">_last_said</span><span class="p">(</span><span class="n">latest</span><span class="p">)</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"at"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">_</span><span class="p">,</span> <span class="n">line</span> <span class="o">=</span> <span class="n">_last_line</span><span class="p">(</span><span class="n">_lines_of</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="p">[</span><span class="n">latest</span><span class="p">]))</span>
+            <span class="n">said</span><span class="p">,</span> <span class="n">again</span> <span class="o">=</span> <span class="n">_dates_of_line</span><span class="p">(</span><span class="n">line</span> <span class="ow">or</span> <span class="p">{}),</span> <span class="nb">str</span><span class="p">((</span><span class="n">line</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"at"</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="n">kept_out</span> <span class="o">=</span> <span class="n">came_first</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">latest</span><span class="p">,</span> <span class="n">again</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">is_older</span><span class="p">(</span>
+            <span class="n">_last_date</span><span class="p">(</span><span class="n">said</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sent"</span><span class="p">),</span> <span class="n">said</span><span class="p">),</span> <span class="n">dated</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="n">comes_late</span> <span class="o">=</span> <span class="n">comes_late</span> <span class="ow">or</span> <span class="n">kept_out</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">has_own</span> <span class="ow">and</span> <span class="p">(</span><span class="n">held</span> <span class="o">:=</span> <span class="n">_holder</span><span class="p">(</span><span class="n">parts</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">existing</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)):</span>
         <span class="c1"># the same content under another name is as private as the copy already held</span>
         <span class="c1"># somebody deleted the record that had replaced it</span>
@@ -1692,7 +1712,15 @@ window.runMermaid = runMermaid;</script>
     <span class="n">existing</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">supersedes</span><span class="p">:</span>
         <span class="n">_supersede</span><span class="p">(</span><span class="n">latest</span><span class="p">,</span> <span class="n">record_id</span><span class="p">,</span> <span class="n">source</span><span class="o">=</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span><span class="n">record</span><span class="o">=</span><span class="n">record</span><span class="p">,</span> <span class="n">created</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">superseded</span><span class="o">=</span><span class="n">supersedes</span><span class="p">,</span> <span class="n">older_than</span><span class="o">=</span><span class="n">stands</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">Filed</span><span class="p">(</span>
+        <span class="n">record</span><span class="o">=</span><span class="n">record</span><span class="p">,</span>
+        <span class="n">created</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="n">superseded</span><span class="o">=</span><span class="n">supersedes</span><span class="p">,</span>
+        <span class="n">older_than</span><span class="o">=</span><span class="n">stands</span><span class="p">,</span>
+        <span class="n">kept_out</span><span class="o">=</span><span class="n">kept_out</span><span class="p">,</span>
+        <span class="n">in_doubt</span><span class="o">=</span><span class="n">latest</span> <span class="k">if</span> <span class="n">kept_out</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">sent</span><span class="o">=</span><span class="n">dated</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">if</span> <span class="n">kept_out</span> <span class="k">else</span> <span class="s2">""</span><span class="p">,</span>
+    <span class="p">)</span></div>
 
 
 
