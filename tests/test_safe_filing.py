@@ -865,7 +865,7 @@ def test_a_second_source_that_goes_back_without_a_date_is_heard(profile, send):
     send("rye,4", None, "mail:9", year=2021)
     assert set(_waiting(profile)) == {old, new}
     lines = read_record(old, store=folder_store(profile.parent / "raw"))["received_again"]
-    assert [line["sent"] for line in lines] == ["2021-03-02"] and not lines[0].get("dates")
+    assert [line["dates"] for line in lines] == [{"sent": "2021-03-07"}]  # after what it said before
 
 
 def test_a_second_source_that_goes_back_without_a_date_asks_about_what_was_integrated(profile, send):
@@ -930,6 +930,77 @@ def test_what_a_deleted_record_had_replaced_waits_again_when_another_source_says
     (profile.parent / "raw" / new).rename(profile.parent / "deleted")
     send("rye,4", 9, "mail:9", year=2021)
     assert set(_waiting(profile)) == {old, last}
+
+
+def _correct(profile, record_id, old, new):
+    file = profile.parent / "raw" / record_id / "record.yaml"
+    text = file.read_text()
+    assert old in text
+    file.write_text(text.replace(old, new))
+
+
+@pytest.mark.parametrize("integrated", [False, True])
+def test_after_a_wrong_date_is_corrected_the_same_item_is_heard(profile, send, integrated):
+    old, _ = send("rye,4", 1, year=2021)
+    if integrated:
+        tools.status(old, "integrated", str(profile))
+    new, _ = send("rye,5", 3, year=2021)
+    send("rye,5", 4, "mail:9", year=2301)
+    send("rye,4", 9, "mail:9", year=2021)
+    assert "date(s) to check" in tools.pending(str(profile))["summary"]
+    _correct(profile, new, "2301-03-04", "2021-03-04")
+    _, done = send("rye,4", 9, "mail:9", year=2021)  # as `pending` says
+    assert "date(s) to check" not in tools.pending(str(profile))["summary"]
+    if integrated:
+        assert len(done["decisions"]) == 1
+    else:
+        assert set(_waiting(profile)) == {old, new}
+
+
+def test_what_came_late_is_heard_once_what_it_was_late_for_is_deleted(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    new, _ = send("rye,5", 5, year=2021)
+    other, _ = send("oat,2", 6, "web:3", year=2021)
+    send("oat,2", 7, "mail:9", year=2021)
+    send("rye,4", 2, "mail:9", year=2021)
+    (profile.parent / "raw" / other).rename(profile.parent / "deleted")
+    send("rye,4", 9, "mail:9", year=2021)
+    assert set(_waiting(profile)) == {old, new}
+
+
+@pytest.mark.parametrize("day", [None, 2])
+def test_a_source_that_went_back_is_not_asked_about_again(profile, send, day, monkeypatch):
+    tick = iter(range(3600))
+    monkeypatch.setattr(record, "now_iso", lambda: "2031-04-01T10:{:02}:{:02}Z".format(*divmod(next(tick), 60)))
+    old, _ = send("rye,4", 1, year=2021)
+    if day:
+        send("rye,4", day, "mail:9", year=2021)
+    new, _ = send("rye,5", 5, year=2021)
+    send("rye,5", None if day else 7, "mail:9", year=2021)
+    if not day:
+        send("rye,4", 2, "mail:9", year=2021)
+    for one in (old, new):
+        tools.status(one, "integrated", str(profile))
+    asked = []
+    for _ in range(3):
+        send("rye,4", day, "mail:9", year=2021)
+        asked += tools.asks(str(profile))["asks"]
+        _yes(profile)
+        tools.status(old, "integrated", str(profile))
+    assert len(asked) == 1
+
+
+def test_words_written_by_hand_in_a_record_are_not_a_deleted_record(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    new, _ = send("rye,5", 5, year=2021)
+    send("rye,5", 7, "mail:9", year=2021)
+    send("rye,4", 2, "mail:9", year=2021)
+    _correct(profile, old, f"superseded_by: {new}", "superseded_by: kept in the archive")
+    send("rye,4", 2, "mail:9", year=2021)
+    assert _waiting(profile) == [new]
+    _correct(profile, new, "received_again:", "received_again: 3\nwas:")
+    _correct(profile, new, "was:", "last_said: 2021-03-05\nwas:")
+    assert tools.pending(str(profile))["ok"] and send("oat,2", 8, year=2021)[1]["ok"]
 
 
 def test_a_date_corrected_without_quotes_is_read(profile, send):
