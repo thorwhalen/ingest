@@ -88,13 +88,17 @@ def _log(profile: Profile, what: str, **said: Any) -> str:
 
 
 def _counts(profile: Profile, *, since: str = "") -> dict[str, Any]:
-    """What came in, from the event log and, for the dates, the records."""
+    """What came in, from the event log and, for the dates and the contents, the records."""
 
     @cache
     def date_of(record_id: str) -> str:
         return _record.date_of(record_id, store=_store(profile))
 
-    return _usage(_events(profile), since=since, date_of=date_of)
+    @cache
+    def record_of(record_id: str) -> dict[str, Any]:
+        return _record.read_if_there(record_id, store=_store(profile))
+
+    return _usage(_events(profile), since=since, date_of=date_of, record_of=record_of)
 
 
 def _sender_of(record: dict[str, Any], profile: Profile) -> dict[str, str]:
@@ -327,7 +331,8 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
         )
         said = {"author": _names(item.authors), "source": item.source, "bytes": sum(sizes), **said}
         if what == "refused":
-            said.update(dated=_record.dated(item), key=_record.key_of(item, item.part_bytes()))
+            names = _record.names_of(item)
+            said.update(dated=_record.dated(item), key=names["key"], text_key=names["text_key"])
         unlogged.append(_log(profile, what, who=who, **said))
         return unlogged[-1]
 
@@ -355,11 +360,16 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
         refused_first = came_first(log)
     except OSError:  # without a cap of a day, a log that cannot be read costs no work
         refused_first = came_first(())
+
+    def let_in(size: int) -> None:
+        """Raise when a new record of ``size`` bytes is over a cap; what is filed already adds nothing."""
+        check_size(size, profile.limits)
+        today.check(size, who=who)
+
     for item in items:
         names = _excluded(item, profile)
         try:
             size = sum(map(len, item.part_bytes().values()))
-            check_size(size, profile.limits)
             filed = _record.file_item(
                 item,
                 store=store,
@@ -370,8 +380,8 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
                 also_read=profile.raw.also_read_schemas,
                 existing=existing,
                 beside=_guard_file(names),
-                before_new=partial(today.check, size, who=who),
-                came_first=refused_first,
+                before_new=partial(let_in, size),
+                came_first=partial(refused_first, also=tuple(_record.names_of(item).values())),
             )
             if not filed.created and not filed.again:  # (a copy received again adds no file)
                 store.update({f"{filed.id}/{name}": data for name, data in _guard_file(names).items()})
