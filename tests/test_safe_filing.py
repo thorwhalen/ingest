@@ -421,9 +421,7 @@ def test_a_part_kept_out_of_git_is_never_under_another_name(tmp_path, monkeypatc
     moved = []
     real = atomic.os.replace
     monkeypatch.setattr(atomic.os, "replace", lambda a, b, **k: (moved.append(str(b)), real(a, b, **k)))
-    item = Item(
-        source="a:1", kind="document", title="Menu", parts={"sub/a.md": "one"}, sent="2031-03-04"
-    )
+    item = Item(source="a:1", kind="document", title="Menu", parts={"sub/a.md": "one"}, sent="2031-03-04")
     file_item(item, store=folder_store(tmp_path), beside={".gitignore": b"/sub/a.md\n"})
     assert (tmp_path / "20310304__menu" / "sub" / "a.md").read_text() == "one"
     assert {Path(m).name for m in moved} == {".ingest-filing", "record.yaml"}
@@ -571,7 +569,9 @@ def test_the_words_of_a_second_source_are_filed_again_when_the_copy_is_gone(prof
 def test_what_a_second_source_sends_again_leaves_the_guard_of_the_first(profile, monkeypatch, tmp_path):
     """The names that stay out of git are those of the record, not of what came again."""
     monkeypatch.setattr(tools.guard, "check_commit_place", lambda place: "PRIVATE")
-    profile.write_text(profile.read_text().replace("commit = false", 'commit = true\nnever_commit = ["*.csv"]'))
+    profile.write_text(
+        profile.read_text().replace("commit = false", 'commit = true\nnever_commit = ["*.csv"]')
+    )
 
     def file(name, text, source, day):
         (tmp_path / name).write_text(text)
@@ -621,3 +621,77 @@ def test_a_record_of_another_schema_does_not_stop_the_count(profile, send):
     send("rye,5.5", 8)
     assert tools.pending(str(profile))["ok"] and len(tools.usage(str(profile))["refused"]) == 1
     assert record.date_of("20300101__old", store=folder_store(profile.parent / "raw")) == ""
+
+
+def test_an_older_version_does_not_take_over_what_another_source_said_too(profile, send):
+    """What a source said last may be no more than a line in the record of another one."""
+    both, _ = send("rye,5", 5)
+    assert send("rye,5", 7, "mail:9")[0] == both
+    old, done = send("rye,4", 1, "mail:9")
+    assert _waiting(profile) == [both] and done["records"][0]["_older_than"] == both
+    send("rye,4.5", 3, "mail:9")  # nor the next one
+    assert send("rye,5", 7, "mail:9")[0] == both and _waiting(profile) == [both]
+    assert send("rye,4", 9, "mail:9")[0] == old  # but going back does
+    assert _waiting(profile) == [old, both]  # and the first source still says the other
+    newest, _ = send("rye,6", 11, "mail:9")
+    assert _waiting(profile) == [both, newest]
+
+
+def test_the_last_time_a_second_source_said_it_counts(profile, send):
+    both, _ = send("rye,5", 5)
+    send("rye,5", 7, "mail:9")
+    send("rye,5", 12, "mail:9")
+    _, done = send("rye,4", 9, "mail:9")
+    assert _waiting(profile) == [both] and done["records"][0]["_older_than"] == both
+
+
+def test_an_old_copy_from_a_second_source_does_not_bring_a_record_back(profile, send):
+    old, _ = send("rye,4", 1)
+    new, _ = send("rye,5", 5)
+    send("rye,5", 7, "mail:9")
+    assert send("rye,4", 2, "mail:9")[0] == old  # both had moved on by then
+    assert _waiting(profile) == [new]
+
+
+def test_pending_names_a_date_that_cannot_be_right(profile, send):
+    wrong, _ = send("rye,5", 5, year=2301)
+    assert "to check" not in tools.pending(str(profile))["summary"]
+    late, _ = send("rye,6", 9, year=2021)
+    said = tools.pending(str(profile))
+    assert "1 date(s) to check" in said["summary"] and f"taken for older: {late}" in said["text"]
+    tools.status(late, "integrated", str(profile))
+    assert "to check" not in tools.pending(str(profile))["summary"]
+    send("rye,7", 9, year=2021)
+    assert _waiting(profile) == [wrong] and "to check" in tools.pending(str(profile))["summary"]
+
+
+def test_a_right_date_is_not_to_check(profile, send):
+    send("rye,5", 5, year=2021)
+    send("rye,4", 1, year=2021)
+    assert "to check" not in tools.pending(str(profile))["summary"]
+
+
+def test_a_text_repeated_without_a_date_is_not_put_back_by_an_older_one(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    new, _ = send("rye,5", 3, year=2021)
+    send("rye,5", None)
+    _, done = send("rye,4", 5, year=2021)  # before the repeat or after what it repeats: who knows
+    assert _waiting(profile) == [new] and len(done["decisions"]) == 1
+    [key] = tools.asks(str(profile))["asks"]
+    assert tools.answer(key, "yes", str(profile))["ok"] and _waiting(profile) == [old]
+
+
+def test_an_undated_text_repeated_changes_nothing(profile, send):
+    only, _ = send("rye,5", None)
+    path = profile.parent / "raw" / only / "record.yaml"
+    before = path.read_bytes()
+    send("rye,5", None)
+    assert path.read_bytes() == before
+
+
+def test_a_latest_record_deleted_by_hand_leaves_the_one_before_it_waiting(profile, send, tmp_path):
+    old, _ = send("rye,4", 1)
+    new, _ = send("rye,5", 3)
+    (profile.parent / "raw" / new).rename(tmp_path / "gone")
+    send("rye,4", 1)
+    assert _waiting(profile) == [old]

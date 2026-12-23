@@ -533,12 +533,18 @@ def index(profile: str) -> dict[str, Any]:
 
 
 def pending(profile: str) -> dict[str, Any]:
-    """The records not yet integrated, oldest first, with what is outstanding."""
+    """The records not yet integrated, oldest first, with what is outstanding.
+
+    Names too a record whose date cannot be right, when changes that came since were taken for
+    older versions of it because of that date.
+    """
     try:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
-    rows = _pending(_records(p, _store(p)))
+    records = list(_records(p, _store(p)))
+    rows = _pending(records)
+    to_check = _record.taken_for_older(records)
     try:
         refused = len(_counts(p)["refused"])
         also = f"; {refused} item(s) refused, see `ingest usage {p.name}`" if refused else ""
@@ -548,10 +554,14 @@ def pending(profile: str) -> dict[str, Any]:
         f"{r['id']}  {(r.get('integration') or {}).get('status', 'none'):<10} {r.get('title', '')}"
         for r in rows
     )
+    for stands, late in to_check.items():
+        text += f"\n{stands} is dated after the day it came, so what came since was taken for older: {', '.join(late)}"
+    if to_check:
+        also = f"; {len(to_check)} date(s) to check{also}"
     return {
         "ok": True,
         "summary": f"{p.name}: {len(rows)} record(s) to integrate{also}",
-        "text": text,
+        "text": text.lstrip("\n"),
         "records": [
             {
                 "id": r["id"],
