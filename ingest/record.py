@@ -136,6 +136,15 @@ def read_record(record_id: str, *, store: Mapping[str, bytes]) -> dict[str, Any]
     return yaml.safe_load(store[f"{record_id}/{RECORD_FILE}"]) or {}
 
 
+def read_if_there(record_id: str, *, store: Mapping[str, bytes]) -> dict[str, Any]:
+    """The parsed ``record.yaml`` of one record; ``{}`` when there is none that can be read."""
+    try:
+        record = read_record(record_id, store=store)
+    except (KeyError, yaml.YAMLError, UnicodeDecodeError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
 def iter_records(*, store: Mapping[str, bytes], also_read: tuple[str, ...] = ()) -> Iterator[dict[str, Any]]:
     """Every readable record in the store, oldest id first: this schema, plus those named in ``also_read``."""
     for record_id in _record_ids(store):
@@ -209,10 +218,71 @@ class Filed:
 
 def key_of(item: Item, parts: Mapping[str, bytes]) -> str:
     """What tells an item from any other: its source and what its parts hold."""
-    h = hashlib.sha256(item.source.encode("utf-8"))
-    for name in sorted(parts):
-        h.update(name.encode("utf-8") + b"\0" + _sha256(parts[name]).encode("ascii"))
+    return _key(item.source, {name: _sha256(data) for name, data in parts.items()})
+
+
+def _key(source: str, hashes: Mapping[str, str]) -> str:
+    h = hashlib.sha256(source.encode("utf-8"))
+    for name in sorted(hashes):
+        h.update(name.encode("utf-8") + b"\0" + hashes[name].encode("ascii"))
     return h.hexdigest()[:24]
+
+
+#: The parts that hold what a channel says about a message beside its text: reactions, a read
+#: mark. They change while the message says the same.
+_ENVELOPES = ("message.json", "messages.json")
+
+
+def _text_key(source: str, hashes: Mapping[str, str]) -> str:
+    """The key of a message by its source and text alone; ``""`` for one without a text, and for a file."""
+    text = {name: h for name, h in hashes.items() if name not in _ENVELOPES}
+    return _key(source, text) if len(text) < len(hashes) and set(text.values()) - {_sha256(b"")} else ""
+
+
+def _unread_key(source: str, size: Any, date: str) -> str:
+    return f"{source} {size} {date}"
+
+
+def names_of(item: Item) -> dict[str, str]:
+    """What a refusal of ``item`` may be known by: its ``key``, ``text_key``, and ``unread`` when it was not read.
+
+    >>> said = {"message.json": "{}", "message.md": "Rye costs 4"}
+    >>> a, b = (names_of(Item(source="fake:d#1", parts={**said, "message.json": j})) for j in ("{}", '{"likes": 1}'))
+    >>> a["key"] == b["key"], a["text_key"] == b["text_key"]
+    (False, True)
+    """
+    parts = item.part_bytes()
+    hashes = {name: _sha256(data) for name, data in parts.items()}
+    size = sum(map(len, parts.values()))
+    return _names(item.source, hashes, size, dated(item))
+
+
+def names_of_record(record: Mapping[str, Any]) -> dict[str, str]:
+    """:func:`names_of` the item that ``record`` was filed from; its key alone when its files are not listed."""
+    try:
+        hashes = {f["name"]: f["sha256"] for f in record["files"]}
+        size = sum(f["bytes"] for f in record["files"])
+        names = _names(
+            str(_ref_of(record)), hashes, size, _last_date(record.get("sent"), record.get("native"))
+        )
+    except (KeyError, TypeError, AttributeError):  # another schema, or written by hand
+        names = {}
+    return {**names, "key": str(record.get("key", ""))}
+
+
+def names_of_refusal(e: Mapping[str, Any]) -> dict[str, str]:
+    """What a ``refused`` line of the event log says of the item, in the terms of :func:`names_of`."""
+    if e.get("key"):
+        return {k: str(e[k]) for k in ("key", "text_key") if e.get(k)}
+    return {"unread": _unread_key(str(e.get("source", "")), e.get("bytes"), str(e.get("dated", "")))}
+
+
+def _names(source: str, hashes: Mapping[str, str], size: int, date: str) -> dict[str, str]:
+    return {
+        "key": _key(source, hashes),
+        "text_key": _text_key(source, hashes),
+        "unread": _unread_key(source, size, date),
+    }
 
 
 def _integrated(record: Mapping[str, Any]) -> bool:
@@ -325,11 +395,8 @@ def dated(item: Item) -> str:
 
 def date_of(record_id: str, *, store: Mapping[str, bytes]) -> str:
     """The last of the dates that a record carries (``""``: none, or no record that can be read)."""
-    try:
-        record = read_record(record_id, store=store)
-    except (KeyError, yaml.YAMLError, UnicodeDecodeError):
-        return ""
-    return _last_date(record.get("sent"), record.get("native")) if isinstance(record, dict) else ""
+    record = read_if_there(record_id, store=store)
+    return _last_date(record.get("sent"), record.get("native"))
 
 
 def is_older(date: str, than: str) -> bool:
