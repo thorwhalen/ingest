@@ -291,6 +291,8 @@ def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[..., bool]:
     when that was first. Otherwise the log says when, or else the record: its own line may be
     missing, or not be there yet. ``also`` are other names the refusal may be under, when the
     item is not to the byte what was refused, or that was not read (:func:`ingest.record.names_of`).
+    A refusal that was not read is known by its source, size and date alone, so a new version of
+    the very same size and date passes for it: it is kept as an older one, and a question asked.
 
     >>> log = [event("refused", key="v1", source="s"), event("received", record="r2", source="s"), event("refused", key="v3")]
     >>> before = came_first(log)
@@ -309,20 +311,23 @@ def came_first(events: Iterable[Mapping[str, Any]]) -> Callable[..., bool]:
     def before(
         key: str, source: str, record: Mapping[str, Any], again: str, also: Iterable[str] = ()
     ) -> bool:
-        names = (key, *filter(None, also))
-        its = [name for name in names_of_record(record).values() if name]
-        if key not in refused and set(names) & set(its):
-            return False  # a further change of what the record holds, not what came before it
-        if not (found := next((name for name in names if name in refused), "")):
+        # what the record goes by too says that the item is a further change of it, not older
+        others = {*also} - {*names_of_record(record).values(), ""}
+        if not (found := [refused[name] for name in {key, *others} if name in refused]):
             return False
-        n, at = refused[found]
+        n, at = min(found)
         if again and at < again:
             return True
-        if first := next((refused[name] for name in its if name in refused and name not in names), None):
+        if first := refused.get(str(record.get("key", ""))):
             return n < first[0]
         return n < came.get((source, str(record.get("id", ""))), -1) or at < str(record.get("captured", ""))
 
     return before
+
+
+def _is_a_name(source: str) -> bool:
+    """Whether a source is only the name of a file: two people send a ``report.pdf`` each."""
+    return source.startswith("file:")
 
 
 def usage(
@@ -340,65 +345,81 @@ def usage(
     that is delivered again (a ``duplicate`` of another size), or whose record is dated
     before the refused one (``date_of`` gives the date of a record, by its id), settles nothing,
     unless it is the refused one (``record_of`` gives a record by its id, which tells; else its
-    size does). A source that is a file's name says little: once several files of that name were
-    refused from one sender, each is named until it comes in itself.
+    size does). A source that is a file's name says little: files of one name refused from one
+    sender are each named until they come in themselves, but for those that were not read and have
+    the same size, which nothing tells apart.
     """
     since = _utc(since) if since else ""
     counts: dict[str, dict[str, dict[str, int]]] = {"total": {}, "by_who": {}, "by_author": {}}
     # by source and sender, then by item when the source is only a file's name
     refused: dict[tuple[str, ...], dict[str, tuple[int, Mapping[str, Any]]]] = {}
+    earlier: dict[tuple[str, ...], set[str]] = {}  # names of what another source said before that
     seen: set[tuple[str, ...]] = set()
     several: set[tuple[str, ...]] = set()
 
-    def is_it(e: Mapping[str, Any], was: Mapping[str, Any]) -> bool:
-        """Whether what came in is what was refused."""
-        record = record_of(str(e.get("record", "")))
-        source = record.get("source")
-        names = names_of_refusal(was)
-        if "key" in names and isinstance(source, Mapping) and source.get("ref") == e.get("source"):
-            return bool(set(names.values()) & set(names_of_record(record).values()))
-        return e.get("bytes") == was.get("bytes")
-
     def settled(e: Mapping[str, Any], sent: tuple[str, ...]) -> list[str]:
         """Which of the refused items of a sender are settled by what came in."""
-        waiting = refused.get(sent, {})
-        if same := [item for item, (_, was) in waiting.items() if is_it(e, was)]:
-            return same if len(same) == 1 else []
-        if e["event"] != "received" or sent in several:
+        waiting = {item: was for item, (_, was) in refused.get(sent, {}).items()}
+        if not waiting:
             return []
-        dates = {item: str(was.get("dated", "")) for item, (_, was) in waiting.items()}
-        came = date_of(str(e.get("record", ""))) if any(dates.values()) else ""
-        return [item for item, than in dates.items() if not (than and is_older(came, than))]
+        record = record_of(str(e.get("record", "")))
+        source = record.get("source")
+        is_its_own = isinstance(source, Mapping) and source.get("ref") == e.get("source")
+        came = {*names_of_record(record).values()} - {""} if is_its_own else set()
+        unread = [item for item, was in waiting.items() if not was.get("key")]
+        same_size = [item for item, was in waiting.items() if e.get("bytes") == was.get("bytes")]
+        if came:
+            same = [i for i, was in waiting.items() if came & {str(was.get(k)) for k in ("key", "text_key")}]
+            same_size = [item for item in same_size if item in unread]
+            # the same file may have been refused unread, then once it was read
+            if same or same_size:
+                return same + (same_size if len(unread) == 1 or not same and len(same_size) == 1 else [])
+        elif same_size:
+            return same_size if len(same_size) == 1 else []
+        if e["event"] != "received" or sent in several or came & earlier.get(sent, set()):
+            return []
+        # else a later version of it, unless it is dated before. A file's name does not say so much
+        waiting = {i: was for i, was in waiting.items() if i in unread or not (came and _is_a_name(sent[0]))}
+        dates = {item: str(was.get("dated", "")) for item, was in waiting.items()}
+        dated = date_of(str(e.get("record", ""))) if any(dates.values()) else ""
+        return [item for item, than in dates.items() if not (than and is_older(dated, than))]
 
-    for n, e in enumerate(events):
-        if str(e.get("at", "")) < since:
-            continue
+    def count(e: Mapping[str, Any]) -> None:
         what = e["event"]
-        # A file's name is no identity: two people send a `report.pdf` each
-        sent = tuple(str(e.get(k, "")) for k in ("source", "who", "author"))
         whose = ("by_who", str(e["who"])) if e.get("who") else ("by_author", str(e.get("author", "")))
-        item = ""
-        if what == "refused":
-            names = names_of_refusal(e)
-            item = names.get("text_key") or next(iter(names.values()))
-        is_new = what != "refused" or (*sent, item) not in seen
         for row in (counts["total"].setdefault("", {}), counts[whose[0]].setdefault(whose[1], {})):
-            row[what] = row.get(what, 0) + is_new
+            row[what] = row.get(what, 0) + 1
             if what == "received":
                 size = e.get("bytes")
                 row["bytes"] = row.get("bytes", 0) + (size if type(size) is int else 0)
+
+    for n, e in enumerate(events):  # what settles a refusal may come before ``since``
+        what, is_counted = e["event"], str(e.get("at", "")) >= since
+        # A file's name is no identity: two people send a `report.pdf` each
+        sent = tuple(str(e.get(k, "")) for k in ("source", "who", "author"))
         if what in ("received", "duplicate"):
-            for settled_item in settled(e, sent):
-                del refused[sent][settled_item]
+            for item in settled(e, sent):
+                del refused[sent][item]
         if what == "refused":
-            seen.add((*sent, item))
-            # another source names one thing: what it said last stands for what it said before
-            waiting = refused.setdefault(sent, {}) if sent[0].startswith("file:") else {}
-            if waiting.keys() - {item}:
-                several.add(sent)
-            refused[sent] = {**waiting, item: (n, e)}
+            names = names_of_refusal(e)
+            item = names.get("text_key") or next(iter(names.values()))
+            is_counted = is_counted and (*sent, item) not in seen
+            if is_counted:
+                seen.add((*sent, item))
+            waiting = refused.setdefault(sent, {})
+            if others := waiting.keys() - {item}:
+                if _is_a_name(sent[0]):
+                    several.add(sent)
+                else:  # one thing: what it said last stands for what it said before
+                    before = earlier.setdefault(sent, set())
+                    for other in others:
+                        before.update(names_of_refusal(waiting.pop(other)[1]).values())
+                    before.difference_update(names.values())
+            waiting[item] = (n, e)
         if what == "dismissed":
             refused = {k: v for k, v in refused.items() if k[0] != sent[0]}
+        if is_counted:
+            count(e)
 
     def ordered(row: dict[str, int]) -> dict[str, int]:
         others = sorted(set(row) - {*EVENTS, "bytes"})
@@ -408,6 +429,8 @@ def usage(
         "total": ordered(counts["total"].get("", {})),
         **{by: {k: ordered(row) for k, row in sorted(counts[by].items())} for by in ("by_who", "by_author")},
         "refused": [
-            e for _, e in sorted((said for of in refused.values() for said in of.values()), key=itemgetter(0))
+            e
+            for _, e in sorted((said for of in refused.values() for said in of.values()), key=itemgetter(0))
+            if str(e.get("at", "")) >= since
         ],
     }

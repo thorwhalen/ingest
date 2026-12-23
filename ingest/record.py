@@ -265,7 +265,7 @@ def names_of_record(record: Mapping[str, Any]) -> dict[str, str]:
         names = _names(
             str(_ref_of(record)), hashes, size, _last_date(record.get("sent"), record.get("native"))
         )
-    except (KeyError, TypeError, AttributeError):  # another schema, or written by hand
+    except (KeyError, TypeError, AttributeError, ValueError):  # another schema, or written by hand
         names = {}
     return {**names, "key": str(record.get("key", ""))}
 

@@ -2,6 +2,7 @@
 """The door: the caps of a profile, and the log of what came in."""
 
 import json
+import time
 import os
 import stat
 import sys
@@ -812,14 +813,93 @@ def test_a_change_beside_the_text_of_what_stands_is_no_older_version(hub, monkey
     assert "supersedes" in _take({**liked, "read": True})["text"]
 
 
-def test_what_stands_is_known_by_its_text_too(hub, monkeypatch):
-    first, second = _message("price", "Rye costs 4"), _message("price", "Rye costs 5")
+def test_a_source_that_may_have_gone_back_to_a_refused_text_keeps_it_and_asks(hub, monkeypatch):
+    first, second = _message("price", "Rye costs 4"), _message("price", "Rye costs 50")
     _day(monkeypatch, "2031-04-01")
     _refuse(hub, first, second)
     _day(monkeypatch, "2031-04-02")
     _take({**first, "reactions": ["heart"]})
-    _take(second)
+    assert _take(second)["decisions"] and _stands(hub) == ["Rye costs 4"]
+
+
+def test_a_refused_text_as_long_as_what_stands_is_known(hub, monkeypatch):
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, _message("price", "Rye costs 4"))
+    _day(monkeypatch, "2031-04-02")
+    _take({**_message("price", "Rye costs 5"), "read": True})
+    assert _take({**_message("price", "Rye costs 4"), "read": True})["decisions"]
     assert _stands(hub) == ["Rye costs 5"]
+
+
+def test_the_first_of_several_refusals_of_a_text_is_what_counts(hub, monkeypatch):
+    old = _message("price", "Rye costs 4")
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, old)
+    _day(monkeypatch, "2031-04-02")
+    _take(_message("price", "Rye costs 50"))
+    _day(monkeypatch, "2031-04-03")
+    _refuse(hub, liked := {**old, "reactions": ["heart"]})
+    _day(monkeypatch, "2031-04-04")
+    assert _take(liked)["decisions"] and _stands(hub) == ["Rye costs 50"]
+
+
+def test_a_file_refused_unread_and_then_for_the_day_is_settled_at_once(hub):
+    path = _document(hub, 50, "report.txt")
+    _set_limits(hub, "[limits]\nitem_bytes = 10")
+    tools.file(path, "demo", who="ada")
+    _set_limits(hub, "[limits]\nitems_per_day = 0")
+    tools.file(path, "demo", who="ada")
+    _set_limits(hub, "")
+    tools.file(path, "demo", who="ada")
+    assert tools.usage("demo")["refused"] == []
+
+
+def test_a_file_does_not_settle_one_of_its_name_that_was_read(hub):
+    a, b = (hub / folder / "report.txt" for folder in ("a", "b"))
+    _refuse_files(hub, (a, "The oven."))
+    b.parent.mkdir()
+    b.write_text("Something else", encoding="utf-8")
+    for path, still in ((b, 1), (a, 0)):
+        tools.file(str(path), "demo", who="ada")
+        assert len(tools.usage("demo")["refused"]) == still
+
+
+def test_an_older_text_that_comes_in_does_not_settle_the_newer_one(hub, monkeypatch):
+    first, second = _message("price", "Rye costs 4"), _message("price", "Rye costs 50")
+    _day(monkeypatch, "2031-04-01")
+    _refuse(hub, first, second, first, second)
+    _day(monkeypatch, "2031-04-02")
+    _take({**first, "reactions": ["heart"]})
+    assert len(tools.usage("demo")["refused"]) == 1
+    _take(second)
+    assert tools.usage("demo")["refused"] == []
+
+
+def test_a_refusal_settled_in_the_whole_log_is_settled_since_any_day(hub, monkeypatch):
+    a, b = (hub / folder / "report.txt" for folder in ("a", "b"))
+    _day(monkeypatch, "2031-04-01")
+    _refuse_files(hub, (a, "The oven."))
+    _day(monkeypatch, "2031-04-03")
+    _refuse_files(hub, (b, "The yeast"))
+    tools.file(str(a), "demo", who="ada")
+    since = tools.usage("demo", since="2031-04-02")
+    assert len(since["refused"]) == 1 and since["total"]["refused"] == 1
+    assert tools.usage("demo", since="2031-04-04")["refused"] == []
+
+
+def test_a_record_with_an_odd_hash_costs_nothing(hub):
+    rid = _take(_message("price", "Rye costs 4"))["records"][0]["id"]
+    path = hub / "comms" / rid / "record.yaml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("sha256: ", "sha256: \u00e9", 1), encoding="utf-8")
+    assert _take(_message("price", "Rye costs 5"))["ok"]
+
+
+def test_a_long_log_of_one_name_takes_little_time():
+    log = [event("refused", source="file:a.txt", key=f"k{n}", bytes=n) for n in range(10_000)]
+    start = time.perf_counter()
+    assert len(usage(log)["refused"]) == 10_000
+    assert time.perf_counter() - start < 1.5  # several seconds when each line copies the others
 
 
 def test_messages_without_a_text_are_not_taken_for_one_another(hub, monkeypatch):
