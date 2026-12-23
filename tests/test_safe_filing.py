@@ -797,3 +797,53 @@ def test_a_line_written_by_hand_stops_no_other_item(profile, send, line):
     path.write_text(path.read_text() + f"received_again:\n{line}\n")
     other, _ = send("wheat,4", 2, "mail:9")
     assert _waiting(profile) == [first, other]
+
+
+def test_a_later_copy_that_is_still_older_than_the_last_does_not_bring_it_back(profile, send):
+    send("rye,4", 1)
+    new, _ = send("rye,5", 3)
+    send("rye,5", 7, "mail:9")
+    send("rye,4", 2, "mail:9")
+    send("rye,4", 5, "mail:9")
+    assert _waiting(profile) == [new]
+
+
+def test_what_a_second_source_leaves_is_not_marked_when_the_first_still_says_it(profile, send):
+    both, _ = send("rye,5", 1)
+    tools.status(both, "integrated", str(profile))
+    send("rye,5", 5, "mail:9")
+    late, _ = send("rye,6", 3, "mail:9")
+    send("rye,6", 9, "mail:9")
+    assert _waiting(profile) == [late]
+    assert "superseded_by" not in read_record(both, store=folder_store(profile.parent / "raw"))
+
+
+def test_a_second_source_that_repeats_what_it_said_last_asks_nothing(profile, send):
+    old, _ = send("rye,4", 1)
+    send("rye,5", 3)
+    send("rye,4", 9, "mail:9")
+    tools.status(old, "integrated", str(profile))
+    send("rye,5", 5, "mail:9")  # late: what it said last is the other
+    send("rye,4", 10, "mail:9")
+    assert tools.asks(str(profile))["asks"] == {}
+
+
+def test_an_undated_repeat_is_forgotten_when_the_source_has_come_back_since(profile, send):
+    first, _ = send("rye,4", 3, year=2021)
+    send("rye,4", None)
+    other, _ = send("rye,5", 5, year=2021)
+    send("rye,4", 9, year=2021)
+    assert _waiting(profile) == [first]
+    send("rye,5", 12, year=2021)
+    assert _waiting(profile) == [other] and tools.asks(str(profile))["asks"] == {}
+
+
+def test_the_edit_time_of_a_second_sources_copy_counts():
+    store = {}
+
+    def file(text, source, sent, **native):
+        return file_item(Item(source=source, parts={"a.txt": text}, sent=sent, native=native), store=store)
+
+    both = file("A", "doc:1", "2021-03-01")
+    file("A", "mail:9", "2021-03-02", edited="2021-03-09")
+    assert file("B", "mail:9", "2021-03-05").older_than == both.id
