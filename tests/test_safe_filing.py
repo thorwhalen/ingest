@@ -6,9 +6,11 @@ import os
 import subprocess
 import sys
 import threading
+from datetime import date
 from pathlib import Path
 
 import pytest
+import yaml
 
 from ingest import record, state, tools
 from ingest.items import Item
@@ -847,3 +849,100 @@ def test_the_edit_time_of_a_second_sources_copy_counts():
     both = file("A", "doc:1", "2021-03-01")
     file("A", "mail:9", "2021-03-02", edited="2021-03-09")
     assert file("B", "mail:9", "2021-03-05").older_than == both.id
+
+
+def _yes(profile):
+    for key in list(tools.asks(str(profile))["asks"]):
+        assert tools.answer(key, "yes", str(profile))["ok"]
+
+
+def test_a_second_source_that_goes_back_without_a_date_is_heard(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    new, _ = send("rye,5", 5, year=2021)
+    send("rye,5", 7, "mail:9", year=2021)
+    send("rye,4", 2, "mail:9", year=2021)
+    assert _waiting(profile) == [new]
+    send("rye,4", None, "mail:9", year=2021)
+    assert set(_waiting(profile)) == {old, new}
+    lines = read_record(old, store=folder_store(profile.parent / "raw"))["received_again"]
+    assert [line["sent"] for line in lines] == ["2021-03-02"] and not lines[0].get("dates")
+
+
+def test_a_second_source_that_goes_back_without_a_date_asks_about_what_was_integrated(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    tools.status(old, "integrated", str(profile))
+    send("rye,5", 5, year=2021)
+    send("rye,5", 7, "mail:9", year=2021)
+    send("rye,4", 2, "mail:9", year=2021)
+    assert not tools.asks(str(profile))["asks"]
+    send("rye,4", None, "mail:9", year=2021)
+    assert len(tools.asks(str(profile))["asks"]) == 1
+
+
+def test_a_wrong_date_is_named_when_what_it_hides_is_in_a_replaced_record(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    new, _ = send("rye,5", 3, year=2021)
+    send("rye,5", 4, "mail:9", year=2301)
+    send("rye,4", 9, "mail:9", year=2021)
+    said = tools.pending(str(profile))
+    assert f"{new} has a date after the day it came" in said["text"] and old in said["text"]
+
+
+def test_a_yes_never_lowers_the_date_of_a_text(profile, send):
+    first, _ = send("rye,4", 26, year=2021)
+    send("rye,5", None, year=2021)
+    send("rye,5", 2, year=2021)
+    send("rye,4", None, year=2021)
+    _yes(profile)
+    assert _waiting(profile) == [first]
+    send("rye,6", 22, year=2021)
+    assert _waiting(profile) == [first]
+
+
+def test_a_yes_takes_the_last_date_at_which_the_question_came_up(profile, send):
+    first, _ = send("rye,4", 1, year=2021)
+    send("rye,5", 3, year=2021)
+    send("rye,5", None, year=2021)
+    for day in (5, 8, 7):
+        send("rye,4", day, year=2021)
+    assert len(tools.asks(str(profile))["asks"]) == 1
+    _yes(profile)
+    send("rye,6", 7, year=2021)
+    assert _waiting(profile) == [first]
+
+
+def test_a_yes_without_a_date_keeps_the_later_of_the_two_texts_dates(profile, send):
+    first, _ = send("rye,4", 1, year=2021)
+    send("rye,5", 3, year=2021)
+    send("rye,5", None)
+    send("rye,4", None)
+    _yes(profile)
+    held = read_record(first, store=folder_store(profile.parent / "raw"))
+    assert held["last_said"]["dates"] == {"sent": "2021-03-03"}
+
+
+def test_what_a_deleted_record_had_replaced_waits_again_when_another_source_says_it(profile, send):
+    old, _ = send("rye,4", 1, year=2021)
+    new, _ = send("rye,5", 5, year=2021)
+    send("rye,5", 7, "mail:9", year=2021)
+    send("rye,4", 2, "mail:9", year=2021)
+    last, _ = send("rye,6", 8, year=2021)
+    (profile.parent / "raw" / new).rename(profile.parent / "deleted")
+    send("rye,4", 9, "mail:9", year=2021)
+    assert set(_waiting(profile)) == {old, last}
+
+
+def test_a_date_corrected_without_quotes_is_read(profile, send):
+    first, _ = send("rye,4", 1)
+    send("rye,4", 2, "mail:9", year=2301)
+    send("rye,4", 4, year=2301)
+    file = profile.parent / "raw" / first / "record.yaml"
+    text = file.read_text()
+    assert "'2301-03-0" in text or "2301-03-0" in text
+    record = yaml.safe_load(text)
+    record["last_said"]["dates"] = {"sent": date(2031, 3, 4)}
+    record["received_again"][0]["dates"] = {"sent": date(2031, 3, 2)}
+    file.write_text(yaml.safe_dump(record))
+    assert tools.pending(str(profile))["ok"]
+    newer, _ = send("rye,5", 6)
+    assert set(_waiting(profile)) == {first, newer}  # the other source still says the first

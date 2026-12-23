@@ -269,10 +269,20 @@ def _ask_of_duplicates(
     if not proposals:
         return []
     ledger = _asks(profile)
+    for key, p in proposals.items():
+        _note_later_date(key, p.sent, ledger)
     decisions = decide(proposals.values(), overrides=profile.gate, asked=dict(ledger))
     # even over the cap: the items are settled now, so nothing would bring a question back
     _open_asks(decisions, ledger, profile, over_cap=True)
     return decisions
+
+
+def _note_later_date(key: str, sent: str, ledger: MutableMapping[str, Any]) -> None:
+    """Keep the last date at which the item of a question came: a yes takes that one."""
+    if sent and (asked := ledger.get(key)):
+        before = str(asked["proposal"].get("sent") or "")
+        if not before or _record.is_older(before, sent):
+            ledger[key] = {**asked, "proposal": {**asked["proposal"], "sent": sent}}
 
 
 def _open_asks(
@@ -557,7 +567,7 @@ def pending(profile: str) -> dict[str, Any]:
     )
     for stands, late in to_check.items():
         text += (
-            f"\n{stands} has a date after the day it came, so what came since was taken for older: "
+            f"\n{stands} has a date after the day it came, so what came since may have been taken for older: "
             f"{', '.join(late)}. Correct that date in its record.yaml, then file those again"
         )
     if to_check:
