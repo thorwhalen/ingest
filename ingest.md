@@ -1,4 +1,4 @@
-> built 2026-12-23 14:13 UTC from 86c9112 (main) · ingest 0.0.15. Details: build_info.json
+> built 2026-12-23 18:36 UTC from 2cc3baf (main) · ingest 0.0.16. Details: build_info.json
 
 # index.html.md
 
@@ -90,7 +90,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. `person_items_per_day` and `person_bytes_per_day` cap what one person (`--who`) may send on a day, `items_per_day` and `bytes_per_day` what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it; an item refused each time it is sent counts once. A copy of what is filed already is never refused by `ingest take`, however big.
 - **People are not this package’s business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
 - **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
-- The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](docs/research/absorb-research.md), and the decisions in [docs/design.md](docs/design.md).
+- The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](), and the decisions in [docs/design.md]().
 
 
 # api.html.md
@@ -765,12 +765,13 @@ say who. An item refused each time it is sent counts as one `refused`. The row `
 are the last refusals that are not settled: neither has that source come in since from the
 same sender, nor was it `dismissed`. An older item of the source that is delivered again
 (a `duplicate` of another size), or whose record is dated before the refused one
-(`date_of` gives the date of a record, by its id), settles nothing, unless it is the
-refused one (`record_of` gives a record by its id, which tells; else its size does). A
-source that is a file’s name says little: files of one name refused from one sender are each
-named until they come in themselves, but for those that were not read and have the same
-size, which nothing tells apart. (A single one that was not read is settled by the next file
-of that name.)
+(`date_of` gives the date of a record, by its id), or that was filed as an older one and
+that the source did not go back to, settles nothing, unless it is the refused one
+(`record_of` gives a record by its id, which tells; else its size does). A source that is a
+file’s name says little: files of one name refused from one sender are each named until they
+come in themselves, but for those that were not read and have the same size, which nothing
+tells apart. (A single one that was not read is settled by the next file of that name.) One
+refused before it was read, and then one of its size and date that was read, are one item.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -2169,7 +2170,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 14:13 UTC** from commit 86c9112 on branch main, for **ingest 0.0.15** (from pyproject.toml).
+This documentation was built on **2026-12-23 18:36 UTC** from commit 2cc3baf on branch main, for **ingest 0.0.16** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2178,7 +2179,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 86c9112ff38b2326d2072b645ca0a8b210ad325c |
+| Commit              | 2cc3baf85989248649d0e49fb39b6774062a3813 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2189,15 +2190,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51352656256                                                                   |
+| Run          | 51408139950                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 86c9112ff38b2326d2072b645ca0a8b210ad325c (in the history of the built commit) |
+| Event commit | 2cc3baf85989248649d0e49fb39b6774062a3813 (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.26  |
+| epythet  | 0.2.32  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -2216,14 +2217,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.15, the same as the documented version.
+Latest release: 0.0.16, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 86c9112ff38b2326d2072b645ca0a8b210ad325c
-pip install "epythet==0.2.26"
+git checkout 2cc3baf85989248649d0e49fb39b6774062a3813
+pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

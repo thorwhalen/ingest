@@ -200,12 +200,13 @@ say who. An item refused each time it is sent counts as one `refused`. The row `
 are the last refusals that are not settled: neither has that source come in since from the
 same sender, nor was it `dismissed`. An older item of the source that is delivered again
 (a `duplicate` of another size), or whose record is dated before the refused one
-(`date_of` gives the date of a record, by its id), settles nothing, unless it is the
-refused one (`record_of` gives a record by its id, which tells; else its size does). A
-source that is a file’s name says little: files of one name refused from one sender are each
-named until they come in themselves, but for those that were not read and have the same
-size, which nothing tells apart. (A single one that was not read is settled by the next file
-of that name.)
+(`date_of` gives the date of a record, by its id), or that was filed as an older one and
+that the source did not go back to, settles nothing, unless it is the refused one
+(`record_of` gives a record by its id, which tells; else its size does). A source that is a
+file’s name says little: files of one name refused from one sender are each named until they
+come in themselves, but for those that were not read and have the same size, which nothing
+tells apart. (A single one that was not read is settled by the next file of that name.) One
+refused before it was read, and then one of its size and date that was read, are one item.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

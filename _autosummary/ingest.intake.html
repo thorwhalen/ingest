@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=f0357c94"></script>
+    <script src="../_static/documentation_options.js?v=c7cdf6fe"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.15" />
+  <meta name="docsearch:version" content="0.0.16" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -663,12 +663,13 @@ say who. An item refused each time it is sent counts as one <code class="docutil
 are the last refusals that are not settled: neither has that source come in since from the
 same sender, nor was it <code class="docutils literal notranslate"><span class="pre">dismissed</span></code>. An older item of the source that is delivered again
 (a <code class="docutils literal notranslate"><span class="pre">duplicate</span></code> of another size), or whose record is dated before the refused one
-(<code class="docutils literal notranslate"><span class="pre">date_of</span></code> gives the date of a record, by its id), settles nothing, unless it is the
-refused one (<code class="docutils literal notranslate"><span class="pre">record_of</span></code> gives a record by its id, which tells; else its size does). A
-source that is a file’s name says little: files of one name refused from one sender are each
-named until they come in themselves, but for those that were not read and have the same
-size, which nothing tells apart. (A single one that was not read is settled by the next file
-of that name.)</p>
+(<code class="docutils literal notranslate"><span class="pre">date_of</span></code> gives the date of a record, by its id), or that was filed as an older one and
+that the source did not go back to, settles nothing, unless it is the refused one
+(<code class="docutils literal notranslate"><span class="pre">record_of</span></code> gives a record by its id, which tells; else its size does). A source that is a
+file’s name says little: files of one name refused from one sender are each named until they
+come in themselves, but for those that were not read and have the same size, which nothing
+tells apart. (A single one that was not read is settled by the next file of that name.) One
+refused before it was read, and then one of its size and date that was read, are one item.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
