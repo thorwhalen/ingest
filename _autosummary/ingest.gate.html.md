@@ -74,7 +74,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', sent='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 

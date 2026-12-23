@@ -116,6 +116,9 @@ or research folder that is missing or cannot be read is an error, never a clean 
 
 The records not yet integrated, oldest first, with what is outstanding.
 
+Names too a record whose date cannot be right, when changes that came since were taken for
+older versions of it because of that date.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 

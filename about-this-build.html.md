@@ -1,19 +1,19 @@
 # About this build
 
-This documentation was built on **2026-12-22 17:12 UTC** from commit 8e144a5 on branch main, for **ingest 0.0.12** (from pyproject.toml).
+This documentation was built on **2026-12-23 04:44 UTC** from commit 0b49906 on branch main, for **ingest 0.0.12** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.12) is ahead of the latest release on PyPI (0.0.11): these docs describe unreleased code.
+- The documented version (0.0.12) is behind the latest release on PyPI (0.0.13): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 8e144a54bca7761fe17ea90400b218c87032f914 |
+| Commit              | 0b4990693262922edde2da2c644be11db46218a6 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.12                                   |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/thorwhalen/ingest     |
 
@@ -22,9 +22,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51119182069                                                                   |
+| Run          | 51249296948                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 23d93dfe45ab35e98f25c25812d695bcc431f01f (in the history of the built commit) |
+| Event commit | 0b4990693262922edde2da2c644be11db46218a6 (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.11, older than the documented version (0.0.12).
+Latest release: 0.0.13, newer than the documented version (0.0.12).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 8e144a54bca7761fe17ea90400b218c87032f914
+git checkout 0b4990693262922edde2da2c644be11db46218a6
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

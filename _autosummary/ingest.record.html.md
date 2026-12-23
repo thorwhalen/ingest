@@ -14,7 +14,7 @@ integration: {status: none, into: [], outstanding: ""}
 ```
 
 Filing is idempotent: the `key` of a record is the hash of its source and its content,
-so filing the same item twice changes nothing, and a changed item (an edited message, a
+so filing the same item twice changes nothing but the note of when it came, and a changed item (an edited message, a
 fuller transcript) becomes a new record that `supersedes` the old one. The record is
 never edited after the fact except through [`set_status()`](#ingest.record.set_status), [`add_edit()`](#ingest.record.add_edit),
 [`reopen()`](#ingest.record.reopen) and a second arrival, which keep a dated trail.
@@ -25,7 +25,7 @@ which record), and the other one is superseded. An old payload sent again looks 
 so only a date later than what the source said last decides it; when the dates cannot
 tell, `Filed.in_doubt` is set and nothing changes ([`go_back()`](#ingest.record.go_back) acts on a yes).
 `last_said` keeps the dates of the last time the source said what a record holds, when
-that was not the first time.
+that was not the first time; `repeated`, when it last came again without a date.
 
 The same bytes are filed once per place. An item from another source whose every file is
 already held by one record adds a line to that record’s `received_again` and creates
@@ -58,28 +58,29 @@ False
 
 ### Functions
 
-| [`add_edit`](#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).           |
-|--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
-| [`damaged`](#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong. |
-| [`date_of`](#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).           |
-| [`dated`](#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                    |
-| [`file_item`](#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.       |
-| [`folder_store`](#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
-| [`go_back`](#ingest.record.go_back)(record_id, \*, store)                   | Take it that the source of a record says again what that record holds, whatever it said last.      |
-| [`is_older`](#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.              |
-| [`iter_records`](#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`. |
-| [`read_record`](#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                            |
-| [`reopen`](#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                 |
-| [`said_last`](#ingest.record.said_last)(ref, records)                         | Which of `records` holds what the source `ref` said last (`None` for an unknown source).           |
-| [`set_status`](#ingest.record.set_status)(record_id, status, \*, store[, ...]) | Move a record's integration status, adding where it went and what is still outstanding.            |
-| [`verify`](#ingest.record.verify)(record_id, \*, store)                    | Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).     |
+| [`add_edit`](#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).                  |
+|--------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------|
+| [`damaged`](#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong.        |
+| [`date_of`](#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).                  |
+| [`dated`](#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                           |
+| [`file_item`](#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.              |
+| [`folder_store`](#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.               |
+| [`go_back`](#ingest.record.go_back)(record_id, \*, store[, sent])           | Take it that the source of a record says again what that record holds, whatever it said last.             |
+| [`is_older`](#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.                     |
+| [`iter_records`](#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`.        |
+| [`read_record`](#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                                   |
+| [`reopen`](#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                        |
+| [`said_last`](#ingest.record.said_last)(ref, records)                         | Which of `records` holds what the source `ref` said last (`None` for an unknown source).                  |
+| [`set_status`](#ingest.record.set_status)(record_id, status, \*, store[, ...]) | Move a record's integration status, adding where it went and what is still outstanding.                   |
+| [`taken_for_older`](#ingest.record.taken_for_older)(records)                        | The records with a date that cannot be right, each with what may have been taken for older because of it. |
+| [`verify`](#ingest.record.verify)(record_id, \*, store)                    | Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).            |
 
 ### Classes
 
 | [`Filed`](#ingest.record.Filed)(record, created[, superseded, again, ...])   | The result of filing one item: the record, and whether this call created it.   |
 |-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
-### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None)
+### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None, sent='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -98,6 +99,13 @@ that came after it: it is superseded from the start.
 #### *property* id *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
 The record’s id (its folder name).
+
+#### sent *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the date the item has, for [`go_back()`](#ingest.record.go_back)
+
+* **Type:**
+  with `in_doubt`
 
 ### ingest.record.STATUSES *= ('none', 'partial', 'integrated')*
 
@@ -184,12 +192,12 @@ The default store: files under `path`, keys `"<record id>/<file>"`, folders made
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### ingest.record.go_back(record_id, `*`, store)
+### ingest.record.go_back(record_id, `*`, store, sent='')
 
 Take it that the source of a record says again what that record holds, whatever it said last.
 
-When it did is not known, only that it was after what it said before: that date is kept, or,
-when that has none, the record’s own.
+It did after what it said before, so the date kept is the last of three: that one’s, the
+record’s own, and `sent`, the date of the item that says it again.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -233,6 +241,9 @@ Where it went and what was outstanding are kept; `why` goes in its history.
 
 Which of `records` holds what the source `ref` said last (`None` for an unknown source).
 
+That is another source’s record when that one had said the same, and what this one has a
+record for is all older.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
@@ -242,6 +253,18 @@ Move a record’s integration status, adding where it went and what is still out
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.record.taken_for_older(records)
+
+The records with a date that cannot be right, each with what may have been taken for older because of it.
+
+A date well after the moment it came is a mistake (2301 for 2031), and until then every
+change of that source is taken for an older version, whatever that source says last by now.
+Left out are those that somebody has integrated all the same, and those of a source that
+has moved on since.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
 ### ingest.record.verify(record_id, `*`, store)
 

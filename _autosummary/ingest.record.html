@@ -409,7 +409,7 @@ came from, when, a sha256 for every file (fixity, in the manner of BagIt’s
 </pre></div>
 </div>
 <p>Filing is idempotent: the <code class="docutils literal notranslate"><span class="pre">key</span></code> of a record is the hash of its source and its content,
-so filing the same item twice changes nothing, and a changed item (an edited message, a
+so filing the same item twice changes nothing but the note of when it came, and a changed item (an edited message, a
 fuller transcript) becomes a new record that <code class="docutils literal notranslate"><span class="pre">supersedes</span></code> the old one. The record is
 never edited after the fact except through <a class="reference internal" href="#ingest.record.set_status" title="ingest.record.set_status"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_status()</span></code></a>, <a class="reference internal" href="#ingest.record.add_edit" title="ingest.record.add_edit"><code class="xref py py-func docutils literal notranslate"><span class="pre">add_edit()</span></code></a>,
 <a class="reference internal" href="#ingest.record.reopen" title="ingest.record.reopen"><code class="xref py py-func docutils literal notranslate"><span class="pre">reopen()</span></code></a> and a second arrival, which keep a dated trail.</p>
@@ -419,7 +419,7 @@ which record), and the other one is superseded. An old payload sent again looks 
 so only a date later than what the source said last decides it; when the dates cannot
 tell, <code class="xref py py-attr docutils literal notranslate"><span class="pre">Filed.in_doubt</span></code> is set and nothing changes (<a class="reference internal" href="#ingest.record.go_back" title="ingest.record.go_back"><code class="xref py py-func docutils literal notranslate"><span class="pre">go_back()</span></code></a> acts on a yes).
 <code class="docutils literal notranslate"><span class="pre">last_said</span></code> keeps the dates of the last time the source said what a record holds, when
-that was not the first time.</p>
+that was not the first time; <code class="docutils literal notranslate"><span class="pre">repeated</span></code>, when it last came again without a date.</p>
 <p>The same bytes are filed once per place. An item from another source whose every file is
 already held by one record adds a line to that record’s <code class="docutils literal notranslate"><span class="pre">received_again</span></code> and creates
 nothing: whether to integrate it a second time is a question for the gate.</p>
@@ -470,7 +470,7 @@ nothing: whether to integrate it a second time is a question for the gate.</p>
 <tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.folder_store" title="ingest.record.folder_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folder_store</span></code></a>(path)</p></td>
 <td><p>The default store: files under <code class="docutils literal notranslate"><span class="pre">path</span></code>, keys <code class="docutils literal notranslate"><span class="pre">&quot;&lt;record</span> <span class="pre">id&gt;/&lt;file&gt;&quot;</span></code>, folders made as needed.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.go_back" title="ingest.record.go_back"><code class="xref py py-obj docutils literal notranslate"><span class="pre">go_back</span></code></a>(record_id, *, store)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.go_back" title="ingest.record.go_back"><code class="xref py py-obj docutils literal notranslate"><span class="pre">go_back</span></code></a>(record_id, *, store[, sent])</p></td>
 <td><p>Take it that the source of a record says again what that record holds, whatever it said last.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.is_older" title="ingest.record.is_older"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_older</span></code></a>(date, than)</p></td>
@@ -491,7 +491,10 @@ nothing: whether to integrate it a second time is a question for the gate.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.set_status" title="ingest.record.set_status"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_status</span></code></a>(record_id, status, *, store[, ...])</p></td>
 <td><p>Move a record's integration status, adding where it went and what is still outstanding.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.verify" title="ingest.record.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(record_id, *, store)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.taken_for_older" title="ingest.record.taken_for_older"><code class="xref py py-obj docutils literal notranslate"><span class="pre">taken_for_older</span></code></a>(records)</p></td>
+<td><p>The records with a date that cannot be right, each with what may have been taken for older because of it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.verify" title="ingest.record.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(record_id, *, store)</p></td>
 <td><p>Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).</p></td>
 </tr>
 </tbody>
@@ -508,7 +511,7 @@ nothing: whether to integrate it a second time is a question for the gate.</p>
 </div>
 <dl class="py class">
 <dt class="sig sig-object py" id="ingest.record.Filed">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">Filed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">created</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">superseded</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">again</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_doubt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">older_than</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#Filed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.Filed" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">Filed</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">created</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">superseded</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">again</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">in_doubt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">older_than</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#Filed"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.Filed" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#object" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></a></p>
 <p>The result of filing one item: the record, and whether this call created it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">again</span></code> is set when the item is a second copy of what <code class="docutils literal notranslate"><span class="pre">record</span></code> already holds: the
@@ -524,6 +527,17 @@ that came after it: it is superseded from the start.</p>
 <dt class="sig sig-object py" id="ingest.record.Filed.id">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">id</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#ingest.record.Filed.id" title="Link to this definition">#</a></dt>
 <dd><p>The record’s id (its folder name).</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="ingest.record.Filed.sent">
+<span class="sig-name descname"><span class="pre">sent</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">''</span></span><a class="headerlink" href="#ingest.record.Filed.sent" title="Link to this definition">#</a></dt>
+<dd><p>the date the item has, for <a class="reference internal" href="#ingest.record.go_back" title="ingest.record.go_back"><code class="xref py py-func docutils literal notranslate"><span class="pre">go_back()</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>with <code class="docutils literal notranslate"><span class="pre">in_doubt</span></code></p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -637,10 +651,10 @@ as <a class="reference internal" href="ingest.tools.html#module-ingest.tools" ti
 
 <dl class="py function">
 <dt class="sig sig-object py" id="ingest.record.go_back">
-<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">go_back</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record_id</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#go_back"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.go_back" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">go_back</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">record_id</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#go_back"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.go_back" title="Link to this definition">#</a></dt>
 <dd><p>Take it that the source of a record says again what that record holds, whatever it said last.</p>
-<p>When it did is not known, only that it was after what it said before: that date is kept, or,
-when that has none, the record’s own.</p>
+<p>It did after what it said before, so the date kept is the last of three: that one’s, the
+record’s own, and <code class="docutils literal notranslate"><span class="pre">sent</span></code>, the date of the item that says it again.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
@@ -701,6 +715,8 @@ when that has none, the record’s own.</p>
 <dt class="sig sig-object py" id="ingest.record.said_last">
 <span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">said_last</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ref</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">records</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#said_last"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.said_last" title="Link to this definition">#</a></dt>
 <dd><p>Which of <code class="docutils literal notranslate"><span class="pre">records</span></code> holds what the source <code class="docutils literal notranslate"><span class="pre">ref</span></code> said last (<code class="docutils literal notranslate"><span class="pre">None</span></code> for an unknown source).</p>
+<p>That is another source’s record when that one had said the same, and what this one has a
+record for is all older.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>] | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
@@ -715,6 +731,21 @@ when that has none, the record’s own.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.record.taken_for_older">
+<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">taken_for_older</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">records</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#taken_for_older"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.taken_for_older" title="Link to this definition">#</a></dt>
+<dd><p>The records with a date that cannot be right, each with what may have been taken for older because of it.</p>
+<p>A date well after the moment it came is a mistake (2301 for 2031), and until then every
+change of that source is taken for an older version, whatever that source says last by now.
+Left out are those that somebody has integrated all the same, and those of a source that
+has moved on since.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -783,6 +814,7 @@ filed again, so the original’s hash keeps meaning the original.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.Filed"><code class="docutils literal notranslate"><span class="pre">Filed</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.Filed.id"><code class="docutils literal notranslate"><span class="pre">Filed.id</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.Filed.sent"><code class="docutils literal notranslate"><span class="pre">Filed.sent</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.STATUSES"><code class="docutils literal notranslate"><span class="pre">STATUSES</span></code></a></li>
@@ -799,6 +831,7 @@ filed again, so the original’s hash keeps meaning the original.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.reopen"><code class="docutils literal notranslate"><span class="pre">reopen()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.said_last"><code class="docutils literal notranslate"><span class="pre">said_last()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.set_status"><code class="docutils literal notranslate"><span class="pre">set_status()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.taken_for_older"><code class="docutils literal notranslate"><span class="pre">taken_for_older()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.record.verify"><code class="docutils literal notranslate"><span class="pre">verify()</span></code></a></li>
 </ul>
   </nav></div>

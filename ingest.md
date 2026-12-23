@@ -1,4 +1,4 @@
-> built 2026-12-22 17:12 UTC from 8e144a5 (main) · ingest 0.0.12. Details: build_info.json
+> built 2026-12-23 04:44 UTC from 0b49906 (main) · ingest 0.0.12. Details: build_info.json
 
 # index.html.md
 
@@ -84,7 +84,7 @@ ingest watch-plan myproject                             # the correspond and whe
 
 - **Verbatim material stays private.** A raw place that is not committed gets a `.gitignore` holding `*`. One that is committed must be in a private repository: `ingest` checks with `gh` before filing and refuses otherwise. Parts matched by `never_commit` are kept out of git with their record, and so are their words: the record’s id and title are then neutral.
 - **Records hold other people’s words.** They are personal data: keep them where the project’s own rules allow, set a `retention` class in the profile, and pseudonymise before filing where the project requires it (correspond’s `deidentify=` does so at sync time).
-- **Records are never rewritten.** Only the integration status, the edit trail, the history, the notes of what came again (`received_again`, `returned`, `last_said`) and a `superseded_by` link change. Records of an older schema can share the index (`[raw] also_read_schemas`).
+- **Records are never rewritten.** Only the integration status, the edit trail, the history, the notes of what came again (`received_again`, `returned`, `last_said`, `repeated`) and a `superseded_by` link change. Records of an older schema can share the index (`[raw] also_read_schemas`).
 - **The profile knows who reads what.** Before the gate decides, each proposal’s target is looked up in the profile, and the stricter of the agent’s claim and the profile’s wins. A shared knowledge base is never edited without your yes, even if the agent forgot to say so.
 - **Two runs at once, or one that is cut short, lose nothing.** Runs over one raw place wait for each other (a lock in the state folder, so on one machine), a record never takes a folder that is there already, and a run that stopped halfway is finished by filing the item again.
 - **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it.
@@ -237,7 +237,7 @@ A profile path made absolute against `root` (`~` expanded).
 * **Return type:**
   [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
 
-### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', sent='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -451,7 +451,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', key='')
+### *class* ingest.gate.Proposal(verb, target, summary, target_kind='notes', current='', proposed='', why='', evidence=(), confidence=1.0, weight='medium', audience='private', entrenched=False, sends=False, deletes=False, money=False, duplicate=False, candidate=False, default='leave as a proposal', place='', may_be_shown_to='', sent='', key='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1415,7 +1415,7 @@ integration: {status: none, into: [], outstanding: ""}
 ```
 
 Filing is idempotent: the `key` of a record is the hash of its source and its content,
-so filing the same item twice changes nothing, and a changed item (an edited message, a
+so filing the same item twice changes nothing but the note of when it came, and a changed item (an edited message, a
 fuller transcript) becomes a new record that `supersedes` the old one. The record is
 never edited after the fact except through [`set_status()`](_autosummary/ingest.record.html.md#ingest.record.set_status), [`add_edit()`](_autosummary/ingest.record.html.md#ingest.record.add_edit),
 [`reopen()`](_autosummary/ingest.record.html.md#ingest.record.reopen) and a second arrival, which keep a dated trail.
@@ -1426,7 +1426,7 @@ which record), and the other one is superseded. An old payload sent again looks 
 so only a date later than what the source said last decides it; when the dates cannot
 tell, `Filed.in_doubt` is set and nothing changes ([`go_back()`](_autosummary/ingest.record.html.md#ingest.record.go_back) acts on a yes).
 `last_said` keeps the dates of the last time the source said what a record holds, when
-that was not the first time.
+that was not the first time; `repeated`, when it last came again without a date.
 
 The same bytes are filed once per place. An item from another source whose every file is
 already held by one record adds a line to that record’s `received_again` and creates
@@ -1459,28 +1459,29 @@ False
 
 ### Functions
 
-| [`add_edit`](_autosummary/ingest.record.html.md#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).           |
-|--------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
-| [`damaged`](_autosummary/ingest.record.html.md#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong. |
-| [`date_of`](_autosummary/ingest.record.html.md#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).           |
-| [`dated`](_autosummary/ingest.record.html.md#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                    |
-| [`file_item`](_autosummary/ingest.record.html.md#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.       |
-| [`folder_store`](_autosummary/ingest.record.html.md#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.        |
-| [`go_back`](_autosummary/ingest.record.html.md#ingest.record.go_back)(record_id, \*, store)                   | Take it that the source of a record says again what that record holds, whatever it said last.      |
-| [`is_older`](_autosummary/ingest.record.html.md#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.              |
-| [`iter_records`](_autosummary/ingest.record.html.md#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`. |
-| [`read_record`](_autosummary/ingest.record.html.md#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                            |
-| [`reopen`](_autosummary/ingest.record.html.md#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                 |
-| [`said_last`](_autosummary/ingest.record.html.md#ingest.record.said_last)(ref, records)                         | Which of `records` holds what the source `ref` said last (`None` for an unknown source).           |
-| [`set_status`](_autosummary/ingest.record.html.md#ingest.record.set_status)(record_id, status, \*, store[, ...]) | Move a record's integration status, adding where it went and what is still outstanding.            |
-| [`verify`](_autosummary/ingest.record.html.md#ingest.record.verify)(record_id, \*, store)                    | Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).     |
+| [`add_edit`](_autosummary/ingest.record.html.md#ingest.record.add_edit)(record_id, what, \*, store)            | Record a deviation of the copy from what was captured (a redaction, a display-name fix).                  |
+|--------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------|
+| [`damaged`](_autosummary/ingest.record.html.md#ingest.record.damaged)(\*, store)                              | The folders of records that cannot be read, or that were not filed to the end, with what is wrong.        |
+| [`date_of`](_autosummary/ingest.record.html.md#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).                  |
+| [`dated`](_autosummary/ingest.record.html.md#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                           |
+| [`file_item`](_autosummary/ingest.record.html.md#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.              |
+| [`folder_store`](_autosummary/ingest.record.html.md#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.               |
+| [`go_back`](_autosummary/ingest.record.html.md#ingest.record.go_back)(record_id, \*, store[, sent])           | Take it that the source of a record says again what that record holds, whatever it said last.             |
+| [`is_older`](_autosummary/ingest.record.html.md#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.                     |
+| [`iter_records`](_autosummary/ingest.record.html.md#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`.        |
+| [`read_record`](_autosummary/ingest.record.html.md#ingest.record.read_record)(record_id, \*, store)               | The parsed `record.yaml` of one record.                                                                   |
+| [`reopen`](_autosummary/ingest.record.html.md#ingest.record.reopen)(record_id, why, \*, store)               | Put a record back among those to integrate, whatever became of it.                                        |
+| [`said_last`](_autosummary/ingest.record.html.md#ingest.record.said_last)(ref, records)                         | Which of `records` holds what the source `ref` said last (`None` for an unknown source).                  |
+| [`set_status`](_autosummary/ingest.record.html.md#ingest.record.set_status)(record_id, status, \*, store[, ...]) | Move a record's integration status, adding where it went and what is still outstanding.                   |
+| [`taken_for_older`](_autosummary/ingest.record.html.md#ingest.record.taken_for_older)(records)                        | The records with a date that cannot be right, each with what may have been taken for older because of it. |
+| [`verify`](_autosummary/ingest.record.html.md#ingest.record.verify)(record_id, \*, store)                    | Fixity check: the files whose bytes no longer match their recorded sha256 (empty when intact).            |
 
 ### Classes
 
 | [`Filed`](_autosummary/ingest.record.html.md#ingest.record.Filed)(record, created[, superseded, again, ...])   | The result of filing one item: the record, and whether this call created it.   |
 |-----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 
-### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None)
+### *class* ingest.record.Filed(record, created, superseded=None, again=None, in_doubt=None, older_than=None, sent='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1499,6 +1500,13 @@ that came after it: it is superseded from the start.
 #### *property* id *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
 
 The record’s id (its folder name).
+
+#### sent *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+the date the item has, for [`go_back()`](_autosummary/ingest.record.html.md#ingest.record.go_back)
+
+* **Type:**
+  with `in_doubt`
 
 ### ingest.record.STATUSES *= ('none', 'partial', 'integrated')*
 
@@ -1585,12 +1593,12 @@ The default store: files under `path`, keys `"<record id>/<file>"`, folders made
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
 
-### ingest.record.go_back(record_id, `*`, store)
+### ingest.record.go_back(record_id, `*`, store, sent='')
 
 Take it that the source of a record says again what that record holds, whatever it said last.
 
-When it did is not known, only that it was after what it said before: that date is kept, or,
-when that has none, the record’s own.
+It did after what it said before, so the date kept is the last of three: that one’s, the
+record’s own, and `sent`, the date of the item that says it again.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
@@ -1634,6 +1642,9 @@ Where it went and what was outstanding are kept; `why` goes in its history.
 
 Which of `records` holds what the source `ref` said last (`None` for an unknown source).
 
+That is another source’s record when that one had said the same, and what this one has a
+record for is all older.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
@@ -1643,6 +1654,18 @@ Move a record’s integration status, adding where it went and what is still out
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.record.taken_for_older(records)
+
+The records with a date that cannot be right, each with what may have been taken for older because of it.
+
+A date well after the moment it came is a mistake (2301 for 2031), and until then every
+change of that source is taken for an older version, whatever that source says last by now.
+Left out are those that somebody has integrated all the same, and those of a source that
+has moved on since.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
 ### ingest.record.verify(record_id, `*`, store)
 
@@ -1935,6 +1958,9 @@ or research folder that is missing or cannot be read is an error, never a clean 
 
 The records not yet integrated, oldest first, with what is outstanding.
 
+Names too a record whose date cannot be right, when changes that came since were taken for
+older versions of it because of that date.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
@@ -2051,20 +2077,20 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 17:12 UTC** from commit 8e144a5 on branch main, for **ingest 0.0.12** (from pyproject.toml).
+This documentation was built on **2026-12-23 04:44 UTC** from commit 0b49906 on branch main, for **ingest 0.0.12** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.0.12) is ahead of the latest release on PyPI (0.0.11): these docs describe unreleased code.
+- The documented version (0.0.12) is behind the latest release on PyPI (0.0.13): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 8e144a54bca7761fe17ea90400b218c87032f914 |
+| Commit              | 0b4990693262922edde2da2c644be11db46218a6 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.12                                   |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/thorwhalen/ingest     |
 
@@ -2073,9 +2099,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51119182069                                                                   |
+| Run          | 51249296948                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 23d93dfe45ab35e98f25c25812d695bcc431f01f (in the history of the built commit) |
+| Event commit | 0b4990693262922edde2da2c644be11db46218a6 (in the history of the built commit) |
 
 ## Tools
 
@@ -2100,13 +2126,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.11, older than the documented version (0.0.12).
+Latest release: 0.0.13, newer than the documented version (0.0.12).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 8e144a54bca7761fe17ea90400b218c87032f914
+git checkout 0b4990693262922edde2da2c644be11db46218a6
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
