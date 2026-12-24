@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-23 18:36 UTC** from commit 2cc3baf on branch main, for **ingest 0.0.16** (from pyproject.toml).
+This documentation was built on **2026-12-24 19:55 UTC** from commit 5465693 on branch main, for **ingest 0.0.17** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,7 +9,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 2cc3baf85989248649d0e49fb39b6774062a3813 |
+| Commit              | 54656936866952b3518242290e8889454c8df2f5 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51408139950                                                                   |
+| Run          | 51656548534                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 2cc3baf85989248649d0e49fb39b6774062a3813 (in the history of the built commit) |
+| Event commit | 54656936866952b3518242290e8889454c8df2f5 (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +47,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.16, the same as the documented version.
+Latest release: 0.0.17, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 2cc3baf85989248649d0e49fb39b6774062a3813
+git checkout 54656936866952b3518242290e8889454c8df2f5
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -1,0 +1,32 @@
+ingest.uploads
+==============
+
+.. automodule:: ingest.uploads
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      TYPES
+      UPLOAD_LIMITS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      accept
+      check_name
+      folder_queue
+      item_of
+      settle
+      upload_limits
+      uploads_of
+      waiting
+   
+   .. rubric:: Exceptions
+
+   .. autosummary::
+   
+      WrongUpload
+   

@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-23T18:36:06Z",
+  "built_at": "2026-12-24T19:55:01Z",
   "package": {
     "name": "ingest",
-    "version": "0.0.16",
+    "version": "0.0.17",
     "display_name": "ingest",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "2cc3baf85989248649d0e49fb39b6774062a3813",
-    "short_commit": "2cc3baf",
+    "commit": "54656936866952b3518242290e8889454c8df2f5",
+    "short_commit": "5465693",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/thorwhalen/ingest",
-    "commit_url": "https://github.com/thorwhalen/ingest/commit/2cc3baf85989248649d0e49fb39b6774062a3813",
+    "commit_url": "https://github.com/thorwhalen/ingest/commit/54656936866952b3518242290e8889454c8df2f5",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "thorwhalen/ingest",
-    "sha": "2cc3baf85989248649d0e49fb39b6774062a3813",
+    "sha": "54656936866952b3518242290e8889454c8df2f5",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "51408139950",
-    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/51408139950",
+    "run_id": "51656548534",
+    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/51656548534",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -55,16 +55,16 @@
     "docs_dir": "docsrc"
   },
   "site": {
-    "modules_documented": 12,
-    "objects_documented": 163
+    "modules_documented": 13,
+    "objects_documented": 179
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.16",
+    "latest": "0.0.17",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 2cc3baf85989248649d0e49fb39b6774062a3813\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 54656936866952b3518242290e8889454c8df2f5\npip install \"epythet==0.2.32\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

@@ -1,4 +1,4 @@
-> built 2026-12-23 18:36 UTC from 2cc3baf (main) · ingest 0.0.16. Details: build_info.json
+> built 2026-12-24 19:55 UTC from 5465693 (main) · ingest 0.0.17. Details: build_info.json
 
 # index.html.md
 
@@ -62,6 +62,44 @@ Reading channels is [correspond](https://github.com/addaix/correspond)’s job a
 - a whenthen job that syncs the channels;
 - optionally, a whenthen agent job that integrates what is pending.
 
+## Uploads from an app’s users
+
+An app that runs on Starlette or FastAPI can let the people it has signed in send files. Each file is checked, stored once and **waits**; nothing is filed until somebody runs the job.
+
+```python
+# pip install 'ingest[web]'
+from ingest.web import upload_route
+
+
+def signed_in(request):
+    """The app's own check: its id of the person, or None."""
+    return request.session.get("user_id")
+
+
+# before anything the app mounts at "/", which would answer first
+app.router.routes.append(upload_route("/uploads", "myproject", who=signed_in))
+```
+
+```js
+// in the page, one file at a time
+await fetch("/uploads", {method: "POST", body: file, headers: {"X-File-Name": encodeURIComponent(file.name)}});
+```
+
+```bash
+ingest uploads myproject         # what waits, and who sent it
+ingest take-uploads myproject    # file it: a record each, then `ingest pending` lists them
+```
+
+What the app has to do, and what it gets:
+
+- **Say who is signed in.** `who=` has no default, and gets every request; the route answers 401 when it returns `None`. FastAPI’s `dependencies=` do not reach this route, so the check goes there. Return the app’s id of the person, not a name they chose.
+- **Have a profile** (above) on the machine of the app. Its `[limits]` are the caps: the size of a file (`item_bytes`), and what each person and everybody together may send on a day (UTC). A cap it does not give has a default (25 MB a file, 20 files and 100 MB a person, 500 files and 2 GB in all): an open door is never without one.
+- **Decide what may be sent.** By default PDF, PNG, JPEG, WebP and plain text (`.txt`, `.md`, `.csv`), checked on the bytes and not on what the browser says. `types=` takes another mapping, from the ending of a name to the check of the bytes. A check tells what a file is, not that it is harmless.
+- **Show the answer.** `POST` answers 201, or 200 when this person sent the same bytes before; a refusal has an `error` for the page to word (`signed_out`, `no_name`, `wrong_type`, `too_large`, `day_full`, `cut_short`). `GET` lists what this person sent, the last hundred, each `waiting` or `taken` by the job.
+- **Keep the queue where the job can read it.** By default it is a folder in the profile’s state folder, on the app’s machine. `queue=` takes another folder, or any `MutableMapping` of bytes (object storage, say); give the job the same one (`--queue <folder>`, or `ingest.tools.take_uploads(profile, queue=...)`). Over a store that is not a folder, an app that runs as several processes also passes a `lock=` that they share, a context manager that can be entered again and again: without it, uploads that come at the same moment in two processes can pass a cap, or one of them can go missing from its sender’s list.
+
+The content of an upload is never served back, to anybody. It is filed as `upload.<ending>`, with the name its sender gave it as the title. A profile’s `never_commit` looks at both names, the title as the list shows it: its ending in small letters, no dot in front, at most 120 characters, and `_` for punctuation other than ` ._-()'`. Since the sender chooses that name, `never_commit = ["upload.*"]` is how to keep every upload out of git. An upload waits as long as its content is in the queue: the job takes it out for good once it is filed. So `taken` means that its content is there no more, also when somebody removed it by hand, and the same file sent again does not wait again. What stays there is a list of what each person sent (names, sizes, sha256) and the count of each day, so that the same file is known again; the id of the person is in both, and in the event log. The caps of a day are those of the day a file is sent: the job files what several days brought at once, and the event log counts it on the day it is filed, so on that day it takes room from the other ways in. How many requests a minute a client may make is for the server in front of the app.
+
 ## Commands
 
 `ingest --help` lists them all, and `ingest <command> --help` explains each one. The ones you use most:
@@ -89,7 +127,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **Two runs at once, or one that is cut short, lose nothing.** Runs over one raw place wait for each other (a lock in the state folder, so on one machine), a record never takes a folder that is there already, and a run that stopped halfway is finished by filing the item again.
 - **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. `person_items_per_day` and `person_bytes_per_day` cap what one person (`--who`) may send on a day, `items_per_day` and `bytes_per_day` what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it; an item refused each time it is sent counts once. A copy of what is filed already is never refused by `ingest take`, however big.
 - **People are not this package’s business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
-- **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
+- **Seams:** `store=` (where records live: a folder by default, a `dict` in tests), `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`) and `queue=` (where uploads wait: a folder beside it).
 - The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](), and the decisions in [docs/design.md]().
 
 
@@ -162,7 +200,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *class* ingest.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict())
+### *class* ingest.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -191,6 +229,13 @@ The parts as bytes (text is encoded as UTF-8).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+#### sent_as *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+a profile’s `never_commit` is about it too.
+
+* **Type:**
+  The name its sender gave it, when no part has it
 
 ### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None), description='', source_file=None)
 
@@ -376,6 +421,7 @@ filed again, so the original’s hash keeps meaning the original.
 | [`report`](_autosummary/ingest.report.html.md#module-ingest.report)   | The two generated documents: the index (a guide to the raw material) and the digest of a run.           |
 | [`state`](_autosummary/ingest.state.html.md#module-ingest.state)     | The asks ledger: questions put to the owner, kept so none is asked twice and none stays open forever.   |
 | [`tools`](_autosummary/ingest.tools.html.md#module-ingest.tools)     | The single source of truth for every surface: plain functions, flat arguments in, JSON-ready dicts out. |
+| [`uploads`](_autosummary/ingest.uploads.html.md#module-ingest.uploads) | Uploads that wait for a job: what an app's users send is kept here until somebody files it.             |
 
 
 # _autosummary/ingest.gate.html.md
@@ -831,7 +877,7 @@ Three ways in:
 | [`TooLarge`](_autosummary/ingest.items.html.md#ingest.items.TooLarge)(size, cap)   | An item over a cap.   |
 |------------------------------------------------------------------------|-----------------------|
 
-### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict())
+### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -860,6 +906,13 @@ The parts as bytes (text is encoded as UTF-8).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+#### sent_as *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+a profile’s `never_commit` is about it too.
+
+* **Type:**
+  The name its sender gave it, when no part has it
 
 ### ingest.items.KINDS *= ('message', 'thread', 'email', 'meeting', 'document', 'issue', 'other')*
 
@@ -1542,7 +1595,7 @@ False
 | [`date_of`](_autosummary/ingest.record.html.md#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).                  |
 | [`dated`](_autosummary/ingest.record.html.md#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                           |
 | [`file_item`](_autosummary/ingest.record.html.md#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.              |
-| [`folder_store`](_autosummary/ingest.record.html.md#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.               |
+| [`folder_store`](_autosummary/ingest.record.html.md#ingest.record.folder_store)(path, \*[, delete_func])           | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.               |
 | [`go_back`](_autosummary/ingest.record.html.md#ingest.record.go_back)(record_id, \*, store[, sent])           | Take it that the source of a record says again what that record holds, whatever it said last.             |
 | [`is_older`](_autosummary/ingest.record.html.md#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.                     |
 | [`iter_records`](_autosummary/ingest.record.html.md#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`.        |
@@ -1676,9 +1729,11 @@ as [`ingest.tools`](_autosummary/ingest.tools.html.md#module-ingest.tools) does.
 * **Return type:**
   [`Filed`](_autosummary/ingest.record.html.md#ingest.record.Filed)
 
-### ingest.record.folder_store(path)
+### ingest.record.folder_store(path, `*`, delete_func=None)
 
 The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.
+
+`delete_func` deletes a file; by default it goes to the system’s trash.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
@@ -1939,7 +1994,8 @@ carries `ok` and a one-line `summary`; longer output is in `text`. Library code 
 wants objects uses [`ingest.record`](_autosummary/ingest.record.html.md#module-ingest.record), [`ingest.gate`](_autosummary/ingest.gate.html.md#module-ingest.gate) and [`ingest.report`](_autosummary/ingest.report.html.md#module-ingest.report).
 
 The deterministic half of ingesting lives here: filing (`file`, `take`), the guide
-(`index`, `pending`, `status`, `verify`), the count of what came in (`usage`), the gate (`gate`, `asks`,
+(`index`, `pending`, `status`, `verify`), the count of what came in (`usage`), what an
+app’s users sent (`uploads`, `take_uploads`), the gate (`gate`, `asks`,
 `answer`), the knowledge base’s lint (`lint`) and the plan for watching channels
 (`watch_plan`). The other half, reading the material and tying it back, is an agent’s,
 following the shipped `ingest` skill.
@@ -1964,11 +2020,14 @@ following the shipped `ingest` skill.
 | [`show`](_autosummary/ingest.tools.html.md#ingest.tools.show)(profile)                                   | The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.      |
 | [`status`](_autosummary/ingest.tools.html.md#ingest.tools.status)(record, state, profile, \*[, into, ...]) | Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left.   |
 | [`take`](_autosummary/ingest.tools.html.md#ingest.tools.take)(profile, \*[, payload, one, title, ...])   | File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one. |
+| [`take_uploads`](_autosummary/ingest.tools.html.md#ingest.tools.take_uploads)(profile, \*[, queue, absorbed_by]) | File each upload that waits, verbatim, as a record of the profile, noting who sent it.                          |
+| [`upload_queue`](_autosummary/ingest.tools.html.md#ingest.tools.upload_queue)(profile[, queue])                  | Where the uploads for a profile wait: `queue` (a folder, or a store), else a folder in its state folder.        |
+| [`uploads`](_autosummary/ingest.tools.html.md#ingest.tools.uploads)(profile, \*[, queue])                   | What an app's users sent that waits to be filed, oldest first (`take-uploads` files it).                        |
 | [`usage`](_autosummary/ingest.tools.html.md#ingest.tools.usage)(profile, \*[, since, dismiss])            | Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.       |
 | [`verify`](_autosummary/ingest.tools.html.md#ingest.tools.verify)(profile)                                 | Fixity check of every record: files whose bytes no longer match the hash taken when filed.                      |
 | [`watch_plan`](_autosummary/ingest.tools.html.md#ingest.tools.watch_plan)(profile)                             | The correspond and whenthen commands that make the profile's channels watched (printed, not run).               |
 
-### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function usage>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
+### ingest.tools.TOOLS *= (<function file>, <function take>, <function uploads>, <function take_uploads>, <function index>, <function pending>, <function status>, <function usage>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
 
 Every operation, in the order the CLI lists them.
 
@@ -2098,6 +2157,34 @@ fails too for an item that another day would take (`over_quota`): the rule gives
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
+### ingest.tools.take_uploads(profile, `*`, queue='', absorbed_by='')
+
+File each upload that waits, verbatim, as a record of the profile, noting who sent it.
+
+Somebody starts this; the route that takes uploads never does. An upload that is filed
+leaves the queue. One that is not stays, is named, and is tried again the next time. The
+caps of a day held when it was sent, so they are not applied again here; `item_bytes` is.
+`queue` is the folder the app keeps uploads in, when it is not the profile’s own.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.upload_queue(profile, queue='')
+
+Where the uploads for a profile wait: `queue` (a folder, or a store), else a folder in its state folder.
+
+* **Return type:**
+  [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+### ingest.tools.uploads(profile, `*`, queue='')
+
+What an app’s users sent that waits to be filed, oldest first (`take-uploads` files it).
+
+`queue` is the folder the app keeps uploads in, when it is not the profile’s own.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
 ### ingest.tools.usage(profile, `*`, since='', dismiss='')
 
 Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.
@@ -2124,6 +2211,182 @@ The correspond and whenthen commands that make the profile’s channels watched 
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+
+# _autosummary/ingest.uploads.html.md
+
+# ingest.uploads
+
+Uploads that wait for a job: what an app’s users send is kept here until somebody files it.
+
+A web request must not file anything itself: that reads the whole raw place, may ask GitHub
+whether the place is private, and can take a while. So an upload is checked, stored once and
+*waits* ([`accept()`](_autosummary/ingest.uploads.html.md#ingest.uploads.accept)); a job that a person starts, `ingest take-uploads`
+([`ingest.tools.take_uploads()`](_autosummary/ingest.tools.html.md#ingest.tools.take_uploads)), files what waits ([`waiting()`](_autosummary/ingest.uploads.html.md#ingest.uploads.waiting), [`item_of()`](_autosummary/ingest.uploads.html.md#ingest.uploads.item_of), [`settle()`](_autosummary/ingest.uploads.html.md#ingest.uploads.settle)).
+Nothing here starts that job, signs anyone in or speaks HTTP: the route is `ingest.web`.
+
+**The queue** (seam `queue=`) is a `MutableMapping` of bytes: a folder by default
+([`folder_queue()`](_autosummary/ingest.uploads.html.md#ingest.uploads.folder_queue)), a `dict` in tests, or another store that both the app and the job
+reach. It has three kinds of key, so that no request reads more than a few of them:
+
+- `content/<person>/<sha256>`: the bytes. **An upload waits as long as its content is
+  there**; the job takes that away, and changes nothing else. Taking it away by hand is how
+  to settle an upload that is not to be filed: the same bytes do not wait again after that.
+- `people/<person>.json`: what that person sent, waiting or taken. It is how the same bytes
+  are known again.
+- `days/<day>.json`: what came in on a day, which its caps are counted from.
+
+One that cannot be read counts as empty. Two uploads at once must not both be the last one
+allowed, nor write one of these over the other’s: `lock=` keeps them apart. By default it
+holds for every process of the machine when the queue is a folder, and for one process
+otherwise: an app that runs as several processes over another store passes a lock of its own, one
+that can be entered again and again.
+
+**Stored once** means once for each person: the same bytes under any name, on any day, are
+the upload that is there already. That another person sent them too is not said, since it
+would tell what others have; filing finds that out.
+
+**What may come in** is checked on the bytes, not on what the sender says of them. A file’s
+name must end in one of [`TYPES`](_autosummary/ingest.uploads.html.md#ingest.uploads.TYPES), and its bytes must be of that type. The caps are the
+profile’s `[limits]` ([`ingest.intake.Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)), and [`UPLOAD_LIMITS`](_autosummary/ingest.uploads.html.md#ingest.uploads.UPLOAD_LIMITS) for those it
+does not give: an open door always has every cap. Those of a day are in UTC.
+
+```pycon
+>>> queue = {}
+>>> menu, is_new = accept(b"%PDF-1.7 menu", name="menu.pdf", who="ada", queue=queue)
+>>> is_new, menu["state"], accept(b"%PDF-1.7 menu", name="again.pdf", who="ada", queue=queue)[1]
+(True, 'waiting', False)
+>>> [u["name"] for u in uploads_of("ada", queue=queue)], uploads_of("bob", queue=queue)
+(['menu.pdf'], [])
+```
+
+### Module Attributes
+
+| [`TYPES`](_autosummary/ingest.uploads.html.md#ingest.uploads.TYPES)         | the ending of a file's name, and whether bytes are of that type.               |
+|----------------------------------------------------------------|--------------------------------------------------------------------------------|
+| [`UPLOAD_LIMITS`](_autosummary/ingest.uploads.html.md#ingest.uploads.UPLOAD_LIMITS) | The caps of an open door, for those that a profile's `[limits]` does not give. |
+
+### Functions
+
+| [`accept`](_autosummary/ingest.uploads.html.md#ingest.uploads.accept)(data, \*, name, who, queue[, limits, ...])   | Store what `who` sent, to wait for a job: the upload, and whether it is new.                                                       |
+|------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
+| [`check_name`](_autosummary/ingest.uploads.html.md#ingest.uploads.check_name)(name, \*[, types])                       | The name to show an upload by; [`WrongUpload`](_autosummary/ingest.uploads.html.md#ingest.uploads.WrongUpload) when its ending is not one of `types`. |
+| [`folder_queue`](_autosummary/ingest.uploads.html.md#ingest.uploads.folder_queue)(path)                                  | The default queue: a folder, made if need be, that its owner alone can open.                                                       |
+| [`item_of`](_autosummary/ingest.uploads.html.md#ingest.uploads.item_of)(entry, \*, queue)                           | An upload as the item to file; `None` when it waits no more.                                                                       |
+| [`settle`](_autosummary/ingest.uploads.html.md#ingest.uploads.settle)(entry, \*, queue)                            | Take the content of an upload out of the queue: it is filed, or not to be.                                                         |
+| [`upload_limits`](_autosummary/ingest.uploads.html.md#ingest.uploads.upload_limits)([limits])                             | The caps `limits`, and those of [`UPLOAD_LIMITS`](_autosummary/ingest.uploads.html.md#ingest.uploads.UPLOAD_LIMITS) where it has none.                  |
+| [`uploads_of`](_autosummary/ingest.uploads.html.md#ingest.uploads.uploads_of)(who, \*, queue[, last])                  | The `last` files that one person sent, oldest first: each `waiting`, or `taken` by the job.                                        |
+| [`waiting`](_autosummary/ingest.uploads.html.md#ingest.uploads.waiting)(queue)                                      | What waits to be filed, of everybody, oldest first; and the keys of contents that nobody's list has.                               |
+
+### Exceptions
+
+| [`WrongUpload`](_autosummary/ingest.uploads.html.md#ingest.uploads.WrongUpload)   | A file that is not taken for what it is: its name, its type, or that it is empty.   |
+|----------------------------------------------------------------|-------------------------------------------------------------------------------------|
+
+### ingest.uploads.TYPES *: [Mapping](https://docs.python.org/3/library/collections.abc.html#collections.abc.Mapping)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [Callable](https://docs.python.org/3/library/collections.abc.html#collections.abc.Callable)[[[bytes](https://docs.python.org/3/builtins/stdtypes.html#bytes)], [bool](https://docs.python.org/3/builtins/functions.html#bool)]]* *= {'csv': <function \_is_text>, 'jpeg': <function \_starts.<locals>.<lambda>>, 'jpg': <function \_starts.<locals>.<lambda>>, 'md': <function \_is_text>, 'pdf': <function \_starts.<locals>.<lambda>>, 'png': <function \_starts.<locals>.<lambda>>, 'txt': <function \_is_text>, 'webp': <function <lambda>>}*
+
+the ending of a file’s name, and whether bytes are of that type. A check
+tells what a file is, not that it is harmless. Pass another mapping as `types=` to take
+other files.
+
+* **Type:**
+  What may be sent
+
+### ingest.uploads.UPLOAD_LIMITS *= Limits(item_bytes=25000000, person_items_per_day=20, person_bytes_per_day=100000000, items_per_day=500, bytes_per_day=2000000000)*
+
+The caps of an open door, for those that a profile’s `[limits]` does not give.
+
+### *exception* ingest.uploads.WrongUpload
+
+Bases: [`ValueError`](https://docs.python.org/3/builtins/exceptions.html#ValueError)
+
+A file that is not taken for what it is: its name, its type, or that it is empty.
+
+### ingest.uploads.accept(data, \*, name, who, queue, limits=Limits(item_bytes=25000000, person_items_per_day=20, person_bytes_per_day=100000000, items_per_day=500, bytes_per_day=2000000000), types={'csv': <function \_is_text>, 'jpeg': <function \_starts.<locals>.<lambda>>, 'jpg': <function \_starts.<locals>.<lambda>>, 'md': <function \_is_text>, 'pdf': <function \_starts.<locals>.<lambda>>, 'png': <function \_starts.<locals>.<lambda>>, 'txt': <function \_is_text>, 'webp': <function <lambda>>}, lock=None)
+
+Store what `who` sent, to wait for a job: the upload, and whether it is new.
+
+`who` is the app’s own id of a person it has signed in. Raises [`WrongUpload`](_autosummary/ingest.uploads.html.md#ingest.uploads.WrongUpload),
+[`ingest.items.TooLarge`](_autosummary/ingest.items.html.md#ingest.items.TooLarge) or [`ingest.items.OverQuota`](_autosummary/ingest.intake.html.md#ingest.intake.OverQuota), and stores nothing then.
+What the person sent before is returned as it is, whatever the caps; sent again while it
+waits, it mends a content that was damaged.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)], [`bool`](https://docs.python.org/3/builtins/functions.html#bool)]
+
+### ingest.uploads.check_name(name, \*, types={'csv': <function \_is_text>, 'jpeg': <function \_starts.<locals>.<lambda>>, 'jpg': <function \_starts.<locals>.<lambda>>, 'md': <function \_is_text>, 'pdf': <function \_starts.<locals>.<lambda>>, 'png': <function \_starts.<locals>.<lambda>>, 'txt': <function \_is_text>, 'webp': <function <lambda>>})
+
+The name to show an upload by; [`WrongUpload`](_autosummary/ingest.uploads.html.md#ingest.uploads.WrongUpload) when its ending is not one of `types`.
+
+Only the last part of a path is kept, in letters, digits and plain punctuation. It is a
+title, never the name of a file: whoever sent it chose it.
+
+```pycon
+>>> check_name("../../C:/menus/Été 2031?.PDF"), check_name(".pdf")
+('Été 2031_.pdf', 'upload.pdf')
+>>> check_name("menu.pdf.exe")
+Traceback (most recent call last):
+...
+ingest.uploads.WrongUpload: a file's name must end in one of: .pdf, .png, .jpg, .jpeg, .webp, .txt, .md, .csv
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### ingest.uploads.folder_queue(path)
+
+The default queue: a folder, made if need be, that its owner alone can open.
+
+What is taken from it is deleted, and does not go to the system’s trash.
+
+* **Return type:**
+  [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+### ingest.uploads.item_of(entry, `*`, queue)
+
+An upload as the item to file; `None` when it waits no more.
+
+The file is `upload.<ending>`, since the name was the sender’s to choose: it is the title.
+`ValueError` when the content is not what was sent.
+
+* **Return type:**
+  [`Item`](_autosummary/ingest.items.html.md#ingest.items.Item) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.uploads.settle(entry, `*`, queue)
+
+Take the content of an upload out of the queue: it is filed, or not to be. Twice is as once.
+
+* **Return type:**
+  [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.uploads.upload_limits(limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None))
+
+The caps `limits`, and those of [`UPLOAD_LIMITS`](_autosummary/ingest.uploads.html.md#ingest.uploads.UPLOAD_LIMITS) where it has none.
+
+```pycon
+>>> upload_limits(Limits(person_items_per_day=3)).person_items_per_day, upload_limits().item_bytes
+(3, 25000000)
+```
+
+* **Return type:**
+  [`Limits`](_autosummary/ingest.intake.html.md#ingest.intake.Limits)
+
+### ingest.uploads.uploads_of(who, `*`, queue, last=100)
+
+The `last` files that one person sent, oldest first: each `waiting`, or `taken` by the job.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
+
+### ingest.uploads.waiting(queue)
+
+What waits to be filed, of everybody, oldest first; and the keys of contents that nobody’s list has.
+
+Such a content is one whose sender’s list was damaged, or that was cut short as it came:
+when it is sent again, it is there.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]], [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]]
 
 
 # ai-agents.html.md
@@ -2170,7 +2433,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 18:36 UTC** from commit 2cc3baf on branch main, for **ingest 0.0.16** (from pyproject.toml).
+This documentation was built on **2026-12-24 19:55 UTC** from commit 5465693 on branch main, for **ingest 0.0.17** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2179,7 +2442,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 2cc3baf85989248649d0e49fb39b6774062a3813 |
+| Commit              | 54656936866952b3518242290e8889454c8df2f5 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2190,9 +2453,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51408139950                                                                   |
+| Run          | 51656548534                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 2cc3baf85989248649d0e49fb39b6774062a3813 (in the history of the built commit) |
+| Event commit | 54656936866952b3518242290e8889454c8df2f5 (in the history of the built commit) |
 
 ## Tools
 
@@ -2217,13 +2480,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.16, the same as the documented version.
+Latest release: 0.0.17, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 2cc3baf85989248649d0e49fb39b6774062a3813
+git checkout 54656936866952b3518242290e8889454c8df2f5
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -64,7 +64,7 @@ False
 | [`date_of`](#ingest.record.date_of)(record_id, \*, store)                   | The last of the dates that a record carries (`""`: none, or no record that can be read).                  |
 | [`dated`](#ingest.record.dated)(item)                                     | The last of the dates that `item` carries, as it is written there (`""`: none).                           |
 | [`file_item`](#ingest.record.file_item)(item, \*, store[, profile, ...])      | File `item` verbatim with its `record.yaml`; a no-op when the same content is already filed.              |
-| [`folder_store`](#ingest.record.folder_store)(path)                              | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.               |
+| [`folder_store`](#ingest.record.folder_store)(path, \*[, delete_func])           | The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.               |
 | [`go_back`](#ingest.record.go_back)(record_id, \*, store[, sent])           | Take it that the source of a record says again what that record holds, whatever it said last.             |
 | [`is_older`](#ingest.record.is_older)(date, than)                            | Whether `date` is surely before `than`; not when either is missing or cannot be read.                     |
 | [`iter_records`](#ingest.record.iter_records)(\*, store[, also_read])            | Every readable record in the store, oldest id first: this schema, plus those named in `also_read`.        |
@@ -198,9 +198,11 @@ as [`ingest.tools`](ingest.tools.html.md#module-ingest.tools) does.
 * **Return type:**
   [`Filed`](#ingest.record.Filed)
 
-### ingest.record.folder_store(path)
+### ingest.record.folder_store(path, `*`, delete_func=None)
 
 The default store: files under `path`, keys `"<record id>/<file>"`, folders made as needed.
+
+`delete_func` deletes a file; by default it goes to the system’s trash.
 
 * **Return type:**
   [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]

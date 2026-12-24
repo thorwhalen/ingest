@@ -57,7 +57,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *class* ingest.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict())
+### *class* ingest.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -86,6 +86,13 @@ The parts as bytes (text is encoded as UTF-8).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+#### sent_as *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+a profile’s `never_commit` is about it too.
+
+* **Type:**
+  The name its sender gave it, when no part has it
 
 ### *class* ingest.Profile(name, root, raw, distil_path='', template='', knowledge=(), acquaint_project='', gate=dict(), watch=dict(), lint=dict(), limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None), description='', source_file=None)
 
@@ -271,3 +278,4 @@ filed again, so the original’s hash keeps meaning the original.
 | [`report`](ingest.report.html.md#module-ingest.report)   | The two generated documents: the index (a guide to the raw material) and the digest of a run.           |
 | [`state`](ingest.state.html.md#module-ingest.state)     | The asks ledger: questions put to the owner, kept so none is asked twice and none stays open forever.   |
 | [`tools`](ingest.tools.html.md#module-ingest.tools)     | The single source of truth for every surface: plain functions, flat arguments in, JSON-ready dicts out. |
+| [`uploads`](ingest.uploads.html.md#module-ingest.uploads) | Uploads that wait for a job: what an app's users send is kept here until somebody files it.             |

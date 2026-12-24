@@ -7,7 +7,8 @@ carries `ok` and a one-line `summary`; longer output is in `text`. Library code 
 wants objects uses [`ingest.record`](ingest.record.html.md#module-ingest.record), [`ingest.gate`](ingest.gate.html.md#module-ingest.gate) and [`ingest.report`](ingest.report.html.md#module-ingest.report).
 
 The deterministic half of ingesting lives here: filing (`file`, `take`), the guide
-(`index`, `pending`, `status`, `verify`), the count of what came in (`usage`), the gate (`gate`, `asks`,
+(`index`, `pending`, `status`, `verify`), the count of what came in (`usage`), what an
+app’s users sent (`uploads`, `take_uploads`), the gate (`gate`, `asks`,
 `answer`), the knowledge base’s lint (`lint`) and the plan for watching channels
 (`watch_plan`). The other half, reading the material and tying it back, is an agent’s,
 following the shipped `ingest` skill.
@@ -32,11 +33,14 @@ following the shipped `ingest` skill.
 | [`show`](#ingest.tools.show)(profile)                                   | The profile as ingest reads it: where raw copies go, what is tied back to (firmest first), who reads what.      |
 | [`status`](#ingest.tools.status)(record, state, profile, \*[, into, ...]) | Set a record's integration status (none, partial, integrated), where it went (comma-separated), what is left.   |
 | [`take`](#ingest.tools.take)(profile, \*[, payload, one, title, ...])   | File every message of a correspond payload (JSON; `-` reads stdin), each as a record, or with `one` all as one. |
+| [`take_uploads`](#ingest.tools.take_uploads)(profile, \*[, queue, absorbed_by]) | File each upload that waits, verbatim, as a record of the profile, noting who sent it.                          |
+| [`upload_queue`](#ingest.tools.upload_queue)(profile[, queue])                  | Where the uploads for a profile wait: `queue` (a folder, or a store), else a folder in its state folder.        |
+| [`uploads`](#ingest.tools.uploads)(profile, \*[, queue])                   | What an app's users sent that waits to be filed, oldest first (`take-uploads` files it).                        |
 | [`usage`](#ingest.tools.usage)(profile, \*[, since, dismiss])            | Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.       |
 | [`verify`](#ingest.tools.verify)(profile)                                 | Fixity check of every record: files whose bytes no longer match the hash taken when filed.                      |
 | [`watch_plan`](#ingest.tools.watch_plan)(profile)                             | The correspond and whenthen commands that make the profile's channels watched (printed, not run).               |
 
-### ingest.tools.TOOLS *= (<function file>, <function take>, <function index>, <function pending>, <function status>, <function usage>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
+### ingest.tools.TOOLS *= (<function file>, <function take>, <function uploads>, <function take_uploads>, <function index>, <function pending>, <function status>, <function usage>, <function edit>, <function verify>, <function lint>, <function gate>, <function asks>, <function answer>, <function watch_plan>, <function show>, <function profiles>)*
 
 Every operation, in the order the CLI lists them.
 
@@ -162,6 +166,34 @@ time. A rule’s runner shows nothing of a run that ends well, so `pending` coun
 refused and `usage` names it; when that log cannot be written the run fails instead. It
 fails too for an item that another day would take (`over_quota`): the rule gives it again.
 `who` sent them in, for the event log.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.take_uploads(profile, `*`, queue='', absorbed_by='')
+
+File each upload that waits, verbatim, as a record of the profile, noting who sent it.
+
+Somebody starts this; the route that takes uploads never does. An upload that is filed
+leaves the queue. One that is not stays, is named, and is tried again the next time. The
+caps of a day held when it was sent, so they are not applied again here; `item_bytes` is.
+`queue` is the folder the app keeps uploads in, when it is not the profile’s own.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
+
+### ingest.tools.upload_queue(profile, queue='')
+
+Where the uploads for a profile wait: `queue` (a folder, or a store), else a folder in its state folder.
+
+* **Return type:**
+  [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+### ingest.tools.uploads(profile, `*`, queue='')
+
+What an app’s users sent that waits to be filed, oldest first (`take-uploads` files it).
+
+`queue` is the folder the app keeps uploads in, when it is not the profile’s own.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

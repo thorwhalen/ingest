@@ -5,7 +5,7 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-23 18:36 UTC** from commit <a href="https://github.com/thorwhalen/ingest/commit/2cc3baf85989248649d0e49fb39b6774062a3813"><code>2cc3baf</code></a> on branch <code>main</code>, for **ingest 0.0.16** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-24 19:55 UTC** from commit <a href="https://github.com/thorwhalen/ingest/commit/54656936866952b3518242290e8889454c8df2f5"><code>5465693</code></a> on branch <code>main</code>, for **ingest 0.0.17** (from <code>pyproject.toml</code>).
 
 :::{note}
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -15,7 +15,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/thorwhalen/ingest/commit/2cc3baf85989248649d0e49fb39b6774062a3813"><code>2cc3baf85989248649d0e49fb39b6774062a3813</code></a> |
+| Commit | <a href="https://github.com/thorwhalen/ingest/commit/54656936866952b3518242290e8889454c8df2f5"><code>54656936866952b3518242290e8889454c8df2f5</code></a> |
 | Branch | <code>main</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -26,9 +26,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>thorwhalen/ingest</code> |
-| Run | <a href="https://github.com/thorwhalen/ingest/actions/runs/51408139950">51408139950</a> |
+| Run | <a href="https://github.com/thorwhalen/ingest/actions/runs/51656548534">51656548534</a> |
 | Ref | <code>refs/heads/main</code> |
-| Event commit | <code>2cc3baf85989248649d0e49fb39b6774062a3813</code> (in the history of the built commit) |
+| Event commit | <code>54656936866952b3518242290e8889454c8df2f5</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,13 +53,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/ingest/0.0.16/">0.0.16</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/ingest/0.0.17/">0.0.17</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 2cc3baf85989248649d0e49fb39b6774062a3813
+git checkout 54656936866952b3518242290e8889454c8df2f5
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

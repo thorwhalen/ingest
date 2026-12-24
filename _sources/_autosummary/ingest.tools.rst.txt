@@ -26,6 +26,9 @@ ingest.tools
       show
       status
       take
+      take_uploads
+      upload_queue
+      uploads
       usage
       verify
       watch_plan

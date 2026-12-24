@@ -50,7 +50,7 @@ Three ways in:
 | [`TooLarge`](#ingest.items.TooLarge)(size, cap)   | An item over a cap.   |
 |------------------------------------------------------------------------|-----------------------|
 
-### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict())
+### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='')
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -79,6 +79,13 @@ The parts as bytes (text is encoded as UTF-8).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+#### sent_as *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
+
+a profile’s `never_commit` is about it too.
+
+* **Type:**
+  The name its sender gave it, when no part has it
 
 ### ingest.items.KINDS *= ('message', 'thread', 'email', 'meeting', 'document', 'issue', 'other')*
 

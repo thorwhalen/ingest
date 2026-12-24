@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c7cdf6fe"></script>
+    <script src="../_static/documentation_options.js?v=63b572e7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -53,12 +53,12 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="For AI agents" href="../ai-agents.html" />
+    <link rel="next" title="ingest.uploads" href="ingest.uploads.html" />
     <link rel="prev" title="ingest.state" href="ingest.state.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.16" />
+  <meta name="docsearch:version" content="0.0.17" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -331,6 +331,7 @@
 <li class="toctree-l2"><a class="reference internal" href="ingest.report.html">ingest.report</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.state.html">ingest.state</a></li>
 <li class="toctree-l2 current active"><a aria-current="page" class="current reference internal" href="#">ingest.tools</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ingest.uploads.html">ingest.uploads</a></li>
 </ul>
 </details></li>
 </ul>
@@ -403,7 +404,8 @@
 carries <code class="docutils literal notranslate"><span class="pre">ok</span></code> and a one-line <code class="docutils literal notranslate"><span class="pre">summary</span></code>; longer output is in <code class="docutils literal notranslate"><span class="pre">text</span></code>. Library code that
 wants objects uses <a class="reference internal" href="ingest.record.html#module-ingest.record" title="ingest.record"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.record</span></code></a>, <a class="reference internal" href="ingest.gate.html#module-ingest.gate" title="ingest.gate"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.gate</span></code></a> and <a class="reference internal" href="ingest.report.html#module-ingest.report" title="ingest.report"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ingest.report</span></code></a>.</p>
 <p>The deterministic half of ingesting lives here: filing (<code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">take</span></code>), the guide
-(<code class="docutils literal notranslate"><span class="pre">index</span></code>, <code class="docutils literal notranslate"><span class="pre">pending</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">verify</span></code>), the count of what came in (<code class="docutils literal notranslate"><span class="pre">usage</span></code>), the gate (<code class="docutils literal notranslate"><span class="pre">gate</span></code>, <code class="docutils literal notranslate"><span class="pre">asks</span></code>,
+(<code class="docutils literal notranslate"><span class="pre">index</span></code>, <code class="docutils literal notranslate"><span class="pre">pending</span></code>, <code class="docutils literal notranslate"><span class="pre">status</span></code>, <code class="docutils literal notranslate"><span class="pre">verify</span></code>), the count of what came in (<code class="docutils literal notranslate"><span class="pre">usage</span></code>), what an
+app’s users sent (<code class="docutils literal notranslate"><span class="pre">uploads</span></code>, <code class="docutils literal notranslate"><span class="pre">take_uploads</span></code>), the gate (<code class="docutils literal notranslate"><span class="pre">gate</span></code>, <code class="docutils literal notranslate"><span class="pre">asks</span></code>,
 <code class="docutils literal notranslate"><span class="pre">answer</span></code>), the knowledge base’s lint (<code class="docutils literal notranslate"><span class="pre">lint</span></code>) and the plan for watching channels
 (<code class="docutils literal notranslate"><span class="pre">watch_plan</span></code>). The other half, reading the material and tying it back, is an agent’s,
 following the shipped <code class="docutils literal notranslate"><span class="pre">ingest</span></code> skill.</p>
@@ -455,13 +457,22 @@ following the shipped <code class="docutils literal notranslate"><span class="pr
 <tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.take" title="ingest.tools.take"><code class="xref py py-obj docutils literal notranslate"><span class="pre">take</span></code></a>(profile, *[, payload, one, title, ...])</p></td>
 <td><p>File every message of a correspond payload (JSON; <code class="docutils literal notranslate"><span class="pre">-</span></code> reads stdin), each as a record, or with <code class="docutils literal notranslate"><span class="pre">one</span></code> all as one.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.usage" title="ingest.tools.usage"><code class="xref py py-obj docutils literal notranslate"><span class="pre">usage</span></code></a>(profile, *[, since, dismiss])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.take_uploads" title="ingest.tools.take_uploads"><code class="xref py py-obj docutils literal notranslate"><span class="pre">take_uploads</span></code></a>(profile, *[, queue, absorbed_by])</p></td>
+<td><p>File each upload that waits, verbatim, as a record of the profile, noting who sent it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.upload_queue" title="ingest.tools.upload_queue"><code class="xref py py-obj docutils literal notranslate"><span class="pre">upload_queue</span></code></a>(profile[, queue])</p></td>
+<td><p>Where the uploads for a profile wait: <code class="docutils literal notranslate"><span class="pre">queue</span></code> (a folder, or a store), else a folder in its state folder.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.uploads" title="ingest.tools.uploads"><code class="xref py py-obj docutils literal notranslate"><span class="pre">uploads</span></code></a>(profile, *[, queue])</p></td>
+<td><p>What an app's users sent that waits to be filed, oldest first (<code class="docutils literal notranslate"><span class="pre">take-uploads</span></code> files it).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.usage" title="ingest.tools.usage"><code class="xref py py-obj docutils literal notranslate"><span class="pre">usage</span></code></a>(profile, *[, since, dismiss])</p></td>
 <td><p>Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.verify" title="ingest.tools.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(profile)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.verify" title="ingest.tools.verify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">verify</span></code></a>(profile)</p></td>
 <td><p>Fixity check of every record: files whose bytes no longer match the hash taken when filed.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.tools.watch_plan" title="ingest.tools.watch_plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">watch_plan</span></code></a>(profile)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.tools.watch_plan" title="ingest.tools.watch_plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">watch_plan</span></code></a>(profile)</p></td>
 <td><p>The correspond and whenthen commands that make the profile's channels watched (printed, not run).</p></td>
 </tr>
 </tbody>
@@ -469,7 +480,7 @@ following the shipped <code class="docutils literal notranslate"><span class="pr
 </div>
 <dl class="py data">
 <dt class="sig sig-object py" id="ingest.tools.TOOLS">
-<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">TOOLS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(&lt;function</span> <span class="pre">file&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">take&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">index&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">pending&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">status&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">usage&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">edit&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">verify&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">lint&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">gate&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">asks&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">answer&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">watch_plan&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">show&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">profiles&gt;)</span></span><a class="headerlink" href="#ingest.tools.TOOLS" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">TOOLS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(&lt;function</span> <span class="pre">file&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">take&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">uploads&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">take_uploads&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">index&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">pending&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">status&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">usage&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">edit&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">verify&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">lint&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">gate&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">asks&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">answer&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">watch_plan&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">show&gt;,</span> <span class="pre">&lt;function</span> <span class="pre">profiles&gt;)</span></span><a class="headerlink" href="#ingest.tools.TOOLS" title="Link to this definition">#</a></dt>
 <dd><p>Every operation, in the order the CLI lists them.</p>
 </dd></dl>
 
@@ -639,6 +650,44 @@ fails too for an item that another day would take (<code class="docutils literal
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="ingest.tools.take_uploads">
+<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">take_uploads</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">absorbed_by</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/tools.html#take_uploads"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.tools.take_uploads" title="Link to this definition">#</a></dt>
+<dd><p>File each upload that waits, verbatim, as a record of the profile, noting who sent it.</p>
+<p>Somebody starts this; the route that takes uploads never does. An upload that is filed
+leaves the queue. One that is not stays, is named, and is tried again the next time. The
+caps of a day held when it was sent, so they are not applied again here; <code class="docutils literal notranslate"><span class="pre">item_bytes</span></code> is.
+<code class="docutils literal notranslate"><span class="pre">queue</span></code> is the folder the app keeps uploads in, when it is not the profile’s own.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.tools.upload_queue">
+<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">upload_queue</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/tools.html#upload_queue"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.tools.upload_queue" title="Link to this definition">#</a></dt>
+<dd><p>Where the uploads for a profile wait: <code class="docutils literal notranslate"><span class="pre">queue</span></code> (a folder, or a store), else a folder in its state folder.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">MutableMapping</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.tools.uploads">
+<span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">uploads</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">queue</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/tools.html#uploads"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.tools.uploads" title="Link to this definition">#</a></dt>
+<dd><p>What an app’s users sent that waits to be filed, oldest first (<code class="docutils literal notranslate"><span class="pre">take-uploads</span></code> files it).</p>
+<p><code class="docutils literal notranslate"><span class="pre">queue</span></code> is the folder the app keeps uploads in, when it is not the profile’s own.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">Any</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="ingest.tools.usage">
 <span class="sig-prename descclassname"><span class="pre">ingest.tools.</span></span><span class="sig-name descname"><span class="pre">usage</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">profile</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">since</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dismiss</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/tools.html#usage"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.tools.usage" title="Link to this definition">#</a></dt>
 <dd><p>Count what came in, from the event log: received, duplicate, refused, failed, integrated, by who sent it.</p>
@@ -697,11 +746,11 @@ settled otherwise.</p>
       </div>
     </a>
     <a class="right-next"
-       href="../ai-agents.html"
+       href="ingest.uploads.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">For AI agents</p>
+        <p class="prev-next-title">ingest.uploads</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -737,6 +786,9 @@ settled otherwise.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.show"><code class="docutils literal notranslate"><span class="pre">show()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.status"><code class="docutils literal notranslate"><span class="pre">status()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.take"><code class="docutils literal notranslate"><span class="pre">take()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.take_uploads"><code class="docutils literal notranslate"><span class="pre">take_uploads()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.upload_queue"><code class="docutils literal notranslate"><span class="pre">upload_queue()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.uploads"><code class="docutils literal notranslate"><span class="pre">uploads()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.usage"><code class="docutils literal notranslate"><span class="pre">usage()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.verify"><code class="docutils literal notranslate"><span class="pre">verify()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.tools.watch_plan"><code class="docutils literal notranslate"><span class="pre">watch_plan()</span></code></a></li>

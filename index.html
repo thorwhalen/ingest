@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="_static/documentation_options.js?v=c7cdf6fe"></script>
+    <script src="_static/documentation_options.js?v=63b572e7"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -57,7 +57,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.16" />
+  <meta name="docsearch:version" content="0.0.17" />
   
     
     <script src="_static/searchtools.js"></script>
@@ -396,6 +396,40 @@ ingest<span class="w"> </span>pending<span class="w"> </span>myproject<span clas
 <li><p>optionally, a whenthen agent job that integrates what is pending.</p></li>
 </ul>
 </section>
+<section id="uploads-from-an-app-s-users">
+<h2>Uploads from an app’s users<a class="headerlink" href="#uploads-from-an-app-s-users" title="Link to this heading">#</a></h2>
+<p>An app that runs on Starlette or FastAPI can let the people it has signed in send files. Each file is checked, stored once and <strong>waits</strong>; nothing is filed until somebody runs the job.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="c1"># pip install 'ingest[web]'</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.web</span><span class="w"> </span><span class="kn">import</span> <span class="n">upload_route</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">signed_in</span><span class="p">(</span><span class="n">request</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The app's own check: its id of the person, or None."""</span>
+    <span class="k">return</span> <span class="n">request</span><span class="o">.</span><span class="n">session</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user_id"</span><span class="p">)</span>
+
+
+<span class="c1"># before anything the app mounts at "/", which would answer first</span>
+<span class="n">app</span><span class="o">.</span><span class="n">router</span><span class="o">.</span><span class="n">routes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">upload_route</span><span class="p">(</span><span class="s2">"/uploads"</span><span class="p">,</span> <span class="s2">"myproject"</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">signed_in</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-js notranslate"><div class="highlight"><pre><span></span><span class="c1">// in the page, one file at a time</span>
+<span class="k">await</span><span class="w"> </span><span class="nx">fetch</span><span class="p">(</span><span class="s2">"/uploads"</span><span class="p">,</span><span class="w"> </span><span class="p">{</span><span class="nx">method</span><span class="o">:</span><span class="w"> </span><span class="s2">"POST"</span><span class="p">,</span><span class="w"> </span><span class="nx">body</span><span class="o">:</span><span class="w"> </span><span class="nx">file</span><span class="p">,</span><span class="w"> </span><span class="nx">headers</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="s2">"X-File-Name"</span><span class="o">:</span><span class="w"> </span><span class="nb">encodeURIComponent</span><span class="p">(</span><span class="nx">file</span><span class="p">.</span><span class="nx">name</span><span class="p">)}});</span>
+</pre></div>
+</div>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>ingest<span class="w"> </span>uploads<span class="w"> </span>myproject<span class="w">         </span><span class="c1"># what waits, and who sent it</span>
+ingest<span class="w"> </span>take-uploads<span class="w"> </span>myproject<span class="w">    </span><span class="c1"># file it: a record each, then `ingest pending` lists them</span>
+</pre></div>
+</div>
+<p>What the app has to do, and what it gets:</p>
+<ul class="simple">
+<li><p><strong>Say who is signed in.</strong> <code class="docutils literal notranslate"><span class="pre">who=</span></code> has no default, and gets every request; the route answers 401 when it returns <code class="docutils literal notranslate"><span class="pre">None</span></code>. FastAPI’s <code class="docutils literal notranslate"><span class="pre">dependencies=</span></code> do not reach this route, so the check goes there. Return the app’s id of the person, not a name they chose.</p></li>
+<li><p><strong>Have a profile</strong> (above) on the machine of the app. Its <code class="docutils literal notranslate"><span class="pre">[limits]</span></code> are the caps: the size of a file (<code class="docutils literal notranslate"><span class="pre">item_bytes</span></code>), and what each person and everybody together may send on a day (UTC). A cap it does not give has a default (25 MB a file, 20 files and 100 MB a person, 500 files and 2 GB in all): an open door is never without one.</p></li>
+<li><p><strong>Decide what may be sent.</strong> By default PDF, PNG, JPEG, WebP and plain text (<code class="docutils literal notranslate"><span class="pre">.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">.md</span></code>, <code class="docutils literal notranslate"><span class="pre">.csv</span></code>), checked on the bytes and not on what the browser says. <code class="docutils literal notranslate"><span class="pre">types=</span></code> takes another mapping, from the ending of a name to the check of the bytes. A check tells what a file is, not that it is harmless.</p></li>
+<li><p><strong>Show the answer.</strong> <code class="docutils literal notranslate"><span class="pre">POST</span></code> answers 201, or 200 when this person sent the same bytes before; a refusal has an <code class="docutils literal notranslate"><span class="pre">error</span></code> for the page to word (<code class="docutils literal notranslate"><span class="pre">signed_out</span></code>, <code class="docutils literal notranslate"><span class="pre">no_name</span></code>, <code class="docutils literal notranslate"><span class="pre">wrong_type</span></code>, <code class="docutils literal notranslate"><span class="pre">too_large</span></code>, <code class="docutils literal notranslate"><span class="pre">day_full</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_short</span></code>). <code class="docutils literal notranslate"><span class="pre">GET</span></code> lists what this person sent, the last hundred, each <code class="docutils literal notranslate"><span class="pre">waiting</span></code> or <code class="docutils literal notranslate"><span class="pre">taken</span></code> by the job.</p></li>
+<li><p><strong>Keep the queue where the job can read it.</strong> By default it is a folder in the profile’s state folder, on the app’s machine. <code class="docutils literal notranslate"><span class="pre">queue=</span></code> takes another folder, or any <code class="docutils literal notranslate"><span class="pre">MutableMapping</span></code> of bytes (object storage, say); give the job the same one (<code class="docutils literal notranslate"><span class="pre">--queue</span> <span class="pre">&lt;folder&gt;</span></code>, or <code class="docutils literal notranslate"><span class="pre">ingest.tools.take_uploads(profile,</span> <span class="pre">queue=...)</span></code>). Over a store that is not a folder, an app that runs as several processes also passes a <code class="docutils literal notranslate"><span class="pre">lock=</span></code> that they share, a context manager that can be entered again and again: without it, uploads that come at the same moment in two processes can pass a cap, or one of them can go missing from its sender’s list.</p></li>
+</ul>
+<p>The content of an upload is never served back, to anybody. It is filed as <code class="docutils literal notranslate"><span class="pre">upload.&lt;ending&gt;</span></code>, with the name its sender gave it as the title. A profile’s <code class="docutils literal notranslate"><span class="pre">never_commit</span></code> looks at both names, the title as the list shows it: its ending in small letters, no dot in front, at most 120 characters, and <code class="docutils literal notranslate"><span class="pre">_</span></code> for punctuation other than <code class="docutils literal notranslate"> <span class="pre">._-()'</span></code>. Since the sender chooses that name, <code class="docutils literal notranslate"><span class="pre">never_commit</span> <span class="pre">=</span> <span class="pre">[&quot;upload.*&quot;]</span></code> is how to keep every upload out of git. An upload waits as long as its content is in the queue: the job takes it out for good once it is filed. So <code class="docutils literal notranslate"><span class="pre">taken</span></code> means that its content is there no more, also when somebody removed it by hand, and the same file sent again does not wait again. What stays there is a list of what each person sent (names, sizes, sha256) and the count of each day, so that the same file is known again; the id of the person is in both, and in the event log. The caps of a day are those of the day a file is sent: the job files what several days brought at once, and the event log counts it on the day it is filed, so on that day it takes room from the other ways in. How many requests a minute a client may make is for the server in front of the app.</p>
+</section>
 <section id="commands">
 <h2>Commands<a class="headerlink" href="#commands" title="Link to this heading">#</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">--help</span></code> lists them all, and <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">&lt;command&gt;</span> <span class="pre">--help</span></code> explains each one. The ones you use most:</p>
@@ -422,7 +456,7 @@ ingest<span class="w"> </span>watch-plan<span class="w"> </span>myproject<span c
 <li><p><strong>Two runs at once, or one that is cut short, lose nothing.</strong> Runs over one raw place wait for each other (a lock in the state folder, so on one machine), a record never takes a folder that is there already, and a run that stopped halfway is finished by filing the item again.</p></li>
 <li><p><strong>A cap and a log where items come in.</strong> <code class="docutils literal notranslate"><span class="pre">[limits]</span> <span class="pre">item_bytes</span></code> in the profile makes <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">file</span></code> and <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">take</span></code> refuse an item that is too big before anything of it is filed; without it there is no cap. <code class="docutils literal notranslate"><span class="pre">person_items_per_day</span></code> and <code class="docutils literal notranslate"><span class="pre">person_bytes_per_day</span></code> cap what one person (<code class="docutils literal notranslate"><span class="pre">--who</span></code>) may send on a day, <code class="docutils literal notranslate"><span class="pre">items_per_day</span></code> and <code class="docutils literal notranslate"><span class="pre">bytes_per_day</span></code> what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (<code class="docutils literal notranslate"><span class="pre">--who</span></code>), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">usage</span></code> counts it and names what was refused, until it comes in or <code class="docutils literal notranslate"><span class="pre">--dismiss</span></code> settles it; an item refused each time it is sent counts once. A copy of what is filed already is never refused by <code class="docutils literal notranslate"><span class="pre">ingest</span> <span class="pre">take</span></code>, however big.</p></li>
 <li><p><strong>People are not this package’s business.</strong> Authors are platform handles; a person is resolved by <a class="reference external" href="https://github.com/addaix/acquaint">acquaint</a>.</p></li>
-<li><p><strong>Seams:</strong> <code class="docutils literal notranslate"><span class="pre">store=</span></code> (where records live: a folder by default, a <code class="docutils literal notranslate"><span class="pre">dict</span></code> in tests) and <code class="docutils literal notranslate"><span class="pre">asks=</span></code> (the asks ledger: a JSON file under <code class="docutils literal notranslate"><span class="pre">~/.local/share/ingest/&lt;profile&gt;/</span></code>).</p></li>
+<li><p><strong>Seams:</strong> <code class="docutils literal notranslate"><span class="pre">store=</span></code> (where records live: a folder by default, a <code class="docutils literal notranslate"><span class="pre">dict</span></code> in tests), <code class="docutils literal notranslate"><span class="pre">asks=</span></code> (the asks ledger: a JSON file under <code class="docutils literal notranslate"><span class="pre">~/.local/share/ingest/&lt;profile&gt;/</span></code>) and <code class="docutils literal notranslate"><span class="pre">queue=</span></code> (where uploads wait: a folder beside it).</p></li>
 <li><p>The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in <a class="reference external" href="https://github.com/thorwhalen/ingest/blob/HEAD/docs/research/absorb-research.md"><span class="xref myst">docs/research/absorb-research.md</span></a>, and the decisions in <a class="reference external" href="https://github.com/thorwhalen/ingest/blob/HEAD/docs/design.md"><span class="xref myst">docs/design.md</span></a>.</p></li>
 </ul>
 <p class="epythet-aggregates">This documentation as a single file: <a href="ingest.md">ingest.md</a> (Markdown, for agents).</p>
@@ -431,7 +465,7 @@ ingest<span class="w"> </span>watch-plan<span class="w"> </span>myproject<span c
 </section>
 </section>
 
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-23 18:36 UTC from <a href="https://github.com/thorwhalen/ingest/commit/2cc3baf85989248649d0e49fb39b6774062a3813">2cc3baf</a> (main) · ingest 0.0.16 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-24 19:55 UTC from <a href="https://github.com/thorwhalen/ingest/commit/54656936866952b3518242290e8889454c8df2f5">5465693</a> (main) · ingest 0.0.17 · <a href="about-this-build.html">about this build</a></p>
 
                 </article>
               
@@ -473,6 +507,7 @@ ingest<span class="w"> </span>watch-plan<span class="w"> </span>myproject<span c
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-two-stages">The two stages</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#a-profile-per-project">A profile per project</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#watching-channels">Watching channels</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#uploads-from-an-app-s-users">Uploads from an app’s users</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#commands">Commands</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#design">Design</a></li>
 </ul>

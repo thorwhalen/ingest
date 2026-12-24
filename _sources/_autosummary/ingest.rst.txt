@@ -44,3 +44,5 @@
    report
    state
    tools
+   uploads
+   web

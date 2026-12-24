@@ -44,7 +44,7 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../_static/documentation_options.js?v=c7cdf6fe"></script>
+    <script src="../_static/documentation_options.js?v=63b572e7"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.16" />
+  <meta name="docsearch:version" content="0.0.17" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -331,6 +331,7 @@
 <li class="toctree-l2"><a class="reference internal" href="ingest.report.html">ingest.report</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.state.html">ingest.state</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ingest.tools.html">ingest.tools</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ingest.uploads.html">ingest.uploads</a></li>
 </ul>
 </details></li>
 </ul>
@@ -467,7 +468,7 @@ nothing: whether to integrate it a second time is a question for the gate.</p>
 <tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.file_item" title="ingest.record.file_item"><code class="xref py py-obj docutils literal notranslate"><span class="pre">file_item</span></code></a>(item, *, store[, profile, ...])</p></td>
 <td><p>File <code class="docutils literal notranslate"><span class="pre">item</span></code> verbatim with its <code class="docutils literal notranslate"><span class="pre">record.yaml</span></code>; a no-op when the same content is already filed.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.folder_store" title="ingest.record.folder_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folder_store</span></code></a>(path)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.record.folder_store" title="ingest.record.folder_store"><code class="xref py py-obj docutils literal notranslate"><span class="pre">folder_store</span></code></a>(path, *[, delete_func])</p></td>
 <td><p>The default store: files under <code class="docutils literal notranslate"><span class="pre">path</span></code>, keys <code class="docutils literal notranslate"><span class="pre">&quot;&lt;record</span> <span class="pre">id&gt;/&lt;file&gt;&quot;</span></code>, folders made as needed.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#ingest.record.go_back" title="ingest.record.go_back"><code class="xref py py-obj docutils literal notranslate"><span class="pre">go_back</span></code></a>(record_id, *, store[, sent])</p></td>
@@ -657,8 +658,9 @@ as <a class="reference internal" href="ingest.tools.html#module-ingest.tools" ti
 
 <dl class="py function">
 <dt class="sig sig-object py" id="ingest.record.folder_store">
-<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">folder_store</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#folder_store"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.folder_store" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">ingest.record.</span></span><span class="sig-name descname"><span class="pre">folder_store</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">delete_func</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/record.html#folder_store"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.record.folder_store" title="Link to this definition">#</a></dt>
 <dd><p>The default store: files under <code class="docutils literal notranslate"><span class="pre">path</span></code>, keys <code class="docutils literal notranslate"><span class="pre">&quot;&lt;record</span> <span class="pre">id&gt;/&lt;file&gt;&quot;</span></code>, folders made as needed.</p>
+<p><code class="docutils literal notranslate"><span class="pre">delete_func</span></code> deletes a file; by default it goes to the system’s trash.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">MutableMapping</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#bytes" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bytes</span></code></a>]</span></p>

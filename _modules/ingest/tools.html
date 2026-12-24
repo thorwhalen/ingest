@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
 
-    <script src="../../_static/documentation_options.js?v=c7cdf6fe"></script>
+    <script src="../../_static/documentation_options.js?v=63b572e7"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.16" />
+  <meta name="docsearch:version" content="0.0.17" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -720,7 +720,8 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">wants objects uses :mod:`ingest.record`, :mod:`ingest.gate` and :mod:`ingest.report`.</span>
 
 <span class="sd">The deterministic half of ingesting lives here: filing (``file``, ``take``), the guide</span>
-<span class="sd">(``index``, ``pending``, ``status``, ``verify``), the count of what came in (``usage``), the gate (``gate``, ``asks``,</span>
+<span class="sd">(``index``, ``pending``, ``status``, ``verify``), the count of what came in (``usage``), what an</span>
+<span class="sd">app's users sent (``uploads``, ``take_uploads``), the gate (``gate``, ``asks``,</span>
 <span class="sd">``answer``), the knowledge base's lint (``lint``) and the plan for watching channels</span>
 <span class="sd">(``watch_plan``). The other half, reading the material and tying it back, is an agent's,</span>
 <span class="sd">following the shipped ``ingest`` skill.</span>
@@ -731,10 +732,11 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">dataclasses</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">MutableMapping</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">cache</span><span class="p">,</span> <span class="n">partial</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Any</span>
@@ -743,6 +745,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">kb</span> <span class="k">as</span> <span class="n">_kb</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">lint</span> <span class="k">as</span> <span class="n">_lint</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">record</span> <span class="k">as</span> <span class="n">_record</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">uploads</span> <span class="k">as</span> <span class="n">_uploads</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Proposal</span><span class="p">,</span> <span class="n">decide</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.intake</span><span class="w"> </span><span class="kn">import</span> <span class="n">DayCount</span><span class="p">,</span> <span class="n">JsonLines</span><span class="p">,</span> <span class="n">Limits</span><span class="p">,</span> <span class="n">came_first</span><span class="p">,</span> <span class="n">check_size</span><span class="p">,</span> <span class="n">event</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.intake</span><span class="w"> </span><span class="kn">import</span> <span class="n">usage</span> <span class="k">as</span> <span class="n">_usage</span>
@@ -767,6 +770,9 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"show"</span><span class="p">,</span>
     <span class="s2">"status"</span><span class="p">,</span>
     <span class="s2">"take"</span><span class="p">,</span>
+    <span class="s2">"take_uploads"</span><span class="p">,</span>
+    <span class="s2">"upload_queue"</span><span class="p">,</span>
+    <span class="s2">"uploads"</span><span class="p">,</span>
     <span class="s2">"usage"</span><span class="p">,</span>
     <span class="s2">"verify"</span><span class="p">,</span>
     <span class="s2">"watch_plan"</span><span class="p">,</span>
@@ -790,6 +796,18 @@ window.runMermaid = runMermaid;</script>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_events</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">JsonLines</span><span class="p">:</span>
     <span class="k">return</span> <span class="n">JsonLines</span><span class="p">(</span><span class="n">_state_dir</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"events.jsonl"</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="upload_queue">
+<a class="viewcode-back" href="../../_autosummary/ingest.tools.html#ingest.tools.upload_queue">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">upload_queue</span><span class="p">(</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">queue</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span> <span class="o">|</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span> <span class="o">=</span> <span class="s2">""</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Where the uploads for a profile wait: ``queue`` (a folder, or a store), else a folder in its state folder."""</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">queue</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">queue</span>
+    <span class="k">return</span> <span class="n">_uploads</span><span class="o">.</span><span class="n">folder_queue</span><span class="p">(</span><span class="n">queue</span> <span class="ow">or</span> <span class="n">_state_dir</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"uploads"</span><span class="p">)</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_log</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">**</span><span class="n">said</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -845,7 +863,10 @@ window.runMermaid = runMermaid;</script>
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_excluded</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">Item</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""The parts of an item that must stay out of git (none when the place is not committed)."""</span>
-    <span class="k">return</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">item</span><span class="o">.</span><span class="n">parts</span> <span class="k">if</span> <span class="n">profile</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">commit</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">profile</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">may_commit</span><span class="p">(</span><span class="n">name</span><span class="p">)]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">profile</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">commit</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[]</span>
+    <span class="n">is_private</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">sent_as</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">profile</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">may_commit</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">sent_as</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">name</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">item</span><span class="o">.</span><span class="n">parts</span> <span class="k">if</span> <span class="n">is_private</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">profile</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">may_commit</span><span class="p">(</span><span class="n">name</span><span class="p">)]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_guard_place</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -1033,10 +1054,22 @@ window.runMermaid = runMermaid;</script>
 <span class="k">def</span><span class="w"> </span><span class="nf">_file_items</span><span class="p">(</span><span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span><span class="p">],</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">absorbed_by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
     <span class="n">who</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">who</span><span class="p">)</span>  <span class="c1"># as the log has it: an app's id may be a number</span>
     <span class="k">with</span> <span class="n">one_at_a_time</span><span class="p">(</span><span class="n">profile</span><span class="o">.</span><span class="n">raw_path</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">_file_items_alone</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">absorbed_by</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_file_items_alone</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">profile</span><span class="p">,</span> <span class="n">absorbed_by</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">item</span><span class="p">:</span> <span class="n">who</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_file_items_alone</span><span class="p">(</span><span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Item</span><span class="p">],</span> <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">absorbed_by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_file_items_alone</span><span class="p">(</span>
+    <span class="n">items</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="n">Item</span><span class="p">],</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span>
+    <span class="n">absorbed_by</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">who_sent</span><span class="p">:</span> <span class="n">Callable</span><span class="p">[[</span><span class="n">Item</span><span class="p">],</span> <span class="nb">str</span><span class="p">],</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">failed</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""File items, read one by one as they are filed.</span>
+
+<span class="sd">    With ``failed``, their caller keeps what is not filed: an item that cannot be is noted there,</span>
+<span class="sd">    by its source, and does not stop the others.</span>
+<span class="sd">    """</span>
     <span class="n">unlogged</span><span class="p">,</span> <span class="n">refused</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[]</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">note</span><span class="p">(</span><span class="n">what</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Item</span><span class="p">,</span> <span class="o">**</span><span class="n">said</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1047,7 +1080,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">what</span> <span class="o">==</span> <span class="s2">"refused"</span><span class="p">:</span>
             <span class="n">names</span> <span class="o">=</span> <span class="n">_record</span><span class="o">.</span><span class="n">names_of</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
             <span class="n">said</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">dated</span><span class="o">=</span><span class="n">_record</span><span class="o">.</span><span class="n">dated</span><span class="p">(</span><span class="n">item</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="n">names</span><span class="p">[</span><span class="s2">"key"</span><span class="p">],</span> <span class="n">text_key</span><span class="o">=</span><span class="n">names</span><span class="p">[</span><span class="s2">"text_key"</span><span class="p">])</span>
-        <span class="n">unlogged</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_log</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">what</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">,</span> <span class="o">**</span><span class="n">said</span><span class="p">))</span>
+        <span class="n">unlogged</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">_log</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">what</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who_sent</span><span class="p">(</span><span class="n">item</span><span class="p">),</span> <span class="o">**</span><span class="n">said</span><span class="p">))</span>
         <span class="k">return</span> <span class="n">unlogged</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
 
     <span class="k">try</span><span class="p">:</span>
@@ -1056,7 +1089,7 @@ window.runMermaid = runMermaid;</script>
         <span class="n">existing</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">_records</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">store</span><span class="p">))</span>  <span class="c1"># read once per batch</span>
     <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
         <span class="n">is_unsafe</span> <span class="o">=</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">guard</span><span class="o">.</span><span class="n">UnsafePlace</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">items</span><span class="p">:</span>
+        <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">items</span> <span class="k">if</span> <span class="n">failed</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">():</span>
             <span class="n">note</span><span class="p">(</span><span class="s2">"failed"</span><span class="p">,</span> <span class="n">item</span><span class="p">,</span> <span class="n">why</span><span class="o">=</span><span class="s2">"unsafe_place"</span> <span class="k">if</span> <span class="n">is_unsafe</span> <span class="k">else</span> <span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">is_unsafe</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span><span class="s2">"unsafe_place"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
@@ -1075,7 +1108,7 @@ window.runMermaid = runMermaid;</script>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># without a cap of a day, a log that cannot be read costs no work</span>
         <span class="n">refused_first</span> <span class="o">=</span> <span class="n">came_first</span><span class="p">(())</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="nf">let_in</span><span class="p">(</span><span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">let_in</span><span class="p">(</span><span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Raise when a new record of ``size`` bytes is over a cap; what is filed already adds nothing."""</span>
         <span class="n">check_size</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">profile</span><span class="o">.</span><span class="n">limits</span><span class="p">)</span>
         <span class="n">today</span><span class="o">.</span><span class="n">check</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">)</span>
@@ -1094,7 +1127,7 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">also_read</span><span class="o">=</span><span class="n">profile</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">also_read_schemas</span><span class="p">,</span>
                 <span class="n">existing</span><span class="o">=</span><span class="n">existing</span><span class="p">,</span>
                 <span class="n">beside</span><span class="o">=</span><span class="n">_guard_file</span><span class="p">(</span><span class="n">names</span><span class="p">),</span>
-                <span class="n">before_new</span><span class="o">=</span><span class="n">partial</span><span class="p">(</span><span class="n">let_in</span><span class="p">,</span> <span class="n">size</span><span class="p">),</span>
+                <span class="n">before_new</span><span class="o">=</span><span class="n">partial</span><span class="p">(</span><span class="n">let_in</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">who_sent</span><span class="p">(</span><span class="n">item</span><span class="p">)),</span>
                 <span class="n">came_first</span><span class="o">=</span><span class="n">partial</span><span class="p">(</span><span class="n">refused_first</span><span class="p">,</span> <span class="n">also</span><span class="o">=</span><span class="nb">tuple</span><span class="p">(</span><span class="n">_record</span><span class="o">.</span><span class="n">names_of</span><span class="p">(</span><span class="n">item</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="p">())),</span>
             <span class="p">)</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="n">filed</span><span class="o">.</span><span class="n">created</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">filed</span><span class="o">.</span><span class="n">again</span><span class="p">:</span>  <span class="c1"># (a copy received again adds no file)</span>
@@ -1115,10 +1148,13 @@ window.runMermaid = runMermaid;</script>
             <span class="k">continue</span>
         <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
             <span class="n">note</span><span class="p">(</span><span class="s2">"failed"</span><span class="p">,</span> <span class="n">item</span><span class="p">,</span> <span class="n">why</span><span class="o">=</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="p">)</span>
-            <span class="k">raise</span>
+            <span class="k">if</span> <span class="n">failed</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">raise</span>
+            <span class="n">failed</span><span class="p">[</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">_plain</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+            <span class="k">continue</span>
         <span class="n">note</span><span class="p">(</span><span class="s2">"received"</span> <span class="k">if</span> <span class="n">filed</span><span class="o">.</span><span class="n">created</span> <span class="k">else</span> <span class="s2">"duplicate"</span><span class="p">,</span> <span class="n">item</span><span class="p">,</span> <span class="n">record</span><span class="o">=</span><span class="n">filed</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">filed</span><span class="o">.</span><span class="n">created</span><span class="p">:</span>
-            <span class="n">today</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">)</span>
+            <span class="n">today</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">who</span><span class="o">=</span><span class="n">who_sent</span><span class="p">(</span><span class="n">item</span><span class="p">))</span>
         <span class="n">all_filed</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">filed</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">names</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">filed</span><span class="o">.</span><span class="n">again</span><span class="p">:</span>
             <span class="n">kept_out</span><span class="p">[</span><span class="n">filed</span><span class="o">.</span><span class="n">id</span><span class="p">]</span> <span class="o">=</span> <span class="n">names</span>
@@ -1299,6 +1335,125 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">one</span><span class="p">:</span>
         <span class="n">items</span> <span class="o">=</span> <span class="p">[</span><span class="n">one_item</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="n">title</span><span class="p">)]</span>
     <span class="k">return</span> <span class="n">_file_items</span><span class="p">(</span><span class="n">items</span><span class="p">,</span> <span class="n">p</span><span class="p">,</span> <span class="n">absorbed_by</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="uploads">
+<a class="viewcode-back" href="../../_autosummary/ingest.tools.html#ingest.tools.uploads">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">uploads</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">queue</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span> <span class="o">=</span> <span class="s2">""</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What an app's users sent that waits to be filed, oldest first (``take-uploads`` files it).</span>
+
+<span class="sd">    ``queue`` is the folder the app keeps uploads in, when it is not the profile's own.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">load_profile</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">FileNotFoundError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span><span class="s2">"invalid"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">rows</span><span class="p">,</span> <span class="n">unknown</span> <span class="o">=</span> <span class="n">_uploads</span><span class="o">.</span><span class="n">waiting</span><span class="p">(</span><span class="n">_queue_in_use</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">queue</span><span class="p">))</span>
+    <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span><span class="s2">"unreadable"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: the queue cannot be read: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'at'</span><span class="p">]</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'bytes'</span><span class="p">]</span><span class="si">:</span><span class="s2">&gt;12,</span><span class="si">}</span><span class="s2"> bytes  </span><span class="si">{</span><span class="n">_plain</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s1">'who'</span><span class="p">])</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+        <span class="s2">"summary"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="si">}</span><span class="s2"> upload(s) waiting"</span><span class="p">,</span>
+        <span class="s2">"text"</span><span class="p">:</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span> <span class="o">+</span> <span class="n">_of_nobody</span><span class="p">(</span><span class="n">unknown</span><span class="p">)),</span>
+        <span class="s2">"uploads"</span><span class="p">:</span> <span class="n">rows</span><span class="p">,</span>
+        <span class="s2">"unknown"</span><span class="p">:</span> <span class="n">unknown</span><span class="p">,</span>
+    <span class="p">}</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_queue_in_use</span><span class="p">(</span><span class="n">profile</span><span class="p">:</span> <span class="n">Profile</span><span class="p">,</span> <span class="n">queue</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""The queue that an app fills; ``OSError`` for a folder that is not there, or that cannot be listed."""</span>
+    <span class="k">if</span> <span class="n">queue</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">queue</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">)):</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">queue</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">())</span>  <span class="c1"># a misspelt one must not be made, and look empty</span>
+    <span class="n">waits</span> <span class="o">=</span> <span class="n">upload_queue</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">queue</span><span class="p">)</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">folder</span> <span class="o">:=</span> <span class="n">_record</span><span class="o">.</span><span class="n">folder_of</span><span class="p">(</span><span class="n">waits</span><span class="p">))</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">os</span><span class="o">.</span><span class="n">listdir</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>  <span class="c1"># a store passes over what it may not read</span>
+    <span class="k">return</span> <span class="n">waits</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_of_nobody</span><span class="p">(</span><span class="n">unknown</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+    <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"nobody's list has </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">: it is there once it is sent again"</span> <span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">unknown</span><span class="p">]</span>
+
+
+<div class="viewcode-block" id="take_uploads">
+<a class="viewcode-back" href="../../_autosummary/ingest.tools.html#ingest.tools.take_uploads">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">take_uploads</span><span class="p">(</span>
+    <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">queue</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span> <span class="n">absorbed_by</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""File each upload that waits, verbatim, as a record of the profile, noting who sent it.</span>
+
+<span class="sd">    Somebody starts this; the route that takes uploads never does. An upload that is filed</span>
+<span class="sd">    leaves the queue. One that is not stays, is named, and is tried again the next time. The</span>
+<span class="sd">    caps of a day held when it was sent, so they are not applied again here; ``item_bytes`` is.</span>
+<span class="sd">    ``queue`` is the folder the app keeps uploads in, when it is not the profile's own.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">p</span> <span class="o">=</span> <span class="n">load_profile</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">FileNotFoundError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span><span class="s2">"invalid"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))</span>
+    <span class="n">p</span> <span class="o">=</span> <span class="n">dataclasses</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">limits</span><span class="o">=</span><span class="n">Limits</span><span class="p">(</span><span class="n">item_bytes</span><span class="o">=</span><span class="n">p</span><span class="o">.</span><span class="n">limits</span><span class="o">.</span><span class="n">item_bytes</span><span class="p">))</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">waits</span> <span class="o">=</span> <span class="n">_queue_in_use</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">queue</span><span class="p">)</span>
+        <span class="n">rows</span><span class="p">,</span> <span class="n">unknown</span> <span class="o">=</span> <span class="n">_uploads</span><span class="o">.</span><span class="n">waiting</span><span class="p">(</span><span class="n">waits</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span><span class="s2">"unreadable"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: the queue cannot be read: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">rows</span><span class="p">:</span>
+        <span class="n">summary</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: no upload waits"</span>
+        <span class="k">return</span> <span class="p">{</span>
+            <span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span>
+            <span class="s2">"summary"</span><span class="p">:</span> <span class="n">summary</span><span class="p">,</span>
+            <span class="s2">"text"</span><span class="p">:</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">_of_nobody</span><span class="p">(</span><span class="n">unknown</span><span class="p">)),</span>
+            <span class="s2">"records"</span><span class="p">:</span> <span class="p">[],</span>
+            <span class="s2">"left"</span><span class="p">:</span> <span class="p">[],</span>
+        <span class="p">}</span>
+    <span class="n">left</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="n">given</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>  <span class="c1"># by source, the uploads that were there to file</span>
+    <span class="n">failed</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">items</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">Iterator</span><span class="p">[</span><span class="n">Item</span><span class="p">]:</span>
+        <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">item</span> <span class="o">=</span> <span class="n">_uploads</span><span class="o">.</span><span class="n">item_of</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="n">waits</span><span class="p">)</span>
+            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- one that cannot be read does not hold up the others</span>
+                <span class="n">left</span><span class="o">.</span><span class="n">append</span><span class="p">({</span><span class="o">**</span><span class="n">row</span><span class="p">,</span> <span class="s2">"why"</span><span class="p">:</span> <span class="n">_plain</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">e</span><span class="p">))})</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">item</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>  <span class="c1"># else another run took it</span>
+                <span class="n">given</span><span class="p">[</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">row</span>
+                <span class="k">yield</span> <span class="n">item</span>
+
+    <span class="k">with</span> <span class="n">one_at_a_time</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">raw_path</span><span class="p">):</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="n">_file_items_alone</span><span class="p">(</span>
+            <span class="n">items</span><span class="p">(),</span> <span class="n">p</span><span class="p">,</span> <span class="n">absorbed_by</span><span class="p">,</span> <span class="k">lambda</span> <span class="n">item</span><span class="p">:</span> <span class="n">given</span><span class="p">[</span><span class="n">item</span><span class="o">.</span><span class="n">source</span><span class="p">][</span><span class="s2">"who"</span><span class="p">],</span> <span class="n">failed</span><span class="o">=</span><span class="n">failed</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="s2">"records"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">out</span><span class="p">:</span>  <span class="c1"># the place itself takes nothing now</span>
+        <span class="n">left</span> <span class="o">=</span> <span class="p">[{</span><span class="o">**</span><span class="n">row</span><span class="p">,</span> <span class="s2">"why"</span><span class="p">:</span> <span class="n">out</span><span class="p">[</span><span class="s2">"summary"</span><span class="p">]}</span> <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">]</span>
+        <span class="n">out</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"records"</span><span class="p">:</span> <span class="p">[],</span> <span class="s2">"text"</span><span class="p">:</span> <span class="s2">""</span><span class="p">}</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">failed</span><span class="o">.</span><span class="n">update</span><span class="p">({</span><span class="n">r</span><span class="p">[</span><span class="s2">"source"</span><span class="p">]:</span> <span class="n">r</span><span class="p">[</span><span class="s2">"why"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">out</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"refused"</span><span class="p">,</span> <span class="p">())})</span>
+        <span class="k">for</span> <span class="n">source</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">given</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="k">if</span> <span class="n">source</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">failed</span><span class="p">:</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">_uploads</span><span class="o">.</span><span class="n">settle</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="n">queue</span><span class="o">=</span><span class="n">waits</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 -- it is filed: the next run finds it so</span>
+                    <span class="n">failed</span><span class="p">[</span><span class="n">source</span><span class="p">]</span> <span class="o">=</span> <span class="n">_plain</span><span class="p">(</span><span class="sa">f</span><span class="s2">"filed, but still in the queue: </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">left</span> <span class="o">+=</span> <span class="p">[{</span><span class="o">**</span><span class="n">given</span><span class="p">[</span><span class="n">source</span><span class="p">],</span> <span class="s2">"why"</span><span class="p">:</span> <span class="n">why</span><span class="p">}</span> <span class="k">for</span> <span class="n">source</span><span class="p">,</span> <span class="n">why</span> <span class="ow">in</span> <span class="n">failed</span><span class="o">.</span><span class="n">items</span><span class="p">()]</span>
+    <span class="n">new</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">r</span><span class="p">[</span><span class="s2">"_created"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">out</span><span class="p">[</span><span class="s2">"records"</span><span class="p">])</span>
+    <span class="n">held</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">out</span><span class="p">[</span><span class="s2">"records"</span><span class="p">])</span> <span class="o">-</span> <span class="n">new</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="p">[</span><span class="n">out</span><span class="p">[</span><span class="s2">"text"</span><span class="p">],</span> <span class="o">*</span><span class="p">(</span><span class="sa">f</span><span class="s2">"still waiting: </span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'name'</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">r</span><span class="p">[</span><span class="s1">'why'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">left</span><span class="p">),</span> <span class="o">*</span><span class="n">_of_nobody</span><span class="p">(</span><span class="n">unknown</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="o">**</span><span class="n">out</span><span class="p">,</span>
+        <span class="s2">"ok"</span><span class="p">:</span> <span class="ow">not</span> <span class="n">left</span><span class="p">,</span>
+        <span class="s2">"error_kind"</span><span class="p">:</span> <span class="s2">"left_waiting"</span> <span class="k">if</span> <span class="n">left</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="s2">"summary"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">new</span><span class="si">}</span><span class="s2"> upload(s) filed"</span>
+        <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">", </span><span class="si">{</span><span class="n">held</span><span class="si">}</span><span class="s2"> filed already"</span> <span class="k">if</span> <span class="n">held</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">", </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">left</span><span class="p">)</span><span class="si">}</span><span class="s2"> still waiting"</span> <span class="k">if</span> <span class="n">left</span> <span class="k">else</span> <span class="s2">""</span><span class="p">)</span>
+        <span class="o">+</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"; `ingest pending </span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">` lists what is to integrate"</span> <span class="k">if</span> <span class="n">new</span> <span class="k">else</span> <span class="s2">""</span><span class="p">),</span>
+        <span class="s2">"text"</span><span class="p">:</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">filter</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">lines</span><span class="p">)),</span>
+        <span class="s2">"left"</span><span class="p">:</span> <span class="n">left</span><span class="p">,</span>
+    <span class="p">}</span></div>
 
 
 
@@ -1911,6 +2066,8 @@ window.runMermaid = runMermaid;</script>
 <span class="n">TOOLS</span> <span class="o">=</span> <span class="p">(</span>
     <span class="n">file</span><span class="p">,</span>
     <span class="n">take</span><span class="p">,</span>
+    <span class="n">uploads</span><span class="p">,</span>
+    <span class="n">take_uploads</span><span class="p">,</span>
     <span class="n">index</span><span class="p">,</span>
     <span class="n">pending</span><span class="p">,</span>
     <span class="n">status</span><span class="p">,</span>
