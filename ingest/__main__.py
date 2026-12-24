@@ -24,6 +24,8 @@ HELP = {
         "kind": {"help": "message, thread, email, meeting, document, issue or other"},
     },
     "take": {"profile": _PROFILE, "payload": {"help": "the JSON payload; - (or nothing) reads stdin"}},
+    "uploads": {"profile": _PROFILE},
+    "take-uploads": {"profile": _PROFILE},
     "show": {"profile": _PROFILE},
     "index": {"profile": _PROFILE},
     "pending": {"profile": _PROFILE},
