@@ -13,7 +13,7 @@ reach. It has three kinds of key, so that no request reads more than a few of th
 
 - ``content/<person>/<sha256>``: the bytes. **An upload waits as long as its content is
   there**; the job takes that away, and changes nothing else. Taking it away by hand is how
-  to settle an upload that is not to be filed.
+  to settle an upload that is not to be filed: the same bytes do not wait again after that.
 - ``people/<person>.json``: what that person sent, waiting or taken. It is how the same bytes
   are known again.
 - ``days/<day>.json``: what came in on a day, which its caps are counted from.
@@ -21,7 +21,8 @@ reach. It has three kinds of key, so that no request reads more than a few of th
 One that cannot be read counts as empty. Two uploads at once must not both be the last one
 allowed, nor write one of these over the other's: ``lock=`` keeps them apart. By default it
 holds for every process of the machine when the queue is a folder, and for one process
-otherwise: an app that runs as several processes over another store passes a lock of its own.
+otherwise: an app that runs as several processes over another store passes a lock of its own, one
+that can be entered again and again.
 
 **Stored once** means once for each person: the same bytes under any name, on any day, are
 the upload that is there already. That another person sent them too is not said, since it
@@ -73,6 +74,7 @@ __all__ = [
 ]
 
 _LONGEST_NAME = 120
+_FIELDS = {"who", "name", "bytes", "sha256", "at"}  # of an entry in a person's list
 _IN_THIS_PROCESS = threading.Lock()  # for a queue that is not a folder
 
 
@@ -173,10 +175,6 @@ def _content(entry: Mapping[str, Any]) -> str:
     return f"content/{_person(entry['who'])}/{entry['sha256']}"
 
 
-def _of_person(who: str) -> str:
-    return f"people/{_person(who)}.json"
-
-
 def _read(queue: Mapping[str, bytes], key: str, kind: type) -> Any:
     """What a JSON key holds; an empty ``kind`` when it is not there or cannot be read."""
     try:
@@ -184,6 +182,12 @@ def _read(queue: Mapping[str, bytes], key: str, kind: type) -> Any:
     except (KeyError, ValueError):
         return kind()
     return held if isinstance(held, kind) else kind()
+
+
+def _sent_by(person: str, queue: Mapping[str, bytes]) -> dict[str, dict[str, Any]]:
+    """A person's list, by sha256; what is no entry of ours is passed over."""
+    held = _read(queue, f"people/{person}.json", dict)
+    return {k: e for k, e in held.items() if isinstance(e, dict) and _FIELDS <= e.keys()}
 
 
 def _write(queue: MutableMapping[str, bytes], key: str, held: Any) -> None:
@@ -227,9 +231,9 @@ def accept(
     entry = {"who": who, "name": name, "bytes": len(data), "sha256": _digest(data), "at": now_iso()}
     content, day = _content(entry), entry["at"][:10]
     with _alone(queue) if lock is None else lock:
-        mine = _read(queue, _of_person(who), dict)
+        mine = _sent_by(_person(who), queue)
         if before := mine.get(entry["sha256"]):
-            if content in queue and queue[content] != data:
+            if queue.get(content, data) != data:  # (it may be taken out meanwhile)
                 queue[content] = data
             return _with_state(before, queue), False
         today = _read(queue, f"days/{day}.json", list)
@@ -237,7 +241,7 @@ def accept(
         # the person's list last: an upload is there only once its content is, and is counted
         queue[content] = data
         _write(queue, f"days/{day}.json", [*today, {"at": entry["at"], "who": who, "bytes": len(data)}])
-        _write(queue, _of_person(who), {**mine, entry["sha256"]: entry})
+        _write(queue, f"people/{_person(who)}.json", {**mine, entry["sha256"]: entry})
     return {**entry, "state": "waiting"}, True
 
 
@@ -247,7 +251,7 @@ def _in_order(entries: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
 
 def uploads_of(who: str, *, queue: Mapping[str, bytes], last: int = 100) -> list[dict[str, Any]]:
     """The ``last`` files that one person sent, oldest first: each ``waiting``, or ``taken`` by the job."""
-    mine = _in_order(_read(queue, _of_person(who), dict).values())
+    mine = _in_order(_sent_by(_person(who), queue).values())
     return [_with_state(e, queue) for e in mine[-last:]]
 
 
@@ -263,7 +267,7 @@ def waiting(queue: Mapping[str, bytes]) -> tuple[list[dict[str, Any]], list[str]
         if match := re.fullmatch(r"content/([0-9a-f]{32})/([0-9a-f]{64})", key):
             person, sha256 = match.groups()
             if person not in lists:
-                lists[person] = _read(queue, f"people/{person}.json", dict)
+                lists[person] = _sent_by(person, queue)
             entry = lists[person].get(sha256)
             found.append(entry) if entry else unknown.append(key)
     return [{**e, "state": "waiting"} for e in _in_order(found)], unknown
@@ -289,7 +293,7 @@ def item_of(entry: Mapping[str, Any], *, queue: Mapping[str, bytes]) -> Item | N
         title=title,
         sent=entry["at"],
         received=entry["at"],
-        native={"name": entry["name"]},
+        sent_as=entry["name"],
     )
 
 

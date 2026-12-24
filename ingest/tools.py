@@ -18,6 +18,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import shlex
 from collections import Counter
@@ -145,7 +146,10 @@ def _records(profile: Profile, store: MutableMapping[str, bytes]):
 
 def _excluded(item: Item, profile: Profile) -> list[str]:
     """The parts of an item that must stay out of git (none when the place is not committed)."""
-    return [name for name in item.parts if profile.raw.commit and not profile.raw.may_commit(name)]
+    if not profile.raw.commit:
+        return []
+    is_private = bool(item.sent_as) and not profile.raw.may_commit(item.sent_as)
+    return [name for name in item.parts if is_private or not profile.raw.may_commit(name)]
 
 
 def _guard_place(profile: Profile) -> None:
@@ -620,7 +624,10 @@ def uploads(profile: str, *, queue: str | MutableMapping[str, bytes] = "") -> di
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
-    rows, unknown = _uploads.waiting(upload_queue(p, queue))
+    try:
+        rows, unknown = _uploads.waiting(_queue_in_use(p, queue))
+    except OSError as e:
+        return _fail("unreadable", f"{p.name}: the queue cannot be read: {e}")
     lines = [f"{r['at']}  {r['bytes']:>12,} bytes  {_plain(r['who'])}  {r['name']}" for r in rows]
     return {
         "ok": True,
@@ -629,6 +636,16 @@ def uploads(profile: str, *, queue: str | MutableMapping[str, bytes] = "") -> di
         "uploads": rows,
         "unknown": unknown,
     }
+
+
+def _queue_in_use(profile: Profile, queue: str | MutableMapping[str, bytes]) -> MutableMapping[str, bytes]:
+    """The queue that an app fills; ``OSError`` for a folder that is not there, or that cannot be listed."""
+    if queue and isinstance(queue, (str, Path)):
+        os.listdir(Path(queue).expanduser())  # a misspelt one must not be made, and look empty
+    waits = upload_queue(profile, queue)
+    if (folder := _record.folder_of(waits)) is not None:
+        os.listdir(folder)  # a store passes over what it may not read
+    return waits
 
 
 def _of_nobody(unknown: list[str]) -> list[str]:
@@ -650,8 +667,11 @@ def take_uploads(
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     p = dataclasses.replace(p, limits=Limits(item_bytes=p.limits.item_bytes))
-    waits = upload_queue(p, queue)
-    rows, unknown = _uploads.waiting(waits)
+    try:
+        waits = _queue_in_use(p, queue)
+        rows, unknown = _uploads.waiting(waits)
+    except OSError as e:
+        return _fail("unreadable", f"{p.name}: the queue cannot be read: {e}")
     if not rows:
         summary = f"{p.name}: no upload waits"
         return {

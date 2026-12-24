@@ -89,19 +89,24 @@ async def _signed_in(who: Who, request: Request) -> str:
     return str(said)
 
 
-async def _body(request: Request, *, most: int) -> bytes:
-    """The body, read no further than ``most`` bytes."""
+async def _body(request: Request, *, most: int, idle_seconds: float) -> bytes:
+    """The body, read no further than ``most`` bytes, and not waited for once it stands still."""
     too_large = _Refused("too_large", item_bytes=most)
     declared = request.headers.get("content-length", "")
     if declared.isdecimal() and int(declared) > most:
         raise too_large
     read = bytearray()
+    chunks = request.stream()
     try:
-        async for chunk in request.stream():
+        while True:
+            with anyio.fail_after(idle_seconds):
+                chunk = await anext(chunks, None)
+            if chunk is None:
+                break
             read += chunk
             if len(read) > most:
                 raise too_large
-    except ClientDisconnect:
+    except (ClientDisconnect, TimeoutError):
         raise _Refused("cut_short") from None
     return bytes(read)
 
@@ -118,6 +123,7 @@ def upload_route(
     queue: str | Path | MutableMapping[str, bytes] = "",
     types: Mapping[str, Callable[[bytes], bool]] = TYPES,
     lock: AbstractContextManager | None = None,
+    idle_seconds: float = 20,
 ) -> Route:
     """The route to add to an app at ``path``, for uploads that ``ingest take-uploads <profile>`` files.
 
@@ -125,7 +131,9 @@ def upload_route(
     store: by default the profile's folder in the state folder, which the job reads too; when it
     is another one, give the job the same. ``types`` are the endings taken, in small letters and
     without the dot, each with the check of its bytes. ``lock`` keeps two uploads apart when the
-    app runs as several processes over a store that is not a folder. The caps are the profile's
+    app runs as several processes over a store that is not a folder; it is entered once for each
+    upload. A file of which nothing more comes for ``idle_seconds`` is given up, since the person's
+    next one waits for it. The caps are the profile's
     ``[limits]``, read once, here.
     """
     if wrong := [t for t in types if t != t.lower().strip(" .") or "." in t or not t]:
@@ -147,7 +155,7 @@ def upload_route(
         try:
             check_name(name, types=types)  # before the file is read
             async with turn:
-                data = await _body(request, most=limits.item_bytes)
+                data = await _body(request, most=limits.item_bytes, idle_seconds=idle_seconds)
                 upload, is_new = await run_in_threadpool(
                     accept, data, name=name, who=person, queue=waits, limits=limits, types=types, lock=lock
                 )

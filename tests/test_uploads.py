@@ -2,6 +2,7 @@
 """Uploads: what an app's users send is checked, stored once, and waits for a job that a person starts."""
 
 import asyncio
+import hashlib
 import json
 import os
 import stat
@@ -288,6 +289,29 @@ def test_a_file_that_is_cut_short_is_not_kept(hub):
     assert not _contents(hub)
 
 
+def test_a_file_that_stands_still_is_given_up(hub):
+    route = upload_route("/uploads", "demo", who=_signed_in, idle_seconds=0.05)
+    sent = []
+
+    async def receive():
+        if not sent and not getattr(receive, "began", False):
+            receive.began = True
+            return {"type": "http.request", "body": PDF, "more_body": True}
+        await anyio.sleep_forever()
+
+    async def send(message):
+        sent.append(message)
+
+    async def run():
+        with anyio.fail_after(5):
+            headers = [(b"x-file-name", b"menu.pdf"), (b"x-test-user", b"ada")]
+            scope = {"type": "http", "method": "POST", "path": "/uploads", "headers": headers, "query_string": b""}
+            await Starlette(routes=[route])(scope, receive, send)
+
+    anyio.run(run)
+    assert sent[0]["status"] == 400 and not _contents(hub)
+
+
 @pytest.mark.parametrize(
     "sent, kept",
     [
@@ -305,7 +329,7 @@ def test_a_file_that_is_cut_short_is_not_kept(hub):
 def test_a_name_is_a_title_and_never_that_of_a_file(hub, sent, kept):
     assert _send(_client(), name=sent).json()["name"] == kept
     (rec,) = tools.take_uploads("demo")["records"]
-    assert rec["title"] == kept[:-4] and rec["native"] == {"name": kept}
+    assert rec["title"] == kept[:-4]
     folder = hub / "comms" / rec["id"]
     assert (folder / "upload.pdf").read_bytes() == PDF and len(list(folder.iterdir())) == 2
 
@@ -379,6 +403,14 @@ def test_many_at_once_do_not_pass_the_cap(hub, is_folder):
     with ThreadPoolExecutor(8) as pool:
         sent = list(pool.map(send, range(24)))
     assert sent.count(True) == 3 == len(uploads.waiting(queue)[0])
+
+
+def test_a_folder_is_locked_for_every_process(hub, monkeypatch):
+    places = []
+    alone = uploads.one_at_a_time
+    monkeypatch.setattr(uploads, "one_at_a_time", lambda place: places.append(place) or alone(place))
+    _send(_client(queue=hub / "q"))
+    assert places == [hub / "q"]
 
 
 def test_an_app_can_bring_a_lock_of_its_own(hub):
@@ -517,13 +549,26 @@ def test_content_that_was_damaged_is_not_filed_until_it_is_sent_again(hub):
     assert tools.take_uploads("demo")["ok"] and not _contents(hub)
 
 
-def test_a_damaged_list_is_one_persons_trouble(hub):
+def test_a_content_that_is_taken_out_meanwhile_is_no_trouble():
+    class Taken(dict):
+        def __contains__(self, key):  # there when it is asked, and gone when it is read
+            return True
+
+    queue = Taken()
+    uploads.accept(PDF, name="menu.pdf", who="ada", queue=queue)
+    (content,) = [k for k in queue if k.startswith("content/")]
+    del queue[content]
+    assert not uploads.accept(PDF, name="menu.pdf", who="ada", queue=queue)[1]
+
+
+@pytest.mark.parametrize("damage", [b"", b"[]", b"not json", b'{"%s": {"who": "ada"}}'])
+def test_a_damaged_list_is_one_persons_trouble(hub, damage):
     client = _client()
     _send(client)
     _send(client, PNG, "oven.png", user="bob")
     queue = uploads.folder_queue(hub / "state" / "demo" / "uploads")
     (ada,) = [k for k in queue if k.startswith("people/") and b"ada" in queue[k]]
-    queue[ada] = b""
+    queue[ada] = damage.replace(b"%s", hashlib.sha256(PDF).hexdigest().encode())
     assert _mine(client) == [] and len(_mine(client, "bob")) == 1
     assert len(tools.uploads("demo")["unknown"]) == 1
     out = tools.take_uploads("demo")
@@ -578,7 +623,37 @@ def test_a_request_reads_a_few_keys_however_many_there_are():
     for n in range(30):
         uploads.accept(PDF + b"%d" % n, name="a.pdf", who=f"p{n % 3}", queue=queue)
     assert len(uploads.uploads_of("p1", queue=queue)) == 10
-    assert len(uploads.uploads_of("p1", queue=queue, last=4)) == 4
+    every = uploads.uploads_of("p1", queue=queue)
+    assert uploads.uploads_of("p1", queue=queue, last=4) == every[-4:]
+
+
+def test_each_upload_is_noted_with_who_sent_it(hub):
+    client = _client()
+    for user, n in (("ada", 1), ("bob", 2), ("cleo", 3), ("ada", 4)):
+        _send(client, PDF * n, user=user)
+    tools.take_uploads("demo")
+    size = len(PDF)
+    came = {who: (row["received"], row["bytes"]) for who, row in tools.usage("demo")["by_who"].items()}
+    assert came == {"ada": (2, 5 * size), "bob": (1, 2 * size), "cleo": (1, 3 * size)}
+
+
+@pytest.mark.parametrize("pattern", ["transcript*", "upload.*"])
+def test_the_name_its_sender_gave_it_can_keep_an_upload_out_of_git(hub, monkeypatch, pattern):
+    monkeypatch.setattr(guard, "check_commit_place", lambda root: None)
+    (hub / "demo.toml").write_text(PROFILE + f'commit = true\nnever_commit = ["{pattern}"]\n', encoding="utf-8")
+    _send(_client(), b"what bob said", "transcript of bob.txt")
+    (rec,) = tools.take_uploads("demo")["records"]
+    folder = hub / "comms" / rec["id"]
+    assert (folder / ".gitignore").read_text(encoding="utf-8") == "/upload.txt\n"
+    assert "bob" not in rec["id"] and "bob" not in (folder / "record.yaml").read_text(encoding="utf-8")
+
+
+def test_a_queue_that_is_not_there_is_not_an_empty_one(hub):
+    nowhere = hub / "no" / "such"
+    for tool in (tools.uploads, tools.take_uploads):
+        assert tool("demo", queue=str(nowhere))["error_kind"] == "unreadable"
+    assert not nowhere.exists()
+    assert tools.take_uploads("demo")["ok"]  # the profile's own, before anything came
 
 
 def test_two_people_who_send_the_same_file_make_one_record(hub):

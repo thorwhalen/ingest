@@ -88,6 +88,8 @@ class Item:
     authors: tuple[str, ...] = ()
     url: str | None = None
     native: Mapping[str, Any] = field(default_factory=dict)
+    #: The name its sender gave it, when no part has it: a profile's ``never_commit`` is about it too.
+    sent_as: str = ""
 
     def __post_init__(self):
         if self.kind not in KINDS:
