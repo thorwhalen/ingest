@@ -4,14 +4,24 @@
 A web request must not file anything itself: that reads the whole raw place, may ask GitHub
 whether the place is private, and can take a while. So an upload is checked, stored once and
 *waits* (:func:`accept`); a job that a person starts, ``ingest take-uploads``
-(:func:`ingest.tools.take_uploads`), files what waits (:func:`waiting`, :func:`settle`).
+(:func:`ingest.tools.take_uploads`), files what waits (:func:`waiting`, :func:`item_of`, :func:`settle`).
 Nothing here starts that job, signs anyone in or speaks HTTP: the route is :mod:`ingest.web`.
 
 **The queue** (seam ``queue=``) is a ``MutableMapping`` of bytes: a folder by default
 (:func:`folder_queue`), a ``dict`` in tests, or another store that both the app and the job
-reach. An upload has two keys, ``<day>/<person>-<content>/content`` and ``.../upload.json``.
-The second is written last, and stays when the content has been filed and taken away: it says
-that these bytes came already, and the caps of the day are counted from it.
+reach. It has three kinds of key, so that no request reads more than a few of them:
+
+- ``content/<person>/<sha256>``: the bytes. **An upload waits as long as its content is
+  there**; the job takes that away, and changes nothing else. Taking it away by hand is how
+  to settle an upload that is not to be filed.
+- ``people/<person>.json``: what that person sent, waiting or taken. It is how the same bytes
+  are known again.
+- ``days/<day>.json``: what came in on a day, which its caps are counted from.
+
+One that cannot be read counts as empty. Two uploads at once must not both be the last one
+allowed, nor write one of these over the other's: ``lock=`` keeps them apart. By default it
+holds for every process of the machine when the queue is a folder, and for one process
+otherwise: an app that runs as several processes over another store passes a lock of its own.
 
 **Stored once** means once for each person: the same bytes under any name, on any day, are
 the upload that is there already. That another person sent them too is not said, since it
@@ -37,14 +47,15 @@ import json
 import re
 import threading
 import unicodedata
-from collections.abc import Callable, Iterator, Mapping, MutableMapping
+from collections.abc import Callable, Iterable, Mapping, MutableMapping
+from contextlib import AbstractContextManager, suppress
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
 from ingest.intake import DayCount, Limits, check_size
 from ingest.items import Item, now_iso
-from ingest.record import _folder_of, folder_store
+from ingest.record import folder_of, folder_store
 from ingest.state import one_at_a_time
 
 __all__ = [
@@ -61,8 +72,7 @@ __all__ = [
     "waiting",
 ]
 
-_CONTENT, _ENTRY = "content", "upload.json"
-_LONGEST_NAME = 120  # bytes: a file system takes 255, and a folder's path comes before it
+_LONGEST_NAME = 120
 _IN_THIS_PROCESS = threading.Lock()  # for a queue that is not a folder
 
 
@@ -76,7 +86,7 @@ def _is_text(data: bytes) -> bool:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return False
-    return not re.search(r"[\x00-\x08\x0e-\x1f\x7f]", text)
+    return not re.search(r"[\x00-\x08\x0e-\x1f\x7f-\x9f]", text)
 
 
 def _starts(*with_: bytes) -> Callable[[bytes], bool]:
@@ -117,16 +127,22 @@ def upload_limits(limits: Limits = Limits()) -> Limits:
 
 
 def folder_queue(path: str | Path) -> MutableMapping[str, bytes]:
-    """The default queue: a folder, made if need be, that its owner alone can open."""
+    """The default queue: a folder, made if need be, that its owner alone can open.
+
+    What is taken from it is deleted, and does not go to the system's trash.
+    """
+    from dol.atomic import atomic_delete
+
     path = Path(path).expanduser()
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    return folder_store(path)
+    return folder_store(path, delete_func=atomic_delete)
 
 
 def check_name(name: str, *, types: Mapping[str, Callable[[bytes], bool]] = TYPES) -> str:
-    """The name to file an upload under; :class:`WrongUpload` when its ending is not one of ``types``.
+    """The name to show an upload by; :class:`WrongUpload` when its ending is not one of ``types``.
 
-    Only the last part of a path is kept, and of that only what every file system takes.
+    Only the last part of a path is kept, in letters, digits and plain punctuation. It is a
+    title, never the name of a file: whoever sent it chose it.
 
     >>> check_name("../../C:/menus/Été 2031?.PDF"), check_name(".pdf")
     ('Été 2031_.pdf', 'upload.pdf')
@@ -141,10 +157,7 @@ def check_name(name: str, *, types: Mapping[str, Callable[[bytes], bool]] = TYPE
     if not dot or ending not in types:
         raise WrongUpload(f"a file's name must end in one of: {', '.join(f'.{t}' for t in types)}")
     kept = "".join(c if unicodedata.category(c)[0] in "LMN" or c in " ._-()'" else "_" for c in stem)
-    kept = kept.encode("utf-8")[: _LONGEST_NAME - len(ending) - 1].decode("utf-8", "ignore").strip(" .")
-    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", kept):  # Windows keeps these
-        kept = f"_{kept}"
-    return f"{kept or 'upload'}.{ending}"
+    return f"{kept[:_LONGEST_NAME].strip(' .') or 'upload'}.{ending}"
 
 
 def _digest(data: bytes) -> str:
@@ -156,25 +169,33 @@ def _person(who: str) -> str:
     return _digest(who.encode("utf-8"))[:32]
 
 
-def _entries(
-    queue: Mapping[str, bytes], where: Callable[[str, str], bool] = lambda day, name: True
-) -> Iterator[dict[str, Any]]:
-    """The uploads whose day and folder ``where`` accepts: the others are not read."""
-    for key in list(queue):
-        day, _, rest = key.partition("/")
-        name, _, last = rest.partition("/")
-        if last == _ENTRY and where(day, name):
-            yield json.loads(queue[key])
+def _content(entry: Mapping[str, Any]) -> str:
+    return f"content/{_person(entry['who'])}/{entry['sha256']}"
 
 
-def _put(entry: Mapping[str, Any], queue: MutableMapping[str, bytes]) -> None:
-    text = json.dumps(entry, ensure_ascii=False, indent=2)
-    queue[f"{entry['key']}/{_ENTRY}"] = text.encode("utf-8")
+def _of_person(who: str) -> str:
+    return f"people/{_person(who)}.json"
 
 
-def _alone(queue: MutableMapping[str, bytes]):
-    """One upload at a time is counted and stored, so that two at once are not both the last allowed."""
-    folder = _folder_of(queue)
+def _read(queue: Mapping[str, bytes], key: str, kind: type) -> Any:
+    """What a JSON key holds; an empty ``kind`` when it is not there or cannot be read."""
+    try:
+        held = json.loads(queue[key])
+    except (KeyError, ValueError):
+        return kind()
+    return held if isinstance(held, kind) else kind()
+
+
+def _write(queue: MutableMapping[str, bytes], key: str, held: Any) -> None:
+    queue[key] = json.dumps(held, ensure_ascii=False).encode("utf-8")
+
+
+def _with_state(entry: Mapping[str, Any], queue: Mapping[str, bytes]) -> dict[str, Any]:
+    return {**entry, "state": "waiting" if _content(entry) in queue else "taken"}
+
+
+def _alone(queue: MutableMapping[str, bytes]) -> AbstractContextManager:
+    folder = folder_of(queue)
     return _IN_THIS_PROCESS if folder is None else one_at_a_time(folder)
 
 
@@ -186,12 +207,14 @@ def accept(
     queue: MutableMapping[str, bytes],
     limits: Limits = UPLOAD_LIMITS,
     types: Mapping[str, Callable[[bytes], bool]] = TYPES,
+    lock: AbstractContextManager | None = None,
 ) -> tuple[dict[str, Any], bool]:
     """Store what ``who`` sent, to wait for a job: the upload, and whether it is new.
 
     ``who`` is the app's own id of a person it has signed in. Raises :class:`WrongUpload`,
     :class:`ingest.items.TooLarge` or :class:`ingest.items.OverQuota`, and stores nothing then.
-    What the person sent before is returned as it is, whatever the caps.
+    What the person sent before is returned as it is, whatever the caps; sent again while it
+    waits, it mends a content that was damaged.
     """
     if not who:
         raise ValueError("an upload needs the id of whoever sent it")
@@ -199,62 +222,78 @@ def accept(
     check_size(len(data), limits)
     if not data:
         raise WrongUpload("the file is empty")
-    if not types[name.rpartition(".")[2]](data):
-        raise WrongUpload(f"what is in the file is not what its name says (.{name.rpartition('.')[2]})")
-    sha256 = _digest(data)
-    folder = f"{_person(who)}-{sha256}"
-    with _alone(queue):
-        for entry in _entries(queue, lambda _, has: has == folder):
-            return entry, False
-        at = now_iso()
-        today = _entries(queue, lambda day, _: day == at[:10])
-        DayCount(({**e, "event": "received"} for e in today), limits, day=at[:10]).check(len(data), who=who)
-        entry = {
-            "key": f"{at[:10]}/{folder}",
-            "id": folder,
-            "who": who,
-            "name": name,
-            "bytes": len(data),
-            "sha256": sha256,
-            "at": at,
-            "state": "waiting",
-        }
-        queue[f"{entry['key']}/{_CONTENT}"] = data
-        _put(entry, queue)  # last: an upload is there only once its content is
-    return entry, True
+    if not types[ending := name.rpartition(".")[2]](data):
+        raise WrongUpload(f"what is in the file is not what its name says (.{ending}; a text is UTF-8)")
+    entry = {"who": who, "name": name, "bytes": len(data), "sha256": _digest(data), "at": now_iso()}
+    content, day = _content(entry), entry["at"][:10]
+    with _alone(queue) if lock is None else lock:
+        mine = _read(queue, _of_person(who), dict)
+        if before := mine.get(entry["sha256"]):
+            if content in queue and queue[content] != data:
+                queue[content] = data
+            return _with_state(before, queue), False
+        today = _read(queue, f"days/{day}.json", list)
+        DayCount(({**e, "event": "received"} for e in today), limits, day=day).check(len(data), who=who)
+        # the person's list last: an upload is there only once its content is, and is counted
+        queue[content] = data
+        _write(queue, f"days/{day}.json", [*today, {"at": entry["at"], "who": who, "bytes": len(data)}])
+        _write(queue, _of_person(who), {**mine, entry["sha256"]: entry})
+    return {**entry, "state": "waiting"}, True
 
 
-def _in_order(entries: Iterator[dict[str, Any]]) -> list[dict[str, Any]]:
-    return sorted(entries, key=lambda e: (e["at"], e["id"]))
+def _in_order(entries: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    return sorted(entries, key=lambda e: (e["at"], e["sha256"]))
 
 
-def uploads_of(who: str, *, queue: Mapping[str, bytes]) -> list[dict[str, Any]]:
-    """What one person sent, oldest first, filed or not."""
-    mine = f"{_person(who)}-"
-    return _in_order(e for e in _entries(queue, lambda _, name: name.startswith(mine)) if e["who"] == who)
+def uploads_of(who: str, *, queue: Mapping[str, bytes], last: int = 100) -> list[dict[str, Any]]:
+    """The ``last`` files that one person sent, oldest first: each ``waiting``, or ``taken`` by the job."""
+    mine = _in_order(_read(queue, _of_person(who), dict).values())
+    return [_with_state(e, queue) for e in mine[-last:]]
 
 
-def waiting(queue: Mapping[str, bytes]) -> list[dict[str, Any]]:
-    """What waits to be filed, of everybody, oldest first."""
-    return _in_order(e for e in _entries(queue) if e["state"] == "waiting")
+def waiting(queue: Mapping[str, bytes]) -> tuple[list[dict[str, Any]], list[str]]:
+    """What waits to be filed, of everybody, oldest first; and the keys of contents that nobody's list has.
+
+    Such a content is one whose sender's list was damaged, or that was cut short as it came:
+    when it is sent again, it is there.
+    """
+    lists: dict[str, dict[str, Any]] = {}
+    found, unknown = [], []
+    for key in sorted(queue):
+        if match := re.fullmatch(r"content/([0-9a-f]{32})/([0-9a-f]{64})", key):
+            person, sha256 = match.groups()
+            if person not in lists:
+                lists[person] = _read(queue, f"people/{person}.json", dict)
+            entry = lists[person].get(sha256)
+            found.append(entry) if entry else unknown.append(key)
+    return [{**e, "state": "waiting"} for e in _in_order(found)], unknown
 
 
-def item_of(entry: Mapping[str, Any], *, queue: Mapping[str, bytes]) -> Item:
-    """An upload as the item to file; ``ValueError`` when its content is not what was sent."""
-    data = queue.get(f"{entry['key']}/{_CONTENT}")
-    if data is None or _digest(data) != entry["sha256"]:
-        raise ValueError("its content is gone from the queue, or is not what was sent")
+def item_of(entry: Mapping[str, Any], *, queue: Mapping[str, bytes]) -> Item | None:
+    """An upload as the item to file; ``None`` when it waits no more.
+
+    The file is ``upload.<ending>``, since the name was the sender's to choose: it is the title.
+    ``ValueError`` when the content is not what was sent.
+    """
+    try:
+        data = queue[_content(entry)]
+    except KeyError:
+        return None
+    if _digest(data) != entry["sha256"]:
+        raise ValueError("its content is not what was sent: have it sent again")
+    title, _, ending = entry["name"].rpartition(".")
     return Item(
-        source=f"upload:{entry['id']}",
-        parts={entry["name"]: data},
+        source=f"upload:{_person(entry['who'])}-{entry['sha256']}",
+        parts={f"upload.{ending}": data},
         kind="document",
-        title=entry["name"].rpartition(".")[0],
+        title=title,
         sent=entry["at"],
         received=entry["at"],
+        native={"name": entry["name"]},
     )
 
 
-def settle(entry: Mapping[str, Any], *, record: str, queue: MutableMapping[str, bytes]) -> None:
-    """Note that an upload is filed, as ``record``, and take its content out of the queue."""
-    _put({**entry, "state": "filed", "record": record, "filed_at": now_iso()}, queue)
-    del queue[f"{entry['key']}/{_CONTENT}"]
+def settle(entry: Mapping[str, Any], *, queue: MutableMapping[str, bytes]) -> None:
+    """Take the content of an upload out of the queue: it is filed, or not to be. Twice is as once."""
+    with suppress(KeyError, FileNotFoundError):  # another job took it
+        del queue[_content(entry)]

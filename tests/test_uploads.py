@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MIT
 """Uploads: what an app's users send is checked, stored once, and waits for a job that a person starts."""
 
+import asyncio
 import json
+import os
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
@@ -12,7 +15,7 @@ from starlette.exceptions import HTTPException
 from starlette.testclient import TestClient
 
 from ingest import __main__ as cli
-from ingest import record, tools, uploads
+from ingest import guard, record, tools, uploads
 from ingest.intake import Limits
 from ingest.items import OverQuota
 from ingest.web import upload_route
@@ -52,7 +55,14 @@ def _mine(client, user="ada"):
 
 
 def _contents(hub):
-    return sorted((hub / "state" / "demo" / "uploads").rglob("content"))
+    return sorted(p for p in (hub / "state" / "demo" / "uploads" / "content").rglob("*") if p.is_file())
+
+
+def _run(capsys, *args):
+    with pytest.raises(SystemExit) as done:
+        cli.main(list(args))
+    assert not done.value.code
+    return capsys.readouterr().out
 
 
 # --------------------------------------------------------------------- the whole way
@@ -68,15 +78,13 @@ def test_an_upload_is_stored_once_waits_and_is_filed_by_the_job(hub, capsys):
 
     waits = tools.uploads("demo")
     assert [(u["who"], u["name"]) for u in waits["uploads"]] == [("ada", "menu.pdf")]
-    with pytest.raises(SystemExit) as done:
-        cli.main(["take-uploads", "demo"])
-    assert not done.value.code and "1 upload(s) filed" in capsys.readouterr().out
+    assert "1 upload(s) filed" in _run(capsys, "take-uploads", "demo")
 
     (pending,) = tools.pending("demo")["records"]
-    assert (hub / "comms" / pending["id"] / "menu.pdf").read_bytes() == PDF
+    assert (hub / "comms" / pending["id"] / "upload.pdf").read_bytes() == PDF
     assert tools.usage("demo")["by_who"] == {"ada": {"received": 1, "bytes": len(PDF)}}
-    assert [u["state"] for u in _mine(client)] == ["filed"] and not _contents(hub)
-    # filed is not forgotten: it does not come in, or wait, a second time
+    assert [u["state"] for u in _mine(client)] == ["taken"] and not _contents(hub)
+    # taken is not forgotten: it does not come in, or wait, a second time
     assert _send(client).status_code == 200 and not _contents(hub)
     assert tools.take_uploads("demo")["records"] == [] and len(tools.pending("demo")["records"]) == 1
 
@@ -84,10 +92,17 @@ def test_an_upload_is_stored_once_waits_and_is_filed_by_the_job(hub, capsys):
 def test_a_queue_of_the_apps_own(hub):
     queue = {}
     client = _client(queue=queue)
-    assert _send(client).status_code == 201 and len(queue) == 2
+    assert _send(client).status_code == 201 and len(queue) == 3
     assert tools.uploads("demo")["uploads"] == []
     assert len(tools.take_uploads("demo", queue=queue)["records"]) == 1
-    assert [k.rsplit("/")[-1] for k in queue] == ["upload.json"]
+    assert sorted(k.split("/")[0] for k in queue) == ["days", "people"]
+
+
+def test_a_queue_in_another_folder(hub, capsys):
+    client = _client(queue=str(hub / "q"))
+    assert _send(client).status_code == 201 and not _contents(hub)
+    assert "1 upload(s) waiting" in _run(capsys, "uploads", "demo", "--queue", str(hub / "q"))
+    assert "1 upload(s) filed" in _run(capsys, "take-uploads", "demo", "--queue", str(hub / "q"))
 
 
 # ---------------------------------------------------------------------- the sign-in
@@ -123,6 +138,50 @@ def test_the_check_may_be_async_or_refuse_in_its_own_way(hub):
     assert _send(client).status_code == 403
     assert _send(client, user="7").status_code == 201
     assert tools.uploads("demo")["uploads"][0]["who"] == "7"
+
+
+def test_the_check_may_wait_without_holding_up_the_app(hub):
+    def who(request):
+        with pytest.raises(RuntimeError):
+            asyncio.get_running_loop()
+        return "ada"
+
+    assert _send(_client(who=who)).status_code == 201
+
+
+def test_no_answer_is_kept_by_a_browser_or_a_proxy(hub):
+    client = _client()
+    answers = [_send(client), _send(client, user=None), _send(client, name="a.exe")]
+    answers.append(client.get("/uploads", headers={"X-Test-User": "ada"}))
+    assert {a.headers["cache-control"] for a in answers} == {"no-store"}
+
+
+def test_one_upload_of_a_person_at_a_time_is_read(hub):
+    route, going, most = upload_route("/uploads", "demo", who=_signed_in), {}, {}
+
+    def person(user, n):
+        async def receive():
+            going[user] = going.get(user, 0) + 1
+            most[user] = max(most.get(user, 0), going[user])
+            await anyio.sleep(0.02)
+            going[user] -= 1
+            return {"type": "http.request", "body": PDF + b"%d" % n, "more_body": False}
+
+        async def send(message):
+            pass
+
+        headers = [(b"x-file-name", b"a.pdf"), (b"x-test-user", user.encode())]
+        scope = {"type": "http", "method": "POST", "path": "/uploads", "headers": headers, "query_string": b""}
+        return scope, receive, send
+
+    async def all_at_once():
+        app = Starlette(routes=[route])
+        async with anyio.create_task_group() as tasks:
+            for n in range(4):
+                tasks.start_soon(app, *person("ada", n))
+
+    anyio.run(all_at_once)
+    assert most == {"ada": 1} and len(_contents(hub)) == 4
 
 
 def test_nobody_learns_what_another_sent(hub):
@@ -168,6 +227,7 @@ def test_another_site_cannot_upload_for_a_visitor(hub):
         ("menu.pdf", b""),
         ("menu.txt", b"a\x00b"),
         ("menu.txt", b"\x1b]0;x"),
+        ("menu.txt", "\x9b31m".encode()),
         ("menu.csv", b"\xff\xfe"),
         ("menu.webp", b"RIFF1234WAVE"),
     ],
@@ -182,12 +242,17 @@ def test_an_app_can_take_other_types(hub):
     client = _client(types={"yaml": lambda data: True})
     assert _send(client).status_code == 415
     assert _send(client, b"a: 1", "record.yaml").status_code == 201
-    assert _send(client, b"a: 2", "other.yaml").status_code == 201
-    out = tools.take_uploads("demo")  # one that cannot be filed does not hold up the other
-    assert not out["ok"] and len(out["records"]) == 1 and [u["name"] for u in out["left"]] == ["record.yaml"]
+    (rec,) = tools.take_uploads("demo")["records"]
+    assert [f["name"] for f in rec["files"]] == ["upload.yaml"]  # never the name of a file of the record's
 
 
-def _raw(messages, *, user="ada", headers=()):
+@pytest.mark.parametrize("ending", ["PDF", ".pdf", "tar.gz", ""])
+def test_an_ending_that_no_name_would_have_is_an_error(hub, ending):
+    with pytest.raises(ValueError, match="endings like"):
+        _client(types={ending: lambda data: True})
+
+
+def _raw(messages, *, user="ada", name=b"menu.pdf", headers=()):
     """Send the messages of a server to the route, one by one: the status, the answer, how many it took."""
     route, taken, sent = upload_route("/uploads", "demo", who=_signed_in), [], []
 
@@ -198,7 +263,7 @@ def _raw(messages, *, user="ada", headers=()):
     async def send(message):
         sent.append(message)
 
-    named = [(b"x-file-name", b"menu.pdf"), *([(b"x-test-user", user.encode())] if user else []), *headers]
+    named = [(b"x-file-name", name), *([(b"x-test-user", user.encode())] if user else []), *headers]
     scope = {"type": "http", "method": "POST", "path": "/uploads", "headers": named, "query_string": b""}
     anyio.run(Starlette(routes=[route]), scope, receive, send)
     return sent[0]["status"], json.loads(sent[1]["body"])["error"], len(taken)
@@ -210,6 +275,7 @@ def test_a_file_over_the_cap_is_not_read_to_its_end(hub):
     assert _raw(body) == (413, "too_large", 3)
     assert _raw(body, headers=[(b"content-length", b"40000")]) == (413, "too_large", 0)
     assert _raw(body, user=None) == (401, "signed_out", 0)
+    assert _raw(body, name=b"menu.exe") == (415, "wrong_type", 0)
     assert not _contents(hub)
     client = _client()
     assert _send(client, PDF.ljust(101)).json()["item_bytes"] == 100
@@ -229,16 +295,19 @@ def test_a_file_that_is_cut_short_is_not_kept(hub):
         ("C:\\menus\\menu.pdf", "menu.pdf"),
         ("..pdf", "upload.pdf"),
         ("a\nb|[c](d)\u202e.pdf", "a_b__c_(d)_.pdf"),
-        ("CON.pdf", "_CON.pdf"),
+        ("takeaways.pdf", "takeaways.pdf"),
         ("été.PDF", "été.pdf"),
         ("मेन्यू.pdf", "मेन्यू.pdf"),
-        ("é" * 400 + ".pdf", "é" * 58 + ".pdf"),
+        ("e" + "\u0301" * 90 + ".pdf", "é" + "\u0301" * 89 + ".pdf"),
+        ("é" * 400 + ".pdf", "é" * 120 + ".pdf"),
     ],
 )
-def test_a_name_never_leaves_its_folder(hub, sent, kept):
+def test_a_name_is_a_title_and_never_that_of_a_file(hub, sent, kept):
     assert _send(_client(), name=sent).json()["name"] == kept
     (rec,) = tools.take_uploads("demo")["records"]
-    assert (hub / "comms" / rec["id"] / kept).read_bytes() == PDF
+    assert rec["title"] == kept[:-4] and rec["native"] == {"name": kept}
+    folder = hub / "comms" / rec["id"]
+    assert (folder / "upload.pdf").read_bytes() == PDF and len(list(folder.iterdir())) == 2
 
 
 @pytest.mark.parametrize("header", ["%ff%fe.pdf", ""])
@@ -275,6 +344,7 @@ def test_each_person_and_each_day_has_a_cap(hub, monkeypatch):
     assert r.json() == {"error": "day_full", "message": "no more is taken today: try again tomorrow (UTC)"}
     assert 0 < int(r.headers["Retry-After"]) <= 86_401
     _on(monkeypatch, "2031-03-05")
+    assert _send(client, PDF + b"0").status_code == 200  # the same as the day before
     assert _send(client, PDF + b"4").status_code == 201
 
 
@@ -308,7 +378,25 @@ def test_many_at_once_do_not_pass_the_cap(hub, is_folder):
     limits = uploads.upload_limits(Limits(person_items_per_day=3))
     with ThreadPoolExecutor(8) as pool:
         sent = list(pool.map(send, range(24)))
-    assert sent.count(True) == 3 == len(uploads.waiting(queue))
+    assert sent.count(True) == 3 == len(uploads.waiting(queue)[0])
+
+
+def test_an_app_can_bring_a_lock_of_its_own(hub):
+    held = []
+
+    class Lock:
+        def __enter__(self):
+            held.append(1)
+
+        def __exit__(self, *exc):
+            held.append(-1)
+
+    assert _send(_client(queue={}, lock=Lock())).status_code == 201 and held == [1, -1]
+
+
+def test_a_person_who_may_send_nothing_is_told_so(hub):
+    _limits(hub, "person_items_per_day = 0\n")
+    assert _send(_client()).json()["error"] == "day_full"
 
 
 # ------------------------------------------------------------------------- the job
@@ -343,6 +431,16 @@ def test_a_place_that_is_not_safe_keeps_everything_waiting(hub):
     (hub / "demo.toml").write_text(PROFILE + "commit = true\n", encoding="utf-8")  # in no repository
     out = tools.take_uploads("demo")
     assert not out["ok"] and len(out["left"]) == 2 == len(_contents(hub))
+    assert tools.usage("demo")["total"] == {}  # they are kept, and tried again: nothing failed
+
+
+def test_settling_twice_is_as_once_and_an_id_is_printed_plainly(hub, capsys):
+    queue = uploads.folder_queue(hub / "state" / "demo" / "uploads")
+    entry, _ = uploads.accept(PDF, name="menu.pdf", who="ada\x1b[2J", queue=queue)
+    assert "\x1b" not in _run(capsys, "uploads", "demo")
+    uploads.settle(entry, queue=queue)
+    uploads.settle(entry, queue=queue)
+    assert uploads.uploads_of(entry["who"], queue=queue)[0]["state"] == "taken"
 
 
 def test_a_job_that_is_cut_short_loses_and_repeats_nothing(hub, monkeypatch):
@@ -352,15 +450,135 @@ def test_a_job_that_is_cut_short_loses_and_repeats_nothing(hub, monkeypatch):
         with pytest.raises(KeyboardInterrupt):
             tools.take_uploads("demo")
     assert len(tools.uploads("demo")["uploads"]) == 1
-    assert tools.take_uploads("demo")["ok"] and not _contents(hub)
+    out = tools.take_uploads("demo")
+    assert out["ok"] and "0 upload(s) filed, 1 filed already" in out["summary"] and not _contents(hub)
     assert len(list(record.iter_records(store=record.folder_store(hub / "comms")))) == 1
 
 
-def test_content_that_changed_in_the_queue_is_not_filed(hub):
-    _send(_client())
+def test_two_jobs_at_once(hub):
+    client = _client()
+    for n in range(6):
+        _send(client, PDF + b"%d" % n)
+    with ThreadPoolExecutor(3) as pool:
+        outs = list(pool.map(lambda _: tools.take_uploads("demo"), range(3)))
+    assert all(out["ok"] for out in outs) and not _contents(hub)
+    assert len(tools.pending("demo")["records"]) == 6 == sum(r["_created"] for o in outs for r in o["records"])
+
+
+def test_a_queue_that_does_not_let_go_stops_nothing(hub):
+    class Stuck(dict):
+        def __delitem__(self, key):
+            raise PermissionError(key)
+
+    queue = Stuck()
+    client = _client(queue=queue)
+    _send(client)
+    _send(client, PNG, "oven.png")
+    out = tools.take_uploads("demo", queue=queue)
+    assert len(out["records"]) == 2 == len(out["left"]) and "filed, but still" in out["left"][0]["why"]
+    out = tools.take_uploads("demo", queue=dict(queue))
+    assert out["ok"] and not sum(r["_created"] for r in out["records"])
+
+
+def test_one_that_cannot_be_filed_does_not_hold_up_the_others(hub, monkeypatch):
+    client = _client()
+    _send(client)
+    _send(client, PNG, "oven.png")
+    file_item = record.file_item
+
+    def failing(item, **kw):
+        if "upload.pdf" in item.parts:
+            raise OSError("no room")
+        return file_item(item, **kw)
+
+    monkeypatch.setattr(record, "file_item", failing)
+    out = tools.take_uploads("demo")
+    assert [r["title"] for r in out["records"]] == ["oven"]
+    assert [(u["name"], u["why"]) for u in out["left"]] == [("menu.pdf", "OSError: no room")]
+    assert tools.usage("demo")["total"] == {"received": 1, "failed": 1, "bytes": len(PNG)}
+
+
+def test_the_place_is_checked_and_read_once_for_all(hub, monkeypatch):
+    client, checked = _client(), []
+    for n in range(4):
+        _send(client, PDF + b"%d" % n)
+    (hub / "demo.toml").write_text(PROFILE + "commit = true\n", encoding="utf-8")
+    monkeypatch.setattr(guard, "check_commit_place", checked.append)
+    assert len(tools.take_uploads("demo")["records"]) == 4 and len(checked) == 1
+
+
+def test_content_that_was_damaged_is_not_filed_until_it_is_sent_again(hub):
+    client = _client()
+    _send(client)
     _contents(hub)[0].write_bytes(b"%PDF- something else")
     out = tools.take_uploads("demo")
     assert not out["ok"] and "not what was sent" in out["left"][0]["why"] and not out["records"]
+    assert _send(client).status_code == 200
+    assert tools.take_uploads("demo")["ok"] and not _contents(hub)
+
+
+def test_a_damaged_list_is_one_persons_trouble(hub):
+    client = _client()
+    _send(client)
+    _send(client, PNG, "oven.png", user="bob")
+    queue = uploads.folder_queue(hub / "state" / "demo" / "uploads")
+    (ada,) = [k for k in queue if k.startswith("people/") and b"ada" in queue[k]]
+    queue[ada] = b""
+    assert _mine(client) == [] and len(_mine(client, "bob")) == 1
+    assert len(tools.uploads("demo")["unknown"]) == 1
+    out = tools.take_uploads("demo")
+    assert len(out["records"]) == 1 and "it is there once it is sent again" in out["text"]
+    assert _send(client).status_code == 201
+    assert len(tools.take_uploads("demo")["records"]) == 1 and not _contents(hub)
+
+
+@pytest.mark.parametrize("step", [0, 1, 2])
+def test_an_upload_that_is_cut_short_is_not_there_until_it_is_sent_again(step):
+    class Cut(dict):
+        left = step
+
+        def __setitem__(self, key, value):
+            if not self.left:
+                raise OSError("no room")
+            self.left -= 1
+            super().__setitem__(key, value)
+
+    queue = Cut()
+    with pytest.raises(OSError):
+        uploads.accept(PDF, name="menu.pdf", who="ada", queue=queue)
+    assert uploads.uploads_of("ada", queue=queue) == [] == uploads.waiting(queue)[0]
+    queue.left = 3
+    assert uploads.accept(PDF, name="menu.pdf", who="ada", queue=queue)[1]
+    assert len(uploads.waiting(queue)[0]) == 1
+
+
+def test_what_is_taken_out_is_deleted_and_not_put_in_a_trash(hub, monkeypatch):
+    from dol import trash
+
+    monkeypatch.setattr(trash, "default_delete_func", lambda *a, **k: pytest.fail("sent to the trash"))
+    unlinked, unlink = [], os.unlink
+    monkeypatch.setattr(os, "unlink", lambda p, **k: (unlinked.append(str(p)), unlink(p, **k)))
+    _send(_client())
+    (content,) = _contents(hub)
+    assert tools.take_uploads("demo")["ok"] and str(content) in unlinked
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no modes")
+def test_the_queue_is_its_owners_alone(hub):
+    _client()
+    assert stat.S_IMODE((hub / "state" / "demo" / "uploads").stat().st_mode) == 0o700
+
+
+def test_a_request_reads_a_few_keys_however_many_there_are():
+    class Counted(dict):
+        def __iter__(self):
+            raise AssertionError("the whole queue was listed")
+
+    queue = Counted()
+    for n in range(30):
+        uploads.accept(PDF + b"%d" % n, name="a.pdf", who=f"p{n % 3}", queue=queue)
+    assert len(uploads.uploads_of("p1", queue=queue)) == 10
+    assert len(uploads.uploads_of("p1", queue=queue, last=4)) == 4
 
 
 def test_two_people_who_send_the_same_file_make_one_record(hub):

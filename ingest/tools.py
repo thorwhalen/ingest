@@ -21,7 +21,7 @@ import json
 import re
 import shlex
 from collections import Counter
-from collections.abc import MutableMapping
+from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from functools import cache, partial
 from pathlib import Path
 from typing import Any
@@ -84,7 +84,7 @@ def _events(profile: Profile) -> JsonLines:
 
 
 def upload_queue(
-    profile: Profile, queue: str | MutableMapping[str, bytes] = ""
+    profile: Profile, queue: str | Path | MutableMapping[str, bytes] = ""
 ) -> MutableMapping[str, bytes]:
     """Where the uploads for a profile wait: ``queue`` (a folder, or a store), else a folder in its state folder."""
     if not isinstance(queue, (str, Path)):
@@ -333,10 +333,22 @@ def _save_digest(digest: str, profile: Profile, *, when: str, record: str = "") 
 def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str = "") -> dict[str, Any]:
     who = str(who)  # as the log has it: an app's id may be a number
     with one_at_a_time(profile.raw_path):
-        return _file_items_alone(items, profile, absorbed_by, who)
+        return _file_items_alone(items, profile, absorbed_by, lambda item: who)
 
 
-def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who: str) -> dict[str, Any]:
+def _file_items_alone(
+    items: Iterable[Item],
+    profile: Profile,
+    absorbed_by: str,
+    who_sent: Callable[[Item], str],
+    *,
+    failed: MutableMapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """File items, read one by one as they are filed.
+
+    With ``failed``, their caller keeps what is not filed: an item that cannot be is noted there,
+    by its source, and does not stop the others.
+    """
     unlogged, refused = [], []
 
     def note(what: str, item: Item, **said: Any) -> str:
@@ -347,7 +359,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
         if what == "refused":
             names = _record.names_of(item)
             said.update(dated=_record.dated(item), key=names["key"], text_key=names["text_key"])
-        unlogged.append(_log(profile, what, who=who, **said))
+        unlogged.append(_log(profile, what, who=who_sent(item), **said))
         return unlogged[-1]
 
     try:
@@ -356,7 +368,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
         existing = list(_records(profile, store))  # read once per batch
     except Exception as e:
         is_unsafe = isinstance(e, guard.UnsafePlace)
-        for item in items:
+        for item in items if failed is None else ():
             note("failed", item, why="unsafe_place" if is_unsafe else type(e).__name__)
         if is_unsafe:
             return _fail("unsafe_place", str(e))
@@ -375,7 +387,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
     except OSError:  # without a cap of a day, a log that cannot be read costs no work
         refused_first = came_first(())
 
-    def let_in(size: int) -> None:
+    def let_in(size: int, who: str) -> None:
         """Raise when a new record of ``size`` bytes is over a cap; what is filed already adds nothing."""
         check_size(size, profile.limits)
         today.check(size, who=who)
@@ -394,7 +406,7 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
                 also_read=profile.raw.also_read_schemas,
                 existing=existing,
                 beside=_guard_file(names),
-                before_new=partial(let_in, size),
+                before_new=partial(let_in, size, who_sent(item)),
                 came_first=partial(refused_first, also=tuple(_record.names_of(item).values())),
             )
             if not filed.created and not filed.again:  # (a copy received again adds no file)
@@ -415,10 +427,13 @@ def _file_items_alone(items: list[Item], profile: Profile, absorbed_by: str, who
             continue
         except Exception as e:
             note("failed", item, why=type(e).__name__)
-            raise
+            if failed is None:
+                raise
+            failed[item.source] = _plain(f"{type(e).__name__}: {e}")
+            continue
         note("received" if filed.created else "duplicate", item, record=filed.id)
         if filed.created:
-            today.add(size, who=who)
+            today.add(size, who=who_sent(item))
         all_filed.append(filed)
         if names and not filed.again:
             kept_out[filed.id] = names
@@ -596,7 +611,7 @@ def take(
     return _file_items(items, p, absorbed_by, who)
 
 
-def uploads(profile: str, *, queue: str = "") -> dict[str, Any]:
+def uploads(profile: str, *, queue: str | MutableMapping[str, bytes] = "") -> dict[str, Any]:
     """What an app's users sent that waits to be filed, oldest first (``take-uploads`` files it).
 
     ``queue`` is the folder the app keeps uploads in, when it is not the profile's own.
@@ -605,18 +620,24 @@ def uploads(profile: str, *, queue: str = "") -> dict[str, Any]:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
-    rows = _uploads.waiting(upload_queue(p, queue))
+    rows, unknown = _uploads.waiting(upload_queue(p, queue))
+    lines = [f"{r['at']}  {r['bytes']:>12,} bytes  {_plain(r['who'])}  {r['name']}" for r in rows]
     return {
         "ok": True,
         "summary": f"{p.name}: {len(rows)} upload(s) waiting",
-        "text": "\n".join(
-            f"{r['at']}  {r['bytes']:>12,} bytes  {_plain(r['who'])}  {r['name']}" for r in rows
-        ),
+        "text": "\n".join(lines + _of_nobody(unknown)),
         "uploads": rows,
+        "unknown": unknown,
     }
 
 
-def take_uploads(profile: str, *, queue: str = "", absorbed_by: str = "") -> dict[str, Any]:
+def _of_nobody(unknown: list[str]) -> list[str]:
+    return [f"nobody's list has {key}: it is there once it is sent again" for key in unknown]
+
+
+def take_uploads(
+    profile: str, *, queue: str | MutableMapping[str, bytes] = "", absorbed_by: str = ""
+) -> dict[str, Any]:
     """File each upload that waits, verbatim, as a record of the profile, noting who sent it.
 
     Somebody starts this; the route that takes uploads never does. An upload that is filed
@@ -630,34 +651,59 @@ def take_uploads(profile: str, *, queue: str = "", absorbed_by: str = "") -> dic
         return _fail("invalid", str(e))
     p = dataclasses.replace(p, limits=Limits(item_bytes=p.limits.item_bytes))
     waits = upload_queue(p, queue)
-    rows = _uploads.waiting(waits)
+    rows, unknown = _uploads.waiting(waits)
     if not rows:
-        return {"ok": True, "summary": f"{p.name}: no upload waits", "records": [], "left": []}
-    records, left, lines = [], [], []
-    for n, row in enumerate(rows):
-        try:
-            out = _file_items([_uploads.item_of(row, queue=waits)], p, absorbed_by, row["who"])
-        except Exception as e:  # noqa: BLE001 -- one that cannot be filed does not hold up the others
-            left.append({**row, "why": _plain(f"{type(e).__name__}: {e}")})
-            continue
-        if "records" not in out:  # the place itself takes nothing now
-            left += [{**r, "why": out["summary"]} for r in rows[n:]]
-            break
-        lines.append(out["text"])
-        if out["records"]:
-            records += out["records"]
-            _uploads.settle(row, record=out["records"][0]["id"], queue=waits)
-        else:
-            left.append({**row, "why": out["refused"][0]["why"]})
-    lines += [f"still waiting: {r['name']} ({r['id']}): {r['why']}" for r in left]
+        summary = f"{p.name}: no upload waits"
+        return {
+            "ok": True,
+            "summary": summary,
+            "text": "\n".join(_of_nobody(unknown)),
+            "records": [],
+            "left": [],
+        }
+    left: list[dict[str, Any]] = []
+    given: dict[str, dict[str, Any]] = {}  # by source, the uploads that were there to file
+    failed: dict[str, str] = {}
+
+    def items() -> Iterator[Item]:
+        for row in rows:
+            try:
+                item = _uploads.item_of(row, queue=waits)
+            except Exception as e:  # noqa: BLE001 -- one that cannot be read does not hold up the others
+                left.append({**row, "why": _plain(str(e))})
+                continue
+            if item is not None:  # else another run took it
+                given[item.source] = row
+                yield item
+
+    with one_at_a_time(p.raw_path):
+        out = _file_items_alone(
+            items(), p, absorbed_by, lambda item: given[item.source]["who"], failed=failed
+        )
+    if "records" not in out:  # the place itself takes nothing now
+        left = [{**row, "why": out["summary"]} for row in rows]
+        out = {"records": [], "text": ""}
+    else:
+        failed.update({r["source"]: r["why"] for r in out.get("refused", ())})
+        for source, row in given.items():
+            if source not in failed:
+                try:
+                    _uploads.settle(row, queue=waits)
+                except Exception as e:  # noqa: BLE001 -- it is filed: the next run finds it so
+                    failed[source] = _plain(f"filed, but still in the queue: {type(e).__name__}: {e}")
+        left += [{**given[source], "why": why} for source, why in failed.items()]
+    new = sum(r["_created"] for r in out["records"])
+    held = len(out["records"]) - new
+    lines = [out["text"], *(f"still waiting: {r['name']}: {r['why']}" for r in left), *_of_nobody(unknown)]
     return {
+        **out,
         "ok": not left,
-        **({"error_kind": "left_waiting"} if left else {}),
-        "summary": f"{p.name}: {len(records)} upload(s) filed"
+        "error_kind": "left_waiting" if left else None,
+        "summary": f"{p.name}: {new} upload(s) filed"
+        + (f", {held} filed already" if held else "")
         + (f", {len(left)} still waiting" if left else "")
-        + (f"; `ingest pending {p.name}` lists what is to integrate" if records else ""),
+        + (f"; `ingest pending {p.name}` lists what is to integrate" if new else ""),
         "text": "\n".join(filter(None, lines)),
-        "records": records,
         "left": left,
     }
 

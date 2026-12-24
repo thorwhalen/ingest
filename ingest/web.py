@@ -11,7 +11,7 @@ One path with two methods, for any Starlette or FastAPI app (``pip install 'inge
   for what this person sent before. A browser asks before it lets another site send that
   header, so a page elsewhere cannot upload in a visitor's name, unless the app's own CORS
   rules allow it.
-- ``GET`` lists what this person sent, and whether it still waits.
+- ``GET`` lists what this person sent (the last hundred), each ``waiting`` or ``taken`` by the job.
 
 ``who`` is the app's own sign-in check: it is given the request and returns the app's id of
 the person, or ``None`` for nobody (401). There is no default. No route gives back the content
@@ -26,7 +26,9 @@ from __future__ import annotations
 import inspect
 import weakref
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping
+from contextlib import AbstractContextManager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
@@ -53,7 +55,7 @@ REFUSALS = {
     "cut_short": (400, "the file did not arrive whole"),
 }
 _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
-_SHOWN = ("id", "name", "bytes", "at", "state")  # never `record`: its id is the project's own
+_SHOWN = {"id": "sha256", "name": "name", "bytes": "bytes", "at": "at", "state": "state"}
 
 Who = Callable[[Request], "str | int | None | Awaitable[str | int | None]"]
 
@@ -105,7 +107,7 @@ async def _body(request: Request, *, most: int) -> bytes:
 
 
 def _shown(upload: Mapping[str, Any]) -> dict[str, Any]:
-    return {k: upload[k] for k in _SHOWN}
+    return {shown: upload[k] for shown, k in _SHOWN.items()}
 
 
 def upload_route(
@@ -113,19 +115,24 @@ def upload_route(
     profile: str | Profile,
     *,
     who: Who,
-    queue: MutableMapping[str, bytes] | None = None,
+    queue: str | Path | MutableMapping[str, bytes] = "",
     types: Mapping[str, Callable[[bytes], bool]] = TYPES,
+    lock: AbstractContextManager | None = None,
 ) -> Route:
     """The route to add to an app at ``path``, for uploads that ``ingest take-uploads <profile>`` files.
 
-    ``who`` says who is signed in (sync or async). ``queue`` is where uploads wait: by default the
-    profile's folder in the state folder, which the job reads too; when it is another one, give
-    the job the same. ``types`` are the endings taken, each with the check of its bytes. The caps
-    are the profile's ``[limits]``, read once, here.
+    ``who`` says who is signed in (sync or async). ``queue`` is where uploads wait, a folder or a
+    store: by default the profile's folder in the state folder, which the job reads too; when it
+    is another one, give the job the same. ``types`` are the endings taken, in small letters and
+    without the dot, each with the check of its bytes. ``lock`` keeps two uploads apart when the
+    app runs as several processes over a store that is not a folder. The caps are the profile's
+    ``[limits]``, read once, here.
     """
+    if wrong := [t for t in types if t != t.lower().strip(" .") or "." in t or not t]:
+        raise ValueError(f"types= has endings like 'pdf', not {wrong[0]!r}")
     profile = load_profile(profile)
     limits = upload_limits(profile.limits)
-    waits = upload_queue(profile) if queue is None else queue
+    waits = upload_queue(profile, queue)
     # one upload of a person at a time is read into memory; the others of theirs wait unread
     reading: weakref.WeakValueDictionary[str, anyio.Lock] = weakref.WeakValueDictionary()
 
@@ -136,20 +143,21 @@ def upload_route(
             name = ""
         if not name:
             raise _Refused("no_name")
-        lock = reading.setdefault(person, anyio.Lock())
+        turn = reading.setdefault(person, anyio.Lock())
         try:
             check_name(name, types=types)  # before the file is read
-            async with lock:
+            async with turn:
                 data = await _body(request, most=limits.item_bytes)
                 upload, is_new = await run_in_threadpool(
-                    accept, data, name=name, who=person, queue=waits, limits=limits, types=types
+                    accept, data, name=name, who=person, queue=waits, limits=limits, types=types, lock=lock
                 )
         except WrongUpload as e:
             raise _Refused("wrong_type", str(e), types=list(types)) from None
         except TooLarge:
             raise _Refused("too_large", item_bytes=limits.item_bytes) from None
         except OverQuota as e:  # its own words count what everybody sent
-            raise _Refused("day_full" if e.ever else "too_large") from None
+            too_large = e.size > min(limits.person_bytes_per_day, limits.bytes_per_day)
+            raise _Refused("too_large" if too_large else "day_full") from None
         return JSONResponse(_shown(upload), 201 if is_new else 200, _HEADERS)
 
     async def uploads(request: Request) -> Response:

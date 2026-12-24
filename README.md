@@ -72,6 +72,7 @@ def signed_in(request):
     return request.session.get("user_id")
 
 
+# before anything the app mounts at "/", which would answer first
 app.router.routes.append(upload_route("/uploads", "myproject", who=signed_in))
 ```
 
@@ -90,10 +91,10 @@ What the app has to do, and what it gets:
 - **Say who is signed in.** `who=` has no default, and gets every request; the route answers 401 when it returns `None`. FastAPI's `dependencies=` do not reach this route, so the check goes there. Return the app's id of the person, not a name they chose.
 - **Have a profile** (above) on the machine of the app. Its `[limits]` are the caps: the size of a file (`item_bytes`), and what each person and everybody together may send on a day (UTC). A cap it does not give has a default (25 MB a file, 20 files and 100 MB a person, 500 files and 2 GB in all): an open door is never without one.
 - **Decide what may be sent.** By default PDF, PNG, JPEG, WebP and plain text (`.txt`, `.md`, `.csv`), checked on the bytes and not on what the browser says. `types=` takes another mapping, from the ending of a name to the check of the bytes. A check tells what a file is, not that it is harmless.
-- **Show the answer.** `POST` answers 201, or 200 when this person sent the same bytes before; a refusal has an `error` for the page to word (`signed_out`, `no_name`, `wrong_type`, `too_large`, `day_full`, `cut_short`). `GET` lists what this person sent, each `waiting` or `filed`.
-- **Keep the queue where the job can read it.** By default it is a folder in the profile's state folder, on the app's machine. `queue=` takes any `MutableMapping` of bytes (object storage, say), and `ingest.tools.take_uploads` takes the same one; `--queue` names another folder.
+- **Show the answer.** `POST` answers 201, or 200 when this person sent the same bytes before; a refusal has an `error` for the page to word (`signed_out`, `no_name`, `wrong_type`, `too_large`, `day_full`, `cut_short`). `GET` lists what this person sent, the last hundred, each `waiting` or `taken` by the job.
+- **Keep the queue where the job can read it.** By default it is a folder in the profile's state folder, on the app's machine. `queue=` takes another folder, or any `MutableMapping` of bytes (object storage, say); give the job the same one (`--queue <folder>`, or `ingest.tools.take_uploads(profile, queue=...)`). Over a store that is not a folder, an app that runs as several processes also passes a `lock=` that they share: without it, uploads that come at the same moment in two processes can pass a cap, or one of them can go missing from its sender's list.
 
-The content of an upload is never served back, to anybody. When it has been filed it leaves the queue, and a small `upload.json` stays (who, the file's name, its size and its sha256), so that the same file is known again: delete it to forget the person. How many requests a minute a client may make is for the server in front of the app.
+The content of an upload is never served back, to anybody. It is filed as `upload.<ending>`, with the name its sender gave it as the title. An upload waits as long as its content is in the queue: the job takes it out for good once it is filed. What stays there is a list of what each person sent (names, sizes, sha256) and the count of each day, so that the same file is known again; the id of the person is in both, and in the event log. The caps of a day are those of the day a file is sent: the job files what several days brought at once, and the event log counts it on the day it is filed, so on that day it takes room from the other ways in. How many requests a minute a client may make is for the server in front of the app.
 
 ## Commands
 

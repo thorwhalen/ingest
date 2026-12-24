@@ -48,6 +48,7 @@ ingest = "ingest.__main__:main"
 # The upload route (`ingest.web`), for an app that already runs on Starlette or FastAPI.
 web = [
     "starlette>=0.40",
+    "anyio>=3.6",  # starlette's own; for a lock that works on any event loop
 ]
 dev = [
     "ingest[web]",

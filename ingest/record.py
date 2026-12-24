@@ -99,14 +99,19 @@ STATUSES = ("none", "partial", "integrated")
 REOPENED = "reopened"
 
 
-def folder_store(path: str | Path) -> MutableMapping[str, bytes]:
-    """The default store: files under ``path``, keys ``"<record id>/<file>"``, folders made as needed."""
+def folder_store(
+    path: str | Path, *, delete_func: Callable[[str], Any] | None = None
+) -> MutableMapping[str, bytes]:
+    """The default store: files under ``path``, keys ``"<record id>/<file>"``, folders made as needed.
+
+    ``delete_func`` deletes a file; by default it goes to the system's trash.
+    """
     from dol import Files, mk_dirs_if_missing
 
     path = Path(path).expanduser()
     path.mkdir(parents=True, exist_ok=True)
     # atomic: a run that is killed leaves a record as it was, never cut short
-    store = mk_dirs_if_missing(Files(str(path), atomic=True))
+    store = mk_dirs_if_missing(Files(str(path), atomic=True, delete_func=delete_func))
     if os.sep != "/":
         from dol import wrap_kvs  # keys stay "<id>/<file>" on every platform
 
@@ -691,7 +696,7 @@ def _plain_title(kind: str | None, key: str) -> str:
     return f"{kind} {key[:8]}"
 
 
-def _folder_of(store: Mapping[str, bytes]) -> Path | None:
+def folder_of(store: Mapping[str, bytes]) -> Path | None:
     """The folder of a :func:`folder_store`; ``None`` for any other, one that wraps it included."""
     made, path = getattr(store, "_ingest_folder", (None, None))
     return path if made is not None and made() is store else None
@@ -706,7 +711,7 @@ def _claim(record_id: str, key: str, *, store: MutableMapping[str, bytes]) -> bo
     folder, which one run alone can do.
     """
     mark, begun = f"{record_id}/{_FILING}", key.encode("ascii")
-    if (root := _folder_of(store)) is not None:
+    if (root := folder_of(store)) is not None:
         folder = root / record_id
         try:
             folder.mkdir()
@@ -728,7 +733,7 @@ def _is_filed(record_id: str, *, store: MutableMapping[str, bytes]) -> None:
 
     A mark that cannot be taken away does no harm beside a record.
     """
-    if (root := _folder_of(store)) is not None:
+    if (root := folder_of(store)) is not None:
         from dol.atomic import atomic_delete
 
         with suppress(OSError):
@@ -744,7 +749,7 @@ def _write_part(record_id: str, name: str, data: bytes, *, store: MutableMapping
     An atomic write would do nothing for it, since the record comes last, and one that is
     killed leaves the text under a name that the record's ``.gitignore`` does not have.
     """
-    if (root := _folder_of(store)) is not None:
+    if (root := folder_of(store)) is not None:
         path = root / record_id / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
