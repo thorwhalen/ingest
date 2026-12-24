@@ -58,6 +58,43 @@ Reading channels is [correspond](https://github.com/addaix/correspond)'s job and
 - a whenthen job that syncs the channels;
 - optionally, a whenthen agent job that integrates what is pending.
 
+## Uploads from an app's users
+
+An app that runs on Starlette or FastAPI can let the people it has signed in send files. Each file is checked, stored once and **waits**; nothing is filed until somebody runs the job.
+
+```python
+# pip install 'ingest[web]'
+from ingest.web import upload_route
+
+
+def signed_in(request):
+    """The app's own check: its id of the person, or None."""
+    return request.session.get("user_id")
+
+
+app.router.routes.append(upload_route("/uploads", "myproject", who=signed_in))
+```
+
+```js
+// in the page, one file at a time
+await fetch("/uploads", {method: "POST", body: file, headers: {"X-File-Name": encodeURIComponent(file.name)}});
+```
+
+```bash
+ingest uploads myproject         # what waits, and who sent it
+ingest take-uploads myproject    # file it: a record each, then `ingest pending` lists them
+```
+
+What the app has to do, and what it gets:
+
+- **Say who is signed in.** `who=` has no default, and gets every request; the route answers 401 when it returns `None`. FastAPI's `dependencies=` do not reach this route, so the check goes there. Return the app's id of the person, not a name they chose.
+- **Have a profile** (above) on the machine of the app. Its `[limits]` are the caps: the size of a file (`item_bytes`), and what each person and everybody together may send on a day (UTC). A cap it does not give has a default (25 MB a file, 20 files and 100 MB a person, 500 files and 2 GB in all): an open door is never without one.
+- **Decide what may be sent.** By default PDF, PNG, JPEG, WebP and plain text (`.txt`, `.md`, `.csv`), checked on the bytes and not on what the browser says. `types=` takes another mapping, from the ending of a name to the check of the bytes. A check tells what a file is, not that it is harmless.
+- **Show the answer.** `POST` answers 201, or 200 when this person sent the same bytes before; a refusal has an `error` for the page to word (`signed_out`, `no_name`, `wrong_type`, `too_large`, `day_full`, `cut_short`). `GET` lists what this person sent, each `waiting` or `filed`.
+- **Keep the queue where the job can read it.** By default it is a folder in the profile's state folder, on the app's machine. `queue=` takes any `MutableMapping` of bytes (object storage, say), and `ingest.tools.take_uploads` takes the same one; `--queue` names another folder.
+
+The content of an upload is never served back, to anybody. When it has been filed it leaves the queue, and a small `upload.json` stays (who, the file's name, its size and its sha256), so that the same file is known again: delete it to forget the person. How many requests a minute a client may make is for the server in front of the app.
+
 ## Commands
 
 `ingest --help` lists them all, and `ingest <command> --help` explains each one. The ones you use most:
@@ -85,5 +122,5 @@ ingest watch-plan myproject                             # the correspond and whe
 - **Two runs at once, or one that is cut short, lose nothing.** Runs over one raw place wait for each other (a lock in the state folder, so on one machine), a record never takes a folder that is there already, and a run that stopped halfway is finished by filing the item again.
 - **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. `person_items_per_day` and `person_bytes_per_day` cap what one person (`--who`) may send on a day, `items_per_day` and `bytes_per_day` what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record's id and a file's name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it; an item refused each time it is sent counts once. A copy of what is filed already is never refused by `ingest take`, however big.
 - **People are not this package's business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
-- **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) and `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`).
+- **Seams:** `store=` (where records live: a folder by default, a `dict` in tests) `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`) and `queue=` (where uploads wait: a folder beside it).
 - The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](docs/research/absorb-research.md), and the decisions in [docs/design.md](docs/design.md).

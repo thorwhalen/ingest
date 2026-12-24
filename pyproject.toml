@@ -45,7 +45,13 @@ Issues = "https://github.com/thorwhalen/ingest/issues"
 ingest = "ingest.__main__:main"
 
 [project.optional-dependencies]
+# The upload route (`ingest.web`), for an app that already runs on Starlette or FastAPI.
+web = [
+    "starlette>=0.40",
+]
 dev = [
+    "ingest[web]",
+    "httpx>=0.27",  # starlette's TestClient
     "pytest>=7.0",
     "ruff>=0.1.0",
 ]
@@ -74,6 +80,9 @@ doctest_optionflags = ["NORMALIZE_WHITESPACE", "ELLIPSIS"]
 
 [tool.wads.ci]
 project_name = "ingest"
+
+[tool.wads.ci.install]
+extras = "dev"
 
 [tool.wads.ci.commands]
 pre_test = []

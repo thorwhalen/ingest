@@ -1,5 +1,5 @@
-Seams: (1) `store=` where records live = a folder (dol `Files`) at the profile's raw path, a `dict` in tests · (2) `asks=` the asks ledger = a JSON file under `~/.local/share/ingest/<profile>/` (`$INGEST_DATA_DIR`). Beside it, `events.jsonl`: the log of what came in (not a seam: `tools` always writes that file).
-Surfaces for v0.1: CLI (`ingest`, cw over `ingest.tools.TOOLS`) + the shipped `ingest` skill (the agent half). MCP/HTTP asked, not built: the tools take flat arguments and print nothing, so neither would change the core.
+Seams: (1) `store=` where records live = a folder (dol `Files`) at the profile's raw path, a `dict` in tests · (2) `asks=` the asks ledger = a JSON file under `~/.local/share/ingest/<profile>/` (`$INGEST_DATA_DIR`). Beside it, `events.jsonl`: the log of what came in (not a seam: `tools` always writes that file). · (3) `queue=` where uploads wait = a folder there too, a `dict` in tests.
+Surfaces for v0.1: CLI (`ingest`, cw over `ingest.tools.TOOLS`) + the shipped `ingest` skill (the agent half). The upload route (`ingest.web`, extra `web`) is the one piece of HTTP. MCP/HTTP for the tools asked, not built: the tools take flat arguments and print nothing, so neither would change the core.
 NOT seams: the record schema (`ingest.record/1`), the proposal verbs and the modes, the profile format, the digest and index layout, the CLI rendering, where profiles are found.
 
 # ingest: dev map
@@ -26,6 +26,8 @@ python -m pytest -q   # take/file idempotent, supersedes, never-commit, private-
 | `lint.py` | judges it (pure): each `check_*` returns `Finding`s (a check name and a `Proposal`); one about a sentence is a `candidate`, which the gate only tells |
 | `state.py` | the asks ledger: open, answer, expire into the default |
 | `report.py` | `render_index`, `render_digest`, `pending` |
+| `uploads.py` | what an app's users send: checked, stored once, waiting in a queue; `Item` of an upload. No HTTP |
+| `web.py` | the route over it, for an app to mount with its own sign-in check (`who=`). Only this module imports starlette |
 | `tools.py` | the SSOT of operations for every surface |
 
 ## Rules for working in this repo

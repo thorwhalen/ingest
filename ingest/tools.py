@@ -6,7 +6,8 @@ carries ``ok`` and a one-line ``summary``; longer output is in ``text``. Library
 wants objects uses :mod:`ingest.record`, :mod:`ingest.gate` and :mod:`ingest.report`.
 
 The deterministic half of ingesting lives here: filing (``file``, ``take``), the guide
-(``index``, ``pending``, ``status``, ``verify``), the count of what came in (``usage``), the gate (``gate``, ``asks``,
+(``index``, ``pending``, ``status``, ``verify``), the count of what came in (``usage``), what an
+app's users sent (``uploads``, ``take_uploads``), the gate (``gate``, ``asks``,
 ``answer``), the knowledge base's lint (``lint``) and the plan for watching channels
 (``watch_plan``). The other half, reading the material and tying it back, is an agent's,
 following the shipped ``ingest`` skill.
@@ -29,6 +30,7 @@ from ingest import guard
 from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
+from ingest import uploads as _uploads
 from ingest.gate import Decision, Proposal, decide
 from ingest.intake import DayCount, JsonLines, Limits, came_first, check_size, event
 from ingest.intake import usage as _usage
@@ -53,6 +55,9 @@ __all__ = [
     "show",
     "status",
     "take",
+    "take_uploads",
+    "upload_queue",
+    "uploads",
     "usage",
     "verify",
     "watch_plan",
@@ -76,6 +81,15 @@ def _asks(profile: Profile) -> MutableMapping[str, Any]:
 
 def _events(profile: Profile) -> JsonLines:
     return JsonLines(_state_dir(profile) / "events.jsonl")
+
+
+def upload_queue(
+    profile: Profile, queue: str | MutableMapping[str, bytes] = ""
+) -> MutableMapping[str, bytes]:
+    """Where the uploads for a profile wait: ``queue`` (a folder, or a store), else a folder in its state folder."""
+    if not isinstance(queue, (str, Path)):
+        return queue
+    return _uploads.folder_queue(queue or _state_dir(profile) / "uploads")
 
 
 def _log(profile: Profile, what: str, **said: Any) -> str:
@@ -580,6 +594,72 @@ def take(
     if one:
         items = [one_item(items, title=title)]
     return _file_items(items, p, absorbed_by, who)
+
+
+def uploads(profile: str, *, queue: str = "") -> dict[str, Any]:
+    """What an app's users sent that waits to be filed, oldest first (``take-uploads`` files it).
+
+    ``queue`` is the folder the app keeps uploads in, when it is not the profile's own.
+    """
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    rows = _uploads.waiting(upload_queue(p, queue))
+    return {
+        "ok": True,
+        "summary": f"{p.name}: {len(rows)} upload(s) waiting",
+        "text": "\n".join(
+            f"{r['at']}  {r['bytes']:>12,} bytes  {_plain(r['who'])}  {r['name']}" for r in rows
+        ),
+        "uploads": rows,
+    }
+
+
+def take_uploads(profile: str, *, queue: str = "", absorbed_by: str = "") -> dict[str, Any]:
+    """File each upload that waits, verbatim, as a record of the profile, noting who sent it.
+
+    Somebody starts this; the route that takes uploads never does. An upload that is filed
+    leaves the queue. One that is not stays, is named, and is tried again the next time. The
+    caps of a day held when it was sent, so they are not applied again here; ``item_bytes`` is.
+    ``queue`` is the folder the app keeps uploads in, when it is not the profile's own.
+    """
+    try:
+        p = load_profile(profile)
+    except (FileNotFoundError, ValueError) as e:
+        return _fail("invalid", str(e))
+    p = dataclasses.replace(p, limits=Limits(item_bytes=p.limits.item_bytes))
+    waits = upload_queue(p, queue)
+    rows = _uploads.waiting(waits)
+    if not rows:
+        return {"ok": True, "summary": f"{p.name}: no upload waits", "records": [], "left": []}
+    records, left, lines = [], [], []
+    for n, row in enumerate(rows):
+        try:
+            out = _file_items([_uploads.item_of(row, queue=waits)], p, absorbed_by, row["who"])
+        except Exception as e:  # noqa: BLE001 -- one that cannot be filed does not hold up the others
+            left.append({**row, "why": _plain(f"{type(e).__name__}: {e}")})
+            continue
+        if "records" not in out:  # the place itself takes nothing now
+            left += [{**r, "why": out["summary"]} for r in rows[n:]]
+            break
+        lines.append(out["text"])
+        if out["records"]:
+            records += out["records"]
+            _uploads.settle(row, record=out["records"][0]["id"], queue=waits)
+        else:
+            left.append({**row, "why": out["refused"][0]["why"]})
+    lines += [f"still waiting: {r['name']} ({r['id']}): {r['why']}" for r in left]
+    return {
+        "ok": not left,
+        **({"error_kind": "left_waiting"} if left else {}),
+        "summary": f"{p.name}: {len(records)} upload(s) filed"
+        + (f", {len(left)} still waiting" if left else "")
+        + (f"; `ingest pending {p.name}` lists what is to integrate" if records else ""),
+        "text": "\n".join(filter(None, lines)),
+        "records": records,
+        "left": left,
+    }
 
 
 def index(profile: str) -> dict[str, Any]:
@@ -1152,6 +1232,8 @@ def profiles() -> dict[str, Any]:
 TOOLS = (
     file,
     take,
+    uploads,
+    take_uploads,
     index,
     pending,
     status,

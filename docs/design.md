@@ -37,17 +37,22 @@ What no package owned was the **per-project accession**: where the raw copy of a
 - **One digest per run.** Asks reach the owner as one entry, not one ping per item.
 - **Not a channel layer, not a people store, not a scheduler.** Watching is a correspond subscription plus a rule whose command is `ingest take`, and whenthen runs the sync and the integration agent. `ingest watch-plan` prints that wiring.
 
+- **The upload route lives here, and the app mounts it** (2026-12-24). An app's users send files to a route of the app; what is shared by every such app (the checks, the caps, storing once, waiting) is in `ingest.uploads`, and `ingest.web` puts HTTP on it as an optional extra. A package of its own would have held little but that, since the caps, the day's count and the filing are here already. A service of its own would have needed a sign-in of its own; a route in the app uses the one the app has, which is why `who=` has no default.
+- **An upload waits; it is not filed by the request.** Filing reads the whole raw place and may ask GitHub about it, and what a stranger sends should reach a project's records when somebody decides so. The queue is a seam, so the app and the job can be on two machines. The caps of a day hold when a file is sent, and are not applied a second time when several days are filed at once.
+- **The bytes are kept as they came.** Nothing is stripped from an image: a record is verbatim. An app that wants the place and time out of a photo removes them before it sends it.
+
 ## Seams
 
 | # | Seam | v0.1 default | Replacement |
 |---|---|---|---|
 | 1 | `store=` (records) | a folder at the profile's raw path (dol `Files`); a `dict` in tests | another `MutableMapping` (e.g. object storage) once a project needs it |
 | 2 | `asks=` (the asks ledger) | a JSON file under the data root | a shared asks register that carries a default and an expiry, once one exists |
+| 3 | `queue=` (uploads that wait) | a folder in the profile's state folder; a `dict` in tests | another `MutableMapping` (e.g. object storage) when the app and the job are on two machines |
 
 The gate's rule is a keyword argument of `decide` (`policy=`), but not a seam yet: nothing selects another rule. The tie-back's own parts (claim extraction, retrieval, the checkers) belong to the method the skill follows, not to this package.
 
 ## Not built in v0.1
 
-- An MCP or HTTP surface. The CLI is flat and the core prints nothing, so neither would change it.
+- An MCP surface, or an HTTP one for the commands (the upload route is the only one). The CLI is flat and the core prints nothing, so neither would change it.
 - Automatic claim extraction in code; the agent does it, following the skill.
 - Learning the gate's thresholds from the owner's accept and reject history (research §8 says to tune them that way; the asks ledger already records the answers it would learn from).
