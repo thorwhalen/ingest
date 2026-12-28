@@ -1,4 +1,4 @@
-> built 2026-12-28 17:06 UTC from e334ce0 (main) · ingest 0.0.19. Details: build_info.json
+> built 2026-12-28 17:14 UTC from 1456de1 (main) · ingest 0.0.20. Details: build_info.json
 
 # index.html.md
 
@@ -2477,16 +2477,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-28 17:06 UTC** from commit e334ce0 on branch main, for **ingest 0.0.19** (from pyproject.toml).
+This documentation was built on **2026-12-28 17:14 UTC** from commit 1456de1 on branch main, for **ingest 0.0.20** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.20) is behind the latest release on PyPI (0.0.21): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | e334ce02b72e89ab9a1ce12973238d6aefae1bf0 |
+| Commit              | 1456de1a1d0a603477003505f93d69caa59782f1 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2497,9 +2499,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 52343286151                                                                   |
+| Run          | 52344902625                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | e334ce02b72e89ab9a1ce12973238d6aefae1bf0 (in the history of the built commit) |
+| Event commit | 1456de1a1d0a603477003505f93d69caa59782f1 (in the history of the built commit) |
 
 ## Tools
 
@@ -2524,13 +2526,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.19, the same as the documented version.
+Latest release: 0.0.21, newer than the documented version (0.0.20).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout e334ce02b72e89ab9a1ce12973238d6aefae1bf0
+git checkout 1456de1a1d0a603477003505f93d69caa59782f1
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
