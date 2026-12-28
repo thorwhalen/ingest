@@ -99,11 +99,14 @@ def _settled(p: Proposal, earlier: Mapping[str, Any]) -> tuple[str, tuple[str, .
         return "digest", (f"settled: the ask expired into its default ({earlier.get('resolved_to', '')})",)
     said = earlier.get("answer", "")
     if said_only_yes(said):
-        # a yes about a duplicate was acted on when it was given
-        return ("digest" if p.duplicate else "act"), (f"settled: the owner answered {said!r}",)
-    if said_yes_or_no(said) == "yes":
+        # a yes about a duplicate was acted on when it was given, and one never makes more of a candidate
+        return ("digest" if p.duplicate or p.candidate else "act"), (f"settled: the owner answered {said!r}",)
+    said_as = said_yes_or_no(said)
+    if said_as == "yes":
         return "digest", (f"settled: the owner answered {said!r}: a yes with more to it, apply only what it allows",)
-    return "digest", (f"settled: the owner answered {said!r}: not to apply",)
+    if said_as == "no":
+        return "digest", (f"settled: the owner answered {said!r}: not to apply",)
+    return "digest", (f"the owner answered {said!r}, not read as a yes or a no: answer again with yes alone to have it done",)
 
 #: The default policy; a profile's ``[gate]`` table overrides any key.
 DEFAULT_POLICY: Mapping[str, Any] = {
@@ -248,7 +251,8 @@ def decide(
     their ledger entries: an open one is not asked again, an answered or expired one is
     settled (its answer or default stands) and is never reopened. Only a yes and nothing more
     lets such a change be done (``act``); an open ask, a no, a yes with conditions or any other
-    answer keeps it from being done (``digest``, with the answer), whatever the rule says now. ``complete`` fills what
+    answer keeps it from being done (``digest``, with the answer), whatever the rule says now;
+    so does an expired ask, whatever its default said, until the owner answers it with a yes. ``complete`` fills what
     the profile knows about a proposal's target (its kind, audience, entrenchment) before
     the rule runs, so the agent never has to repeat it. ``policy`` replaces :func:`default_rule`.
     """

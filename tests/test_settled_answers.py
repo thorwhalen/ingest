@@ -39,6 +39,19 @@ def test_a_yes_with_conditions_says_so():
     assert "not to apply" in _settled("no").notes[0]
 
 
+@pytest.mark.parametrize("answer", ["ok", "go ahead", "yep", "yes please", "Yes \U0001f44d"])
+def test_an_answer_read_as_neither_is_not_told_as_a_no(answer):
+    note = _settled(answer).notes[0]
+    assert "not to apply" not in note and "not read as a yes or a no" in note
+
+
+def test_a_yes_never_makes_more_of_a_candidate_even_one_that_sends():
+    for flag in ("sends", "deletes", "money"):
+        p = Proposal(verb="new", target="notes/plan.md", summary="x", candidate=True, key=ASKED.key, **{flag: True})
+        assert decide([p])[0].mode == "ask"
+        assert _settled("yes", p).mode == "digest"
+
+
 @pytest.mark.parametrize("verb", ["extends", "new", "refines", "confirms"])
 def test_a_refused_change_is_not_done_under_another_verb_or_target(verb):
     again = Proposal(verb=verb, target="notes/plan.md", summary="Sundays too", key=ASKED.key)
@@ -111,5 +124,7 @@ def test_through_the_commands_a_no_stays_a_no(hub):
     assert said["ok"] and "only tells" in said["summary"]
     assert _gate(change)["mode"] == "digest"
     assert _gate({**change, "verb": "extends", "target": "notes/plan.md", "key": key})["mode"] == "digest"
+    assert "yes alone" in tools.answer(key, "yes, update it", "demo")["summary"]
+    assert _gate(change)["mode"] == "digest"
     assert "does this change" in tools.answer(key, "yes", "demo")["summary"]  # a yes may correct an earlier no
     assert _gate(change)["mode"] == "act"
