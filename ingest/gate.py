@@ -103,10 +103,15 @@ def _settled(p: Proposal, earlier: Mapping[str, Any]) -> tuple[str, tuple[str, .
         return ("digest" if p.duplicate or p.candidate else "act"), (f"settled: the owner answered {said!r}",)
     said_as = said_yes_or_no(said)
     if said_as == "yes":
-        return "digest", (f"settled: the owner answered {said!r}: a yes with more to it, apply only what it allows",)
+        return "digest", (
+            f"settled: the owner answered {said!r}: a yes with more to it, apply only what it allows",
+        )
     if said_as == "no":
         return "digest", (f"settled: the owner answered {said!r}: not to apply",)
-    return "digest", (f"the owner answered {said!r}, not read as a yes or a no: answer again with yes alone to have it done",)
+    return "digest", (
+        f"the owner answered {said!r}, not read as a yes or a no: answer again with yes alone to have it done",
+    )
+
 
 #: The default policy; a profile's ``[gate]`` table overrides any key.
 DEFAULT_POLICY: Mapping[str, Any] = {
