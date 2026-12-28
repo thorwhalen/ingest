@@ -23,7 +23,14 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-__all__ = ["UnsafePlace", "check_commit_place", "gitignore_line", "github_visibility", "ignore_all", "ignores_all"]
+__all__ = [
+    "UnsafePlace",
+    "check_commit_place",
+    "gitignore_line",
+    "github_visibility",
+    "ignore_all",
+    "ignores_all",
+]
 
 
 class UnsafePlace(RuntimeError):
@@ -69,7 +76,9 @@ def ignore_all(folder: Path) -> Path:
     path = Path(folder) / ".gitignore"
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise UnsafePlace(f"{path} is a link or not a file, so git does not read it: make it a plain file")
-    text = path.read_bytes().decode("utf-8", errors="replace") if path.exists() else ""  # as written: no newline translated
+    text = (
+        path.read_bytes().decode("utf-8", errors="replace") if path.exists() else ""
+    )  # as written: no newline translated
     if not ignores_all(text):
         with path.open("a", encoding="utf-8", newline="") as f:
             f.write(("" if not text or text.endswith("\n") else "\n") + _IGNORE_ALL)
