@@ -50,6 +50,35 @@ def test_ignores_all():
     assert not guard.ignores_all(".DS_Store\n") and not guard.ignores_all("")
     assert not guard.ignores_all("*\n!keep.md\n")  # a later exception lets a file in
     assert not guard.ignores_all(" * \n") and not guard.ignores_all("\\*\n")
+    assert guard.ignores_all("* \n") and guard.ignores_all("*\r\n") and guard.ignores_all("\ufeff*\n")
+    for line in ("*\t", "*\r ", "*\r\r", "*\t\r", "*\\ "):  # git reads none of these as everything
+        assert not guard.ignores_all(line + "\n"), repr(line)
+
+
+@needs_git
+@pytest.mark.parametrize("line", ["*\t\n", "*\r \n", "*\r\r\n"])
+def test_a_line_git_does_not_read_as_everything_is_not_taken_for_it(loose, line):
+    _git(loose, "init", "-q")
+    (loose / "raw" / ".gitignore").write_bytes(line.encode())
+    assert tools.take("loose", payload=json.dumps(WORK))["ok"]
+    assert _untracked(loose) == []
+
+
+def test_a_linked_or_folder_gitignore_is_refused(loose):
+    elsewhere = loose / "shared.gitignore"
+    elsewhere.write_text("*\n")
+    link = loose / "raw" / ".gitignore"
+    try:
+        link.symlink_to(elsewhere)
+    except OSError:
+        pytest.skip("no symlinks here")
+    out = tools.take("loose", payload=json.dumps(WORK))
+    assert not out["ok"] and out["error_kind"] == "unsafe_place"
+    assert elsewhere.read_text() == "*\n"
+    link.unlink()
+    link.mkdir()
+    out = tools.take("loose", payload=json.dumps(WORK))
+    assert not out["ok"] and out["error_kind"] == "unsafe_place"
 
 
 def test_a_gitignore_that_ignores_all_already_is_left_as_it_is(loose):

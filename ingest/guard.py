@@ -48,15 +48,28 @@ def ignores_all(text: str) -> bool:
     >>> ignores_all(".DS_Store\\n*\\n"), ignores_all(".DS_Store\\n"), ignores_all("*\\n!notes.md\\n")
     (True, False, False)
     """
-    lines = [line.rstrip(" \t\r") for line in text.split("\n")]
+    # as git reads a line: one carriage return off its end, then the unescaped spaces (never tabs)
+    lines = [_unspaced(line.removesuffix("\r")) for line in text.removeprefix("\ufeff").split("\n")]
     last = max((i for i, line in enumerate(lines) if line in _ALL), default=None)
     return last is not None and not any(line.startswith("!") for line in lines[last + 1 :])
 
 
+def _unspaced(line: str) -> str:
+    stripped = line.rstrip(" ")
+    if stripped.endswith("\\") and len(stripped) < len(line):
+        stripped += " "  # an escaped space stays
+    return stripped
+
+
 def ignore_all(folder: Path) -> Path:
-    """Make ``folder``'s ``.gitignore`` keep every file below it out of git; its own lines stay, a ``*`` is added after them."""
+    """Make ``folder``'s ``.gitignore`` keep every file below it out of git; its own lines stay, a ``*`` is added after them.
+
+    Raises :class:`UnsafePlace` when the ``.gitignore`` is a link or not a file: git does not read a linked one.
+    """
     path = Path(folder) / ".gitignore"
-    text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise UnsafePlace(f"{path} is a link or not a file, so git does not read it: make it a plain file")
+    text = path.read_bytes().decode("utf-8", errors="replace") if path.exists() else ""  # as written: no newline translated
     if not ignores_all(text):
         with path.open("a", encoding="utf-8", newline="") as f:
             f.write(("" if not text or text.endswith("\n") else "\n") + _IGNORE_ALL)
