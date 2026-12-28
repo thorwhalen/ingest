@@ -102,7 +102,7 @@ One project’s or person’s ingest settings. Build it with [`from_dict()`](#in
 
 #### audience_of(target)
 
-The audience of a target path: that of the longest knowledge path containing it, else private.
+The audience of a target path: that of the knowledge entry holding it ([`knowledge_of()`](#ingest.Profile.knowledge_of)), else private.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -121,12 +121,24 @@ A profile from parsed TOML; `root` is used when the data has none.
 * **Return type:**
   [`Profile`](ingest.profile.html.md#ingest.profile.Profile)
 
-#### knowledge_of(target)
+#### knowledge_of(target, `*`, follow_links=True)
 
-The knowledge entry that holds a target path (the most specific), or None.
+The knowledge entry that holds a target path, or None: of [`places_of()`](#ingest.Profile.places_of), the one read most widely.
 
 * **Return type:**
   [`Knowledge`](ingest.profile.html.md#ingest.profile.Knowledge) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### places_of(target, `*`, follow_links=True)
+
+The knowledge entries that hold a target path, one for each way the path reaches a place.
+
+As spelt (`..` resolved as text), the most specific entry holding it; with `follow_links`
+(default) also the most specific holding the place the file system reaches (links followed,
+`..` as the disk takes it, and a name spelt in another case where the disk ignores case).
+A change there is seen from each of them, so the strictest of them decides who reads it.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Knowledge`](ingest.profile.html.md#ingest.profile.Knowledge), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
 
 #### *property* raw_path *: [Path](https://docs.python.org/3/library/pathlib.html#pathlib.Path)*
 

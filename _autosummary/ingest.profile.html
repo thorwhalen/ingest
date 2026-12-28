@@ -44,7 +44,7 @@
   <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
 <link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../_static/documentation_options.js?v=a11416ff"></script>
+    <script src="../_static/documentation_options.js?v=96ec9c95"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.21" />
+  <meta name="docsearch:version" content="0.0.22" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -501,7 +501,7 @@ file’s own folder).</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="ingest.profile.Profile.audience_of">
 <span class="sig-name descname"><span class="pre">audience_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/profile.html#Profile.audience_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.profile.Profile.audience_of" title="Link to this definition">#</a></dt>
-<dd><p>The audience of a target path: that of the longest knowledge path containing it, else private.</p>
+<dd><p>The audience of a target path: that of the knowledge entry holding it (<a class="reference internal" href="#ingest.profile.Profile.knowledge_of" title="ingest.profile.Profile.knowledge_of"><code class="xref py py-meth docutils literal notranslate"><span class="pre">knowledge_of()</span></code></a>), else private.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
@@ -533,11 +533,26 @@ file’s own folder).</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="ingest.profile.Profile.knowledge_of">
-<span class="sig-name descname"><span class="pre">knowledge_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/profile.html#Profile.knowledge_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.profile.Profile.knowledge_of" title="Link to this definition">#</a></dt>
-<dd><p>The knowledge entry that holds a target path (the most specific), or None.</p>
+<span class="sig-name descname"><span class="pre">knowledge_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">follow_links</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/profile.html#Profile.knowledge_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.profile.Profile.knowledge_of" title="Link to this definition">#</a></dt>
+<dd><p>The knowledge entry that holds a target path, or None: of <a class="reference internal" href="#ingest.profile.Profile.places_of" title="ingest.profile.Profile.places_of"><code class="xref py py-meth docutils literal notranslate"><span class="pre">places_of()</span></code></a>, the one read most widely.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference internal" href="#ingest.profile.Knowledge" title="ingest.profile.Knowledge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Knowledge</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="ingest.profile.Profile.places_of">
+<span class="sig-name descname"><span class="pre">places_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">follow_links</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/profile.html#Profile.places_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.profile.Profile.places_of" title="Link to this definition">#</a></dt>
+<dd><p>The knowledge entries that hold a target path, one for each way the path reaches a place.</p>
+<p>As spelt (<code class="docutils literal notranslate"><span class="pre">..</span></code> resolved as text), the most specific entry holding it; with <code class="docutils literal notranslate"><span class="pre">follow_links</span></code>
+(default) also the most specific holding the place the file system reaches (links followed,
+<code class="docutils literal notranslate"><span class="pre">..</span></code> as the disk takes it, and a name spelt in another case where the disk ignores case).
+A change there is seen from each of them, so the strictest of them decides who reads it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference internal" href="#ingest.profile.Knowledge" title="ingest.profile.Knowledge"><code class="xref py py-class docutils literal notranslate"><span class="pre">Knowledge</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/constants.html#Ellipsis" title="(in Python v3.15)"><code class="xref py py-data docutils literal notranslate"><span class="pre">...</span></code></a>]</span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -669,6 +684,7 @@ file’s own folder).</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.profile.Profile.distil_dir"><code class="docutils literal notranslate"><span class="pre">Profile.distil_dir</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.profile.Profile.from_dict"><code class="docutils literal notranslate"><span class="pre">Profile.from_dict()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.profile.Profile.knowledge_of"><code class="docutils literal notranslate"><span class="pre">Profile.knowledge_of()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.profile.Profile.places_of"><code class="docutils literal notranslate"><span class="pre">Profile.places_of()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.profile.Profile.raw_path"><code class="docutils literal notranslate"><span class="pre">Profile.raw_path</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.profile.Profile.resolve"><code class="docutils literal notranslate"><span class="pre">Profile.resolve()</span></code></a></li>
 </ul>

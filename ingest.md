@@ -1,4 +1,4 @@
-> built 2026-12-28 17:24 UTC from 4d1400e (main) · ingest 0.0.21. Details: build_info.json
+> built 2026-12-28 17:31 UTC from 109a1db (main) · ingest 0.0.22. Details: build_info.json
 
 # index.html.md
 
@@ -245,7 +245,7 @@ One project’s or person’s ingest settings. Build it with [`from_dict()`](_au
 
 #### audience_of(target)
 
-The audience of a target path: that of the longest knowledge path containing it, else private.
+The audience of a target path: that of the knowledge entry holding it ([`knowledge_of()`](_autosummary/ingest.html.md#ingest.Profile.knowledge_of)), else private.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -264,12 +264,24 @@ A profile from parsed TOML; `root` is used when the data has none.
 * **Return type:**
   [`Profile`](_autosummary/ingest.profile.html.md#ingest.profile.Profile)
 
-#### knowledge_of(target)
+#### knowledge_of(target, `*`, follow_links=True)
 
-The knowledge entry that holds a target path (the most specific), or None.
+The knowledge entry that holds a target path, or None: of [`places_of()`](_autosummary/ingest.html.md#ingest.Profile.places_of), the one read most widely.
 
 * **Return type:**
   [`Knowledge`](_autosummary/ingest.profile.html.md#ingest.profile.Knowledge) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### places_of(target, `*`, follow_links=True)
+
+The knowledge entries that hold a target path, one for each way the path reaches a place.
+
+As spelt (`..` resolved as text), the most specific entry holding it; with `follow_links`
+(default) also the most specific holding the place the file system reaches (links followed,
+`..` as the disk takes it, and a name spelt in another case where the disk ignores case).
+A change there is seen from each of them, so the strictest of them decides who reads it.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Knowledge`](_autosummary/ingest.profile.html.md#ingest.profile.Knowledge), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
 
 #### *property* raw_path *: [Path](https://docs.python.org/3/library/pathlib.html#pathlib.Path)*
 
@@ -1518,7 +1530,7 @@ One project’s or person’s ingest settings. Build it with [`from_dict()`](_au
 
 #### audience_of(target)
 
-The audience of a target path: that of the longest knowledge path containing it, else private.
+The audience of a target path: that of the knowledge entry holding it ([`knowledge_of()`](_autosummary/ingest.profile.html.md#ingest.profile.Profile.knowledge_of)), else private.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -1537,12 +1549,24 @@ A profile from parsed TOML; `root` is used when the data has none.
 * **Return type:**
   [`Profile`](_autosummary/ingest.profile.html.md#ingest.profile.Profile)
 
-#### knowledge_of(target)
+#### knowledge_of(target, `*`, follow_links=True)
 
-The knowledge entry that holds a target path (the most specific), or None.
+The knowledge entry that holds a target path, or None: of [`places_of()`](_autosummary/ingest.profile.html.md#ingest.profile.Profile.places_of), the one read most widely.
 
 * **Return type:**
   [`Knowledge`](_autosummary/ingest.profile.html.md#ingest.profile.Knowledge) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+#### places_of(target, `*`, follow_links=True)
+
+The knowledge entries that hold a target path, one for each way the path reaches a place.
+
+As spelt (`..` resolved as text), the most specific entry holding it; with `follow_links`
+(default) also the most specific holding the place the file system reaches (links followed,
+`..` as the disk takes it, and a name spelt in another case where the disk ignores case).
+A change there is seen from each of them, so the strictest of them decides who reads it.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`Knowledge`](_autosummary/ingest.profile.html.md#ingest.profile.Knowledge), [`...`](https://docs.python.org/3/builtins/constants.html#Ellipsis)]
 
 #### *property* raw_path *: [Path](https://docs.python.org/3/library/pathlib.html#pathlib.Path)*
 
@@ -2496,7 +2520,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-28 17:24 UTC** from commit 4d1400e on branch main, for **ingest 0.0.21** (from pyproject.toml).
+This documentation was built on **2026-12-28 17:31 UTC** from commit 109a1db on branch main, for **ingest 0.0.22** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2505,7 +2529,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 4d1400e327c99ee839ae1b5c4a0a69d0331811f8 |
+| Commit              | 109a1db8a2e992d0b534af127b83951a6afb8235 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2516,9 +2540,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 52346703190                                                                   |
+| Run          | 52347846413                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 4d1400e327c99ee839ae1b5c4a0a69d0331811f8 (in the history of the built commit) |
+| Event commit | 109a1db8a2e992d0b534af127b83951a6afb8235 (in the history of the built commit) |
 
 ## Tools
 
@@ -2543,13 +2567,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.21, the same as the documented version.
+Latest release: 0.0.22, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 4d1400e327c99ee839ae1b5c4a0a69d0331811f8
+git checkout 109a1db8a2e992d0b534af127b83951a6afb8235
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
