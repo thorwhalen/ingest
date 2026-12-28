@@ -133,3 +133,15 @@ def test_the_note_goes_to_the_change_whose_target_no_place_holds_not_to_another_
     notes = {d["summary"]: d["notes"] for d in out["decisions"]}
     assert not any("no knowledge place" in n for n in notes["inside"])
     assert any("no knowledge place" in n for n in notes["outside"])
+
+
+def test_a_decision_reached_through_a_link_under_notes_stays_a_decision(hub):
+    (hub / "notes").mkdir()
+    (hub / "dec").mkdir()
+    _link(hub / "notes" / "declink", hub / "dec")
+    (hub / "demo.toml").write_text(
+        'name = "demo"\n[raw]\npath = "comms"\n[[knowledge]]\npath = "notes"\n'
+        '[[knowledge]]\npath = "dec"\nkind = "decision"\n'
+    )
+    change = {"verb": "contradicts", "target": "notes/declink/d.md", "summary": "bake on Sundays", "confidence": 0.9}
+    assert tools.gate(json.dumps([change]), "demo")["decisions"][0]["mode"] == "ask"

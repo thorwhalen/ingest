@@ -190,6 +190,9 @@ def _display_path(profile: Profile, target: str) -> str:
     return "~/" + path.relative_to(home).as_posix() if path.is_relative_to(home) else target
 
 
+#: Knowledge kinds whose kind wins over the proposal's own (only the owner changes them when contradicted).
+_FIRM_KINDS = ("decision", "spec")
+
 #: The note on a change whose target no knowledge place of the profile holds.
 _NO_PLACE = "no knowledge place of the profile holds this target: taken as private"
 
@@ -209,7 +212,10 @@ def _completer(profile: Profile, *, unplaced: set[str] | None = None):
             if unplaced is not None and p.target_kind not in ("record", _SOURCE):
                 unplaced.add(id(p))
             return p
-        kind = k.kind if p.target_kind == "notes" or k.kind in ("decision", "spec") else p.target_kind
+        firm = next((e for e in places if e.kind in _FIRM_KINDS), None)  # one way in is a decision: it is one
+        kind = (
+            firm.kind if firm else k.kind if p.target_kind == "notes" or k.kind in _FIRM_KINDS else p.target_kind
+        )
         audience = max(p.audience, k.audience, key=lambda a: strict.get(a, 2))
         return dataclasses.replace(
             p, target_kind=kind, audience=audience, entrenched=p.entrenched or any(e.entrenched for e in places)

@@ -306,7 +306,7 @@ def _watch(table: dict[str, Any]) -> dict[str, Any]:
 
 
 def _strictness(k: Knowledge) -> tuple[int, bool]:
-    return AUDIENCES.index(k.audience), k.entrenched
+    return AUDIENCES.index(k.audience), k.entrenched or k.kind in ("decision", "spec")
 
 
 def _same_place_holds(place: Path, target: Path) -> bool:
