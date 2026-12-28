@@ -60,11 +60,12 @@ import fnmatch
 import os
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from ingest.intake import Limits
+from ingest.gate import DEFAULT_POLICY
+from ingest.intake import Limits, known_keys
 
 __all__ = [
     "AUDIENCES",
@@ -187,42 +188,114 @@ class Profile:
         cls, data: Mapping[str, Any], *, root: str | Path | None = None, source_file: Path | None = None
     ) -> Profile:
         """A profile from parsed TOML; ``root`` is used when the data has none."""
+        known_keys(data, _TOP_LEVEL, "a profile")
         if "name" not in data:
             raise ValueError("a profile needs a name")
-        raw = data.get("raw") or {}
+        name = _text(data, "name", "a profile")
+        raw = _table(data, "raw")
+        _known_keys(raw, RawPlace, "[raw]")
         if "path" not in raw:
-            raise ValueError(f"profile {data['name']!r}: [raw] path is required (where verbatim copies go)")
+            raise ValueError(f"profile {name!r}: [raw] path is required (where verbatim copies go)")
+        _text(raw, "path", "[raw]")
         base = Path(root or ".").expanduser()
-        root_path = Path(data["root"]).expanduser() if data.get("root") else base
+        root_path = Path(_text(data, "root", "a profile")).expanduser() if "root" in data else base
         if not root_path.is_absolute():
             root_path = base / root_path
-        distil = data.get("distil") or {}
-        people = data.get("people") or {}
+        distil, people = _table(data, "distil"), _table(data, "people")
+        known_keys(distil, ("path", "template"), "[distil]")
+        known_keys(people, ("acquaint_project",), "[people]")
         return cls(
-            name=data["name"],
+            name=name,
             root=root_path,
             raw=RawPlace(
                 path=raw["path"],
-                commit=bool(raw.get("commit", False)),
-                never_commit=tuple(raw.get("never_commit", ())),
-                also_read_schemas=tuple(raw.get("also_read_schemas", ())),
-                retention=str(raw.get("retention", "")),
+                commit=_flag(raw, "commit", "[raw]"),
+                never_commit=_strings(raw, "never_commit", "[raw]"),
+                also_read_schemas=_strings(raw, "also_read_schemas", "[raw]"),
+                retention=_text(raw, "retention", "[raw]", empty=True),
             ),
-            distil_path=distil.get("path", ""),
-            template=distil.get("template", ""),
-            knowledge=tuple(Knowledge(**k) for k in data.get("knowledge", ())),
-            acquaint_project=people.get("acquaint_project", ""),
-            gate=_table(data, "gate"),
-            watch=_table(data, "watch"),
+            distil_path=_text(distil, "path", "[distil]", empty=True),
+            template=_text(distil, "template", "[distil]", empty=True),
+            knowledge=_knowledge(data.get("knowledge", ())),
+            acquaint_project=_text(people, "acquaint_project", "[people]", empty=True),
+            gate=_gate(_table(data, "gate")),
+            watch=_watch(_table(data, "watch")),
             lint=_table(data, "lint"),
             limits=Limits.from_dict(_table(data, "limits")),
-            description=data.get("description", ""),
+            description=_text(data, "description", "a profile", empty=True),
             source_file=source_file,
         )
 
 
+#: The keys of a profile itself; each table's own keys are checked where it is read.
+_TOP_LEVEL = ("name", "root", "description", "raw", "distil", "knowledge", "people", "gate", "watch", "lint", "limits")
+
+
+def _known_keys(table: Mapping[str, Any], cls: type, where: str) -> None:
+    known_keys(table, [f.name for f in fields(cls)], where)
+
+
+def _flag(table: Mapping[str, Any], name: str, where: str) -> bool:
+    """A true-or-false setting: ``"false"`` or ``0`` is refused rather than read as true or false."""
+    value = table.get(name, False)
+    if not isinstance(value, bool):
+        raise ValueError(f"{where} {name} must be true or false, not {value!r}")
+    return value
+
+
+def _text(table: Mapping[str, Any], name: str, where: str, *, empty: bool = False) -> str:
+    """A string setting (``empty``: optional, ``""`` when missing); another type is refused, not converted."""
+    value = table.get(name, "") if empty else table[name]
+    if not isinstance(value, str) or not (value.strip() or empty):
+        raise ValueError(f"{where} {name} must be a {'' if empty else 'non-empty '}string, not {value!r}")
+    return value
+
+
+def _strings(table: Mapping[str, Any], name: str, where: str) -> tuple[str, ...]:
+    """A list of strings: one string alone is refused, as it would be read letter by letter."""
+    value = table.get(name, [])
+    if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{where} {name} must be a list of strings, as [\"a\", \"b\"], not {value!r}")
+    return tuple(value)
+
+
+def _knowledge(entries: Any) -> tuple[Knowledge, ...]:
+    """The ``[[knowledge]]`` tables, each with a ``path`` and only the keys :class:`Knowledge` has."""
+    if not isinstance(entries, (list, tuple)) or not all(isinstance(k, Mapping) for k in entries):
+        raise ValueError(f"[[knowledge]] must be a list of tables, each with a path, not {entries!r}")
+    for k in entries:
+        _known_keys(k, Knowledge, "[[knowledge]]")
+        if "path" not in k:
+            raise ValueError(f"[[knowledge]] needs a path in each entry: {dict(k)!r}")
+        _text(k, "path", "[[knowledge]]")
+        _text(k, "description", "[[knowledge]]", empty=True)
+        if "entrenched" in k:
+            _flag(k, "entrenched", "[[knowledge]]")
+    return tuple(Knowledge(**k) for k in entries)
+
+
+def _gate(table: dict[str, Any]) -> dict[str, Any]:
+    """The ``[gate]`` table: only the keys of :data:`ingest.gate.DEFAULT_POLICY`, lists of strings and numbers."""
+    known_keys(table, DEFAULT_POLICY, "[gate]")
+    for name, default in DEFAULT_POLICY.items():
+        if name not in table:
+            continue
+        if isinstance(default, list):
+            _strings(table, name, "[gate]")
+        elif isinstance(table[name], bool) or not isinstance(table[name], (int, float)):
+            raise ValueError(f"[gate] {name} must be a number, not {table[name]!r}")
+    return table
+
+
+def _watch(table: dict[str, Any]) -> dict[str, Any]:
+    """The ``[watch]`` table: open to the keys its readers take, with ``refs`` a list of strings."""
+    if "refs" in table:
+        _strings(table, "refs", "[watch]")
+    return table
+
+
 def _table(data: Mapping[str, Any], name: str) -> dict[str, Any]:
-    table = data.get(name) or {}
+    table = data.get(name, {})
     if not isinstance(table, Mapping):
         raise ValueError(f"[{name}] must be a table, not {table!r}")
     return dict(table)
