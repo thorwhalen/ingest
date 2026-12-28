@@ -117,7 +117,11 @@ def render_digest(
             lines.append(f"- `{r['id']}`: {_cell(r.get('title'))} ({r.get('kind')}, {filing_state(r)})")
     if by_mode["act"]:
         lines += ["", "## Done", ""]
-        lines += [f"- {d.proposal.summary} ({d.proposal.verb} `{d.proposal.target}`)" for d in by_mode["act"]]
+        lines += [
+            f"- {d.proposal.summary} ({d.proposal.verb} `{d.proposal.target}`)"
+            + (f" [{'; '.join(d.notes)}]" if d.notes else "")
+            for d in by_mode["act"]
+        ]
     if by_mode["digest"]:
         lines += ["", "## To know", ""]
         for d in by_mode["digest"]:

@@ -19,7 +19,6 @@ import dataclasses
 import hashlib
 import json
 import os
-import re
 import shlex
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
@@ -32,7 +31,7 @@ from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
 from ingest import uploads as _uploads
-from ingest.gate import Decision, Proposal, decide
+from ingest.gate import Decision, Proposal, decide, said_only_yes, said_yes_or_no
 from ingest.intake import DayCount, JsonLines, Limits, came_first, check_size, event
 from ingest.intake import usage as _usage
 from ingest.items import Item, OverQuota, TooLarge, items_from_payload, now_iso, one_item, slugify
@@ -1124,12 +1123,6 @@ def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
     }
 
 
-#: "no, thanks" and "**No**." are a no; "no problem, go ahead" and "No. 2 is new" are not.
-_YES_OR_NO = re.compile(
-    r"\W*(yes|y|no|n)(?=[*_\x22')]*(?:\s*[,;:!(]|\s*\.(?!\w|\s*\d)|\s+[-\u2013\u2014]|\s*$))", re.I
-)
-
-
 def _is_open_question(key: str, record_id: str, store: MutableMapping[str, bytes]) -> bool:
     """Whether asking now if the source of a record changed back would be the question ``key``."""
     record = _record.read_record(record_id, store=store)
@@ -1162,7 +1155,7 @@ def _answer(key: str, reply: str, p: Profile) -> dict[str, Any]:
         return _fail("not_found", f"no ask {key!r}")
     done = ""
     if asked["proposal"].get("duplicate"):
-        record, said = asked["proposal"]["target"], _YES_OR_NO.match(reply)
+        record, said = asked["proposal"]["target"], said_yes_or_no(reply)
         if not said:
             return _fail(
                 "invalid",
@@ -1171,7 +1164,7 @@ def _answer(key: str, reply: str, p: Profile) -> dict[str, Any]:
         if asked.get("reopened"):
             return _fail("invalid", f"ask {key} was answered yes already: {record} was put back to integrate")
         done = ": not integrated again"
-        if said[1].lower().startswith("y"):
+        if said == "yes":
             store = _store(p)
             back = asked["proposal"].get("target_kind") == _SOURCE
             try:
@@ -1188,6 +1181,12 @@ def _answer(key: str, reply: str, p: Profile) -> dict[str, Any]:
                 _write_index(p, store)
                 ledger[key] = {**asked, "reopened": now_iso()}
                 done = f": {record} is to integrate again"
+    if not done:
+        done = (
+            ": the gate does this change when it is proposed again"
+            if said_only_yes(reply)
+            else ": the gate only tells this change from now on (answer again with yes alone to have it done)"
+        )
     entry = _answer_ask(key, reply, asks=ledger)
     return {"ok": True, "summary": f"ask {key} answered{done}", "ask": dict(entry)}
 
