@@ -228,7 +228,19 @@ class Profile:
 
 
 #: The keys of a profile itself; each table's own keys are checked where it is read.
-_TOP_LEVEL = ("name", "root", "description", "raw", "distil", "knowledge", "people", "gate", "watch", "lint", "limits")
+_TOP_LEVEL = (
+    "name",
+    "root",
+    "description",
+    "raw",
+    "distil",
+    "knowledge",
+    "people",
+    "gate",
+    "watch",
+    "lint",
+    "limits",
+)
 
 
 def _known_keys(table: Mapping[str, Any], cls: type, where: str) -> None:
@@ -255,7 +267,7 @@ def _strings(table: Mapping[str, Any], name: str, where: str) -> tuple[str, ...]
     """A list of strings: one string alone is refused, as it would be read letter by letter."""
     value = table.get(name, [])
     if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
-        raise ValueError(f"{where} {name} must be a list of strings, as [\"a\", \"b\"], not {value!r}")
+        raise ValueError(f'{where} {name} must be a list of strings, as ["a", "b"], not {value!r}')
     return tuple(value)
 
 
