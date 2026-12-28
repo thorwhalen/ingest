@@ -99,13 +99,15 @@ _REFUSING = frozenset("no not nope nah never don dont won t cancel stop hold wai
 _AGREEING_SIGNS = frozenset("\U0001f44d\U0001f44c\u2705")
 _NEUTRAL_SIGNS = frozenset("\U0001f64f\ufe0f") | {chr(c) for c in range(0x1F3FB, 0x1F400)}
 _NO_TROUBLE = re.compile(r"\bno (?:problem|worries)\b")
-#: A face drawn with punctuation that is not glad (":(", "-_-", ";)"); glad ones (":)", ":-)") pass.
-_FACE = re.compile(r"[:;=8]['\u2019]?-?[(\[/\\|]|[)\]/\\|]['\u2019]?-?[:;=]|;-?\)|[-^;>]_+[-^;<]")
+#: Glad faces drawn with punctuation (":)", ":-)", "(:", "=)"); they are taken out before the punctuation is read.
+_GLAD = re.compile(r"[:=]-?\)|\(-?[:=]")
 #: A question, or dots that trail off.
 _DOUBT = re.compile(r"[?\uff1f\u00bf\u203d\u2047-\u2049\u2025\u2026]|\.\s*\.")
 #: Words after which a refusing word limits the yes rather than refuses it ("yes, but not the title").
 _LIMITS = frozenset("but except only if unless".split())
-_PUNCTUATION = re.compile(r"[\s.,;:!*_\x22'()\u201c\u201d\u2018\u2019\u00ab\u00bb-]")
+#: The only punctuation a plain yes may hold: any other (":", ";", "(", "_", "-", "'"...) can draw a face or a
+#: sign and keeps a reply from being plain.
+_PUNCTUATION = re.compile(r"[\s.,!*\x22\u201c\u201d\u00ab\u00bb]")
 
 
 def read_answer(reply: Any) -> str:
@@ -125,11 +127,11 @@ def read_answer(reply: Any) -> str:
     text = _NO_TROUBLE.sub("ok", reply.lower())
     seq = re.findall(r"[^\W_]+", text)
     words = set(seq)
-    signs = set(_PUNCTUATION.sub("", re.sub(r"[^\W_]+", "", text)))
+    signs = set(_PUNCTUATION.sub("", re.sub(r"[^\W_]+", "", _GLAD.sub("", text))))
     doubtful = bool(_DOUBT.search(text))
     agrees = bool(_AGREEING & words or _AGREEING_SIGNS & signs)
     plain = words <= _PLAIN and signs <= _AGREEING_SIGNS | _NEUTRAL_SIGNS
-    if agrees and plain and not doubtful and not _FACE.search(text):
+    if agrees and plain and not doubtful:
         return "yes"
     said = said_yes_or_no(reply)
     if said == "no":

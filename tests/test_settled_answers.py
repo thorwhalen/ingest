@@ -23,7 +23,7 @@ PLAIN_YES = [
     "OK, go ahead", "okay", "sure", "Sure, go ahead", "go ahead", "no problem, go ahead", "No problem", "yep",
     "yeah, do it", "Yes thanks", "Yes \U0001f44d", "Yes!\nThanks", "sounds good", "of course", "please do",
     "yes, apply it", "Approved.", "agreed", "\U0001f44d", "alright", "LGTM", "accepted", "yes \u2705",
-    "Yes \U0001f44d\U0001f3fd",
+    "Yes \U0001f44d\U0001f3fd", "yes :)", "ok :-)", "ok :):)",
 ]
 #: Replies that limit, change, refuse or do not say: told with their words, never done.
 TOLD = [
@@ -36,7 +36,8 @@ TOLD = [
     "sure...", "great\u2026", "confirm the change", "approve", "ok so so", "do this and that", "Do not update",
     "OK no thanks", "Fine, no", "No problem, keep it", "Sure, not now", "\U0001f64f",
     "ok :(", "yes :(", "sure :-(", "fine ):", "ok :'(", "ok -_-", "sure ;_;", "yes ;)", "ok :((", "ok..", "yes. . .",
-    "ok\uff1f", "\u00bfok",
+    "ok\uff1f", "\u00bfok", "ok ._.", "ok -.-", "ok ;-;", "ok ,_,", "ok '_'", "ok : (", "ok :- (", "ok (;", "ok ;;",
+    "ok '-'", "(no) yes",
 ]
 
 
