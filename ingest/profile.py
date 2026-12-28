@@ -180,6 +180,7 @@ class Profile:
         ``..`` as the disk takes it, and a name spelt in another case where the disk ignores case).
         A change there is seen from each of them, so the strictest of them decides who reads it.
         """
+
         def most_specific(found: list[tuple[Knowledge, Path]]) -> Knowledge | None:
             return max(found, key=lambda f: (len(f[1].parts), _strictness(f[0])), default=(None,))[0]
 
@@ -189,9 +190,15 @@ class Profile:
         if follow_links:
             real = Path(os.path.realpath(self.resolve(target)))
             reached = [(k, Path(os.path.realpath(kp))) for k, kp in places]
-            held.append(most_specific([
-                (k, kp) for k, kp in reached if real == kp or kp in real.parents or _same_place_holds(kp, real)
-            ]))
+            held.append(
+                most_specific(
+                    [
+                        (k, kp)
+                        for k, kp in reached
+                        if real == kp or kp in real.parents or _same_place_holds(kp, real)
+                    ]
+                )
+            )
         return tuple(dict.fromkeys(k for k in held if k is not None))
 
     @classmethod

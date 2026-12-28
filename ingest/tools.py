@@ -214,11 +214,18 @@ def _completer(profile: Profile, *, unplaced: set[str] | None = None):
             return p
         firm = next((e for e in places if e.kind in _FIRM_KINDS), None)  # one way in is a decision: it is one
         kind = (
-            firm.kind if firm else k.kind if p.target_kind == "notes" or k.kind in _FIRM_KINDS else p.target_kind
+            firm.kind
+            if firm
+            else k.kind
+            if p.target_kind == "notes" or k.kind in _FIRM_KINDS
+            else p.target_kind
         )
         audience = max(p.audience, k.audience, key=lambda a: strict.get(a, 2))
         return dataclasses.replace(
-            p, target_kind=kind, audience=audience, entrenched=p.entrenched or any(e.entrenched for e in places)
+            p,
+            target_kind=kind,
+            audience=audience,
+            entrenched=p.entrenched or any(e.entrenched for e in places),
         )
 
     return complete
