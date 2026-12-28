@@ -23,7 +23,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-__all__ = ["UnsafePlace", "check_commit_place", "gitignore_line", "github_visibility"]
+__all__ = ["UnsafePlace", "check_commit_place", "gitignore_line", "github_visibility", "ignore_all", "ignores_all"]
 
 
 class UnsafePlace(RuntimeError):
@@ -33,6 +33,34 @@ class UnsafePlace(RuntimeError):
 def gitignore_line(name: str) -> str:
     """A ``.gitignore`` line that matches exactly this file name in its folder (special characters escaped)."""
     return "/" + re.sub(r"([\\ #!*?\[\]])", r"\\\1", name)
+
+
+#: Lines of a ``.gitignore`` that match every file below it.
+_ALL = frozenset({"*", "/*", "**", "/**"})
+_IGNORE_ALL = "# ingest: this place is not committed (profile [raw] commit = false)\n*\n"
+
+
+def ignores_all(text: str) -> bool:
+    """Whether a ``.gitignore`` with this text keeps every file below it out of git.
+
+    It must hold a line that matches everything, with no exception (``!``) after it.
+
+    >>> ignores_all(".DS_Store\\n*\\n"), ignores_all(".DS_Store\\n"), ignores_all("*\\n!notes.md\\n")
+    (True, False, False)
+    """
+    lines = [line.rstrip(" \t\r") for line in text.split("\n")]
+    last = max((i for i, line in enumerate(lines) if line in _ALL), default=None)
+    return last is not None and not any(line.startswith("!") for line in lines[last + 1 :])
+
+
+def ignore_all(folder: Path) -> Path:
+    """Make ``folder``'s ``.gitignore`` keep every file below it out of git; its own lines stay, a ``*`` is added after them."""
+    path = Path(folder) / ".gitignore"
+    text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    if not ignores_all(text):
+        with path.open("a", encoding="utf-8", newline="") as f:
+            f.write(("" if not text or text.endswith("\n") else "\n") + _IGNORE_ALL)
+    return path
 
 
 def _git(path: Path, *args: str) -> str:

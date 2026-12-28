@@ -159,9 +159,7 @@ def _guard_place(profile: Profile) -> None:
         guard.check_commit_place(root)
     else:
         root.mkdir(parents=True, exist_ok=True)
-        ignore = root / ".gitignore"
-        if not ignore.exists():
-            ignore.write_text("# ingest: this place is not committed (profile [raw] commit = false)\n*\n")
+        guard.ignore_all(root)
 
 
 def _guard_file(names: list[str]) -> dict[str, bytes]:
