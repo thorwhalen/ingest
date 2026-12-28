@@ -169,23 +169,30 @@ class Profile:
         return k.audience if k else "private"
 
     def knowledge_of(self, target: str, *, follow_links: bool = True) -> Knowledge | None:
-        """The knowledge entry that holds a target path (the most specific), or None.
+        """The knowledge entry that holds a target path, or None: of :meth:`places_of`, the one read most widely."""
+        return max(self.places_of(target, follow_links=follow_links), key=_strictness, default=None)
 
-        The path is taken as the file system reaches it: ``..`` resolved, and with ``follow_links``
-        (default) links followed and a name spelt in another case found where the disk ignores case.
-        Only when no entry holds the place it reaches is it looked up as spelt, ``..`` resolved.
+    def places_of(self, target: str, *, follow_links: bool = True) -> tuple[Knowledge, ...]:
+        """The knowledge entries that hold a target path, one for each way the path reaches a place.
+
+        As spelt (``..`` resolved as text), the most specific entry holding it; with ``follow_links``
+        (default) also the most specific holding the place the file system reaches (links followed,
+        ``..`` as the disk takes it, and a name spelt in another case where the disk ignores case).
+        A change there is seen from each of them, so the strictest of them decides who reads it.
         """
+        def most_specific(found: list[tuple[Knowledge, Path]]) -> Knowledge | None:
+            return max(found, key=lambda f: (len(f[1].parts), _strictness(f[0])), default=(None,))[0]
+
         spelt = Path(os.path.normpath(self.resolve(target)))
         places = [(k, Path(os.path.normpath(self.resolve(k.path)))) for k in self.knowledge]
+        held = [most_specific([(k, kp) for k, kp in places if spelt == kp or kp in spelt.parents])]
         if follow_links:
-            real = Path(os.path.realpath(spelt))
+            real = Path(os.path.realpath(self.resolve(target)))
             reached = [(k, Path(os.path.realpath(kp))) for k, kp in places]
-            found = [(k, kp) for k, kp in reached if real == kp or kp in real.parents]
-            found = found or [(k, kp) for k, kp in reached if _same_place_holds(kp, real)]
-            if found:
-                return max(found, key=lambda f: len(str(f[1])))[0]
-        found = [(k, kp) for k, kp in places if spelt == kp or kp in spelt.parents]
-        return max(found, key=lambda f: len(str(f[1])))[0] if found else None
+            held.append(most_specific([
+                (k, kp) for k, kp in reached if real == kp or kp in real.parents or _same_place_holds(kp, real)
+            ]))
+        return tuple(dict.fromkeys(k for k in held if k is not None))
 
     @classmethod
     def from_dict(
@@ -296,6 +303,10 @@ def _watch(table: dict[str, Any]) -> dict[str, Any]:
     if "refs" in table:
         _strings(table, "refs", "[watch]")
     return table
+
+
+def _strictness(k: Knowledge) -> tuple[int, bool]:
+    return AUDIENCES.index(k.audience), k.entrenched
 
 
 def _same_place_holds(place: Path, target: Path) -> bool:

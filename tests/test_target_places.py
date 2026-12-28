@@ -2,6 +2,7 @@
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
@@ -74,3 +75,61 @@ def test_the_gate_says_when_no_knowledge_place_holds_a_target(hub):
     assert any("no knowledge place" in n for n in notes["add a step"])
     assert not any("no knowledge place" in n for n in notes["add a note"])
     assert "no knowledge place" in out["text"]
+
+
+def _link(link, to):
+    try:
+        os.symlink(to, link)
+    except OSError:
+        pytest.skip("no symlinks here")
+
+
+def test_a_file_seen_from_a_shared_place_through_a_link_stays_shared(tmp_path):
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "notes" / "x.md").write_text("x")
+    _link(tmp_path / "shared" / "x.md", tmp_path / "notes" / "x.md")
+    (tmp_path / "notes" / "team").mkdir()
+    _link(tmp_path / "shared" / "team", tmp_path / "notes" / "team")
+    p = _profile(tmp_path)
+    assert p.audience_of("shared/x.md") == "shared"
+    assert p.audience_of("shared/team/new.md") == "shared"
+    assert p.audience_of("notes/x.md") == "private"
+
+
+def test_dot_dot_after_a_link_is_taken_as_the_disk_takes_it(tmp_path):
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "shared" / "sub").mkdir(parents=True)
+    _link(tmp_path / "notes" / "team", tmp_path / "shared" / "sub")
+    assert _profile(tmp_path).audience_of("notes/team/../menu.md") == "shared"
+
+
+def test_two_entries_reaching_one_folder_take_the_stricter(tmp_path):
+    (tmp_path / "shared").mkdir()
+    _link(tmp_path / "notes", tmp_path / "shared")
+    assert _profile(tmp_path).audience_of("shared/x.md") == "shared"
+    assert _profile(tmp_path).audience_of("notes/x.md") == "shared"
+
+
+def test_on_a_disk_that_ignores_case_a_nested_place_spelt_otherwise_is_found(tmp_path, monkeypatch):
+    (tmp_path / "notes" / "pub").mkdir(parents=True)
+    p = Profile.from_dict({"name": "demo", "raw": {"path": "comms"}, "knowledge": [
+        {"path": "notes"}, {"path": "notes/pub", "audience": "public"}]}, root=tmp_path)
+
+    def folded(path):
+        path = os.path.abspath(path)
+        return path if not path.startswith(str(tmp_path)) else str(tmp_path) + path[len(str(tmp_path)):].lower()
+
+    monkeypatch.setattr(Path, "exists", lambda self, **kw: os.path.lexists(folded(self)))
+    monkeypatch.setattr(os.path, "samefile", lambda a, b: os.stat(folded(a)) == os.stat(folded(b)))
+    assert p.audience_of("notes/PUB/x.md") == "public"
+
+
+def test_the_note_goes_to_the_change_whose_target_no_place_holds_not_to_another_with_its_key(hub):
+    out = tools.gate(json.dumps([
+        {"verb": "extends", "target": "notes/plan.md", "summary": "inside", "key": "same"},
+        {"verb": "extends", "target": "elsewhere/plan.md", "summary": "outside", "key": "same"},
+    ]), "demo")
+    notes = {d["summary"]: d["notes"] for d in out["decisions"]}
+    assert not any("no knowledge place" in n for n in notes["inside"])
+    assert any("no knowledge place" in n for n in notes["outside"])

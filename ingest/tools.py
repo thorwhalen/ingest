@@ -197,21 +197,22 @@ _NO_PLACE = "no knowledge place of the profile holds this target: taken as priva
 def _completer(profile: Profile, *, unplaced: set[str] | None = None):
     """Fill a proposal with what the profile knows about its target, keeping the stricter value.
 
-    The keys of proposals whose target (a path) no knowledge entry holds are added to ``unplaced``.
+    The completed proposals whose target (a path) no knowledge entry holds are added to ``unplaced`` (by ``id``).
     """
     strict = {"private": 0, "shared": 1, "public": 2}
 
     def complete(p: Proposal) -> Proposal:
+        places = profile.places_of(str(Path(p.target).expanduser()))
         k = profile.knowledge_of(str(Path(p.target).expanduser()))
         p = dataclasses.replace(p, target=_display_path(profile, p.target))
         if k is None:
             if unplaced is not None and p.target_kind not in ("record", _SOURCE):
-                unplaced.add(p.key)
+                unplaced.add(id(p))
             return p
         kind = k.kind if p.target_kind == "notes" or k.kind in ("decision", "spec") else p.target_kind
         audience = max(p.audience, k.audience, key=lambda a: strict.get(a, 2))
         return dataclasses.replace(
-            p, target_kind=kind, audience=audience, entrenched=p.entrenched or k.entrenched
+            p, target_kind=kind, audience=audience, entrenched=p.entrenched or any(e.entrenched for e in places)
         )
 
     return complete
@@ -938,12 +939,12 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
         ledger = _asks(p)
         expired = expire_asks(asks=ledger)
         try:
-            unplaced: set[str] = set()
+            unplaced: set[int] = set()
             decisions = decide(
                 proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p, unplaced=unplaced)
             )
             decisions = [
-                dataclasses.replace(d, notes=(*d.notes, _NO_PLACE)) if d.proposal.key in unplaced else d
+                dataclasses.replace(d, notes=(*d.notes, _NO_PLACE)) if id(d.proposal) in unplaced else d
                 for d in decisions
             ]
         except (TypeError, ValueError) as e:
