@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -97,6 +98,7 @@ def test_a_file_seen_from_a_shared_place_through_a_link_stays_shared(tmp_path):
     assert p.audience_of("notes/x.md") == "private"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows takes .. from the path's text before any link")
 def test_dot_dot_after_a_link_is_taken_as_the_disk_takes_it(tmp_path):
     (tmp_path / "notes").mkdir()
     (tmp_path / "shared" / "sub").mkdir(parents=True)
