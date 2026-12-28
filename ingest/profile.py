@@ -64,6 +64,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from ingest.gate import DEFAULT_POLICY
 from ingest.intake import Limits, known_keys
 
 __all__ = [
@@ -197,7 +198,7 @@ class Profile:
             raise ValueError(f"profile {name!r}: [raw] path is required (where verbatim copies go)")
         _text(raw, "path", "[raw]")
         base = Path(root or ".").expanduser()
-        root_path = Path(_text(data, "root", "a profile")).expanduser() if data.get("root") else base
+        root_path = Path(_text(data, "root", "a profile")).expanduser() if "root" in data else base
         if not root_path.is_absolute():
             root_path = base / root_path
         distil, people = _table(data, "distil"), _table(data, "people")
@@ -217,8 +218,8 @@ class Profile:
             template=_text(distil, "template", "[distil]", empty=True),
             knowledge=_knowledge(data.get("knowledge", ())),
             acquaint_project=_text(people, "acquaint_project", "[people]", empty=True),
-            gate=_table(data, "gate"),
-            watch=_table(data, "watch"),
+            gate=_gate(_table(data, "gate")),
+            watch=_watch(_table(data, "watch")),
             lint=_table(data, "lint"),
             limits=Limits.from_dict(_table(data, "limits")),
             description=_text(data, "description", "a profile", empty=True),
@@ -245,7 +246,7 @@ def _flag(table: Mapping[str, Any], name: str, where: str) -> bool:
 def _text(table: Mapping[str, Any], name: str, where: str, *, empty: bool = False) -> str:
     """A string setting (``empty``: optional, ``""`` when missing); another type is refused, not converted."""
     value = table.get(name, "") if empty else table[name]
-    if not isinstance(value, str) or not (value or empty):
+    if not isinstance(value, str) or not (value.strip() or empty):
         raise ValueError(f"{where} {name} must be a {'' if empty else 'non-empty '}string, not {value!r}")
     return value
 
@@ -267,13 +268,34 @@ def _knowledge(entries: Any) -> tuple[Knowledge, ...]:
         if "path" not in k:
             raise ValueError(f"[[knowledge]] needs a path in each entry: {dict(k)!r}")
         _text(k, "path", "[[knowledge]]")
+        _text(k, "description", "[[knowledge]]", empty=True)
         if "entrenched" in k:
             _flag(k, "entrenched", "[[knowledge]]")
     return tuple(Knowledge(**k) for k in entries)
 
 
+def _gate(table: dict[str, Any]) -> dict[str, Any]:
+    """The ``[gate]`` table: only the keys of :data:`ingest.gate.DEFAULT_POLICY`, lists of strings and numbers."""
+    known_keys(table, DEFAULT_POLICY, "[gate]")
+    for name, default in DEFAULT_POLICY.items():
+        if name not in table:
+            continue
+        if isinstance(default, list):
+            _strings(table, name, "[gate]")
+        elif isinstance(table[name], bool) or not isinstance(table[name], (int, float)):
+            raise ValueError(f"[gate] {name} must be a number, not {table[name]!r}")
+    return table
+
+
+def _watch(table: dict[str, Any]) -> dict[str, Any]:
+    """The ``[watch]`` table: open to the keys its readers take, with ``refs`` a list of strings."""
+    if "refs" in table:
+        _strings(table, "refs", "[watch]")
+    return table
+
+
 def _table(data: Mapping[str, Any], name: str) -> dict[str, Any]:
-    table = data.get(name) or {}
+    table = data.get(name, {})
     if not isinstance(table, Mapping):
         raise ValueError(f"[{name}] must be a table, not {table!r}")
     return dict(table)

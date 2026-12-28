@@ -97,3 +97,30 @@ def test_retention_is_a_string(retention):
 def test_a_misspelt_path_is_named():
     with pytest.raises(ValueError, match="paht"):
         Profile.from_dict({"name": "demo", "raw": {"paht": "comms"}}, root="/tmp/hub")
+
+
+@pytest.mark.parametrize("gate", [{"ask_audiences": "shared"}, {"entrenched_kind": ["plan"]}, {"max_asks": "5"},
+                                  {"max_asks": True}, {"digest_kinds": [1]}])
+def test_the_gate_table_is_checked(gate):
+    with pytest.raises(ValueError, match=r"\[gate\]"):
+        Profile.from_dict({"name": "demo", "raw": {"path": "comms"}, "gate": gate}, root="/tmp/hub")
+
+
+def test_a_documented_gate_table_loads():
+    gate = {"ask_confidence": 0.5, "max_asks": 5, "ask_expiry_days": 7, "entrenched_kinds": ["decision", "spec"],
+            "digest_kinds": ["skill"], "ask_audiences": ["shared", "public"]}
+    assert Profile.from_dict({"name": "demo", "raw": {"path": "comms"}, "gate": gate}, root="/tmp/hub").gate == gate
+
+
+@pytest.mark.parametrize("data", [{"limits": 0}, {"gate": []}, {"lint": False}, {"distil": False}, {"watch": ""},
+                                  {"root": ""}, {"root": False}, {"watch": {"refs": "github:example/demo"}}])
+def test_an_empty_or_false_table_or_value_is_refused_not_taken_as_absent(data):
+    with pytest.raises(ValueError):
+        Profile.from_dict({"name": "demo", "raw": {"path": "comms"}, **data}, root="/tmp/hub")
+
+
+def test_a_path_of_spaces_and_a_description_of_another_type_are_refused():
+    with pytest.raises(ValueError, match="path"):
+        _profile({"path": "  "})
+    with pytest.raises(ValueError, match="description"):
+        _profile(knowledge=[{"path": "kb", "description": 3}])
