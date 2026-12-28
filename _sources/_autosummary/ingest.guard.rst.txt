@@ -11,6 +11,8 @@ ingest.guard
       check_commit_place
       gitignore_line
       github_visibility
+      ignore_all
+      ignores_all
    
    .. rubric:: Exceptions
 

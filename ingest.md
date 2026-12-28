@@ -1,4 +1,4 @@
-> built 2026-12-28 17:01 UTC from deed8bd (main) · ingest 0.0.18. Details: build_info.json
+> built 2026-12-28 17:06 UTC from e334ce0 (main) · ingest 0.0.19. Details: build_info.json
 
 # index.html.md
 
@@ -586,10 +586,12 @@ every time something is filed, never left to prose:
 
 ### Functions
 
-| [`check_commit_place`](_autosummary/ingest.guard.html.md#ingest.guard.check_commit_place)(path, \*[, visibility])   | Refuse (`UnsafePlace`) unless `path` is in a private repository; return the visibility.             |
-|-----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
-| [`gitignore_line`](_autosummary/ingest.guard.html.md#ingest.guard.gitignore_line)(name)                         | A `.gitignore` line that matches exactly this file name in its folder (special characters escaped). |
-| [`github_visibility`](_autosummary/ingest.guard.html.md#ingest.guard.github_visibility)(path)                      | The visibility (`PRIVATE`, `INTERNAL`, `PUBLIC`) of the GitHub repository holding `path`.           |
+| [`check_commit_place`](_autosummary/ingest.guard.html.md#ingest.guard.check_commit_place)(path, \*[, visibility])   | Refuse (`UnsafePlace`) unless `path` is in a private repository; return the visibility.                          |
+|-----------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|
+| [`gitignore_line`](_autosummary/ingest.guard.html.md#ingest.guard.gitignore_line)(name)                         | A `.gitignore` line that matches exactly this file name in its folder (special characters escaped).              |
+| [`github_visibility`](_autosummary/ingest.guard.html.md#ingest.guard.github_visibility)(path)                      | The visibility (`PRIVATE`, `INTERNAL`, `PUBLIC`) of the GitHub repository holding `path`.                        |
+| [`ignore_all`](_autosummary/ingest.guard.html.md#ingest.guard.ignore_all)(folder)                           | Make `folder`'s `.gitignore` keep every file below it out of git; its own lines stay, a `*` is added after them. |
+| [`ignores_all`](_autosummary/ingest.guard.html.md#ingest.guard.ignores_all)(text)                            | Whether a `.gitignore` with this text keeps every file below it out of git.                                      |
 
 ### Exceptions
 
@@ -624,6 +626,29 @@ A `.gitignore` line that matches exactly this file name in its folder (special c
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### ingest.guard.ignore_all(folder)
+
+Make `folder`’s `.gitignore` keep every file below it out of git; its own lines stay, a `*` is added after them.
+
+Raises [`UnsafePlace`](_autosummary/ingest.guard.html.md#ingest.guard.UnsafePlace) when the `.gitignore` is a link or not a file: git does not read a linked one.
+
+* **Return type:**
+  [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
+
+### ingest.guard.ignores_all(text)
+
+Whether a `.gitignore` with this text keeps every file below it out of git.
+
+It must hold a line that matches everything, with no exception (`!`) after it.
+
+```pycon
+>>> ignores_all(".DS_Store\n*\n"), ignores_all(".DS_Store\n"), ignores_all("*\n!notes.md\n")
+(True, False, False)
+```
+
+* **Return type:**
+  [`bool`](https://docs.python.org/3/builtins/functions.html#bool)
 
 
 # _autosummary/ingest.intake.html.md
@@ -2452,18 +2477,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-28 17:01 UTC** from commit deed8bd on branch main, for **ingest 0.0.18** (from pyproject.toml).
+This documentation was built on **2026-12-28 17:06 UTC** from commit e334ce0 on branch main, for **ingest 0.0.19** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.18) is behind the latest release on PyPI (0.0.19): `pip install ingest` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | deed8bd1fd933800fefad15cc281af61b2121b51 |
+| Commit              | e334ce02b72e89ab9a1ce12973238d6aefae1bf0 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2474,9 +2497,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 52342516544                                                                   |
+| Run          | 52343286151                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | deed8bd1fd933800fefad15cc281af61b2121b51 (in the history of the built commit) |
+| Event commit | e334ce02b72e89ab9a1ce12973238d6aefae1bf0 (in the history of the built commit) |
 
 ## Tools
 
@@ -2501,13 +2524,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.19, newer than the documented version (0.0.18).
+Latest release: 0.0.19, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout deed8bd1fd933800fefad15cc281af61b2121b51
+git checkout e334ce02b72e89ab9a1ce12973238d6aefae1bf0
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

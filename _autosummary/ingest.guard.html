@@ -44,7 +44,7 @@
   <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
 <link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../_static/documentation_options.js?v=8bafd125"></script>
+    <script src="../_static/documentation_options.js?v=2fd7553c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.18" />
+  <meta name="docsearch:version" content="0.0.19" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -428,6 +428,12 @@ repository, no remote, no <code class="docutils literal notranslate"><span class
 <tr class="row-odd"><td><p><a class="reference internal" href="#ingest.guard.github_visibility" title="ingest.guard.github_visibility"><code class="xref py py-obj docutils literal notranslate"><span class="pre">github_visibility</span></code></a>(path)</p></td>
 <td><p>The visibility (<code class="docutils literal notranslate"><span class="pre">PRIVATE</span></code>, <code class="docutils literal notranslate"><span class="pre">INTERNAL</span></code>, <code class="docutils literal notranslate"><span class="pre">PUBLIC</span></code>) of the GitHub repository holding <code class="docutils literal notranslate"><span class="pre">path</span></code>.</p></td>
 </tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.guard.ignore_all" title="ingest.guard.ignore_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ignore_all</span></code></a>(folder)</p></td>
+<td><p>Make <code class="docutils literal notranslate"><span class="pre">folder</span></code>'s <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> keep every file below it out of git; its own lines stay, a <code class="docutils literal notranslate"><span class="pre">*</span></code> is added after them.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.guard.ignores_all" title="ingest.guard.ignores_all"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ignores_all</span></code></a>(text)</p></td>
+<td><p>Whether a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> with this text keeps every file below it out of git.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -477,6 +483,34 @@ repository, no remote, no <code class="docutils literal notranslate"><span class
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.guard.ignore_all">
+<span class="sig-prename descclassname"><span class="pre">ingest.guard.</span></span><span class="sig-name descname"><span class="pre">ignore_all</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/guard.html#ignore_all"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.guard.ignore_all" title="Link to this definition">#</a></dt>
+<dd><p>Make <code class="docutils literal notranslate"><span class="pre">folder</span></code>’s <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> keep every file below it out of git; its own lines stay, a <code class="docutils literal notranslate"><span class="pre">*</span></code> is added after them.</p>
+<p>Raises <a class="reference internal" href="#ingest.guard.UnsafePlace" title="ingest.guard.UnsafePlace"><code class="xref py py-class docutils literal notranslate"><span class="pre">UnsafePlace</span></code></a> when the <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> is a link or not a file: git does not read a linked one.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">Path</span></code></a></span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.guard.ignores_all">
+<span class="sig-prename descclassname"><span class="pre">ingest.guard.</span></span><span class="sig-name descname"><span class="pre">ignores_all</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">text</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/guard.html#ignores_all"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.guard.ignores_all" title="Link to this definition">#</a></dt>
+<dd><p>Whether a <code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> with this text keeps every file below it out of git.</p>
+<p>It must hold a line that matches everything, with no exception (<code class="docutils literal notranslate"><span class="pre">!</span></code>) after it.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">ignores_all</span><span class="p">(</span><span class="s2">".DS_Store</span><span class="se">\n</span><span class="s2">*</span><span class="se">\n</span><span class="s2">"</span><span class="p">),</span> <span class="n">ignores_all</span><span class="p">(</span><span class="s2">".DS_Store</span><span class="se">\n</span><span class="s2">"</span><span class="p">),</span> <span class="n">ignores_all</span><span class="p">(</span><span class="s2">"*</span><span class="se">\n</span><span class="s2">!notes.md</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
+<span class="go">(True, False, False)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">bool</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -534,6 +568,8 @@ repository, no remote, no <code class="docutils literal notranslate"><span class
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.guard.check_commit_place"><code class="docutils literal notranslate"><span class="pre">check_commit_place()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.guard.github_visibility"><code class="docutils literal notranslate"><span class="pre">github_visibility()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.guard.gitignore_line"><code class="docutils literal notranslate"><span class="pre">gitignore_line()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.guard.ignore_all"><code class="docutils literal notranslate"><span class="pre">ignore_all()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.guard.ignores_all"><code class="docutils literal notranslate"><span class="pre">ignores_all()</span></code></a></li>
 </ul>
   </nav></div>
 
