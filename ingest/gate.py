@@ -41,6 +41,7 @@ and an ask unanswered after ``ask_expiry_days`` resolves to its default.
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
@@ -54,12 +55,28 @@ __all__ = [
     "Proposal",
     "decide",
     "default_rule",
+    "said_yes_or_no",
 ]
 
 VERBS = ("new", "confirms", "refines", "extends", "contradicts", "supersedes", "noop")
 MODES = ("act", "digest", "ask")
 WEIGHTS = ("low", "medium", "high")
 _WEIGHT_RANK = {w: i for i, w in enumerate(WEIGHTS)}
+
+#: "no, thanks" and "**No**." are a no; "no problem, go ahead" and "No. 2 is new" are not.
+_YES_OR_NO = re.compile(
+    r"\W*(yes|y|no|n)(?=[*_\x22')]*(?:\s*[,;:!(]|\s*\.(?!\w|\s*\d)|\s+[-\u2013\u2014]|\s*$))", re.I
+)
+
+
+def said_yes_or_no(reply: str) -> str | None:
+    """``"yes"`` or ``"no"`` when a reply opens with one of them alone (before a comma, a stop or a dash), else ``None``.
+
+    >>> said_yes_or_no("No, keep it"), said_yes_or_no("no problem, go ahead")
+    ('no', None)
+    """
+    said = _YES_OR_NO.match(reply or "")
+    return None if said is None else ("yes" if said[1].lower().startswith("y") else "no")
 
 #: The default policy; a profile's ``[gate]`` table overrides any key.
 DEFAULT_POLICY: Mapping[str, Any] = {
@@ -202,7 +219,8 @@ def decide(
 
     ``overrides`` is a profile's ``[gate]`` table. ``asked`` maps the keys of earlier asks to
     their ledger entries: an open one is not asked again, an answered or expired one is
-    settled (its answer or default stands) and is never reopened. ``complete`` fills what
+    settled (its answer or default stands) and is never reopened: only an answer that opens
+    with a plain yes makes it ``act``; any other is told in the digest, with the answer. ``complete`` fills what
     the profile knows about a proposal's target (its kind, audience, entrenchment) before
     the rule runs, so the agent never has to repeat it. ``policy`` replaces :func:`default_rule`.
     """
@@ -222,9 +240,12 @@ def decide(
             if state == "open":
                 mode, notes = "digest", (f"asked on {str(earlier.get('asked_at', ''))[:10]}: still open",)
             elif state == "answered":
-                # a yes about a duplicate was acted on when it was given, and a no is nothing to do
-                mode = "digest" if p.duplicate else "act"
-                notes = (f"settled: the owner answered {earlier.get('answer', '')!r}",)
+                # Only a yes is done: a no, or any answer that is not a plain yes, is told with the answer and
+                # never applied. A yes about a duplicate was acted on when it was given.
+                said = earlier.get("answer", "")
+                yes = said_yes_or_no(said) == "yes"
+                mode = "act" if yes and not p.duplicate else "digest"
+                notes = (f"settled: the owner answered {said!r}" + ("" if yes else ": not applied"),)
             else:
                 mode, notes = (
                     "digest",
