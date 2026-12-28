@@ -35,6 +35,8 @@ TOLD = [
     "Do it?", "ok?", "yes?", "No problem?", "sure \U0001f644", "fine \U0001f644", "Yes \U0001f44e", "ok \u270b",
     "sure...", "great\u2026", "confirm the change", "approve", "ok so so", "do this and that", "Do not update",
     "OK no thanks", "Fine, no", "No problem, keep it", "Sure, not now", "\U0001f64f",
+    "ok :(", "yes :(", "sure :-(", "fine ):", "ok :'(", "ok -_-", "sure ;_;", "yes ;)", "ok :((", "ok..", "yes. . .",
+    "ok\uff1f", "\u00bfok",
 ]
 
 
@@ -54,6 +56,8 @@ def test_what_is_told_carries_the_answer(answer):
 
 def test_each_kind_of_answer_is_told_in_its_own_words():
     assert "apply only what it allows" in _settled("yes, only the date").notes[0]
+    assert "apply only what it allows" in _settled("ok, but not the title").notes[0]
+    assert read_answer("yes :)") == "yes" and read_answer("ok\uff1f") == "unclear"
     assert "not to apply" in _settled("no").notes[0]
     for answer in ("maybe", "ja", "\U0001f64f", None, "Do not update", "OK no thanks", "Fine, no", "ok?"):
         note = _settled(answer).notes[0]
