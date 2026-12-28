@@ -85,38 +85,51 @@ def said_yes_or_no(reply: Any) -> str | None:
 #: Words that agree and say nothing more: a reply made of them only, with at least one of :data:`_AGREEING`, is a
 #: plain yes. Any other word (only, but, except, not, wait, a date, a name...) may limit or change the ask.
 _PLAIN = frozenset(
-    "yes y yeah yep yup ok okay sure fine agreed agree approved approve absolutely definitely certainly indeed "
-    "correct right perfect great good sounds go ahead proceed confirmed confirm do it that this the change update "
-    "apply make please thanks thank you thx so and of course".split()
+    "yes y yeah yep yup ok okay alright sure fine agreed approved accepted absolutely definitely certainly indeed "
+    "correct right perfect great good sounds lgtm go ahead proceed confirmed do it that this the change update "
+    "apply make please thanks thank you thx of course".split()
 )
 _AGREEING = frozenset(
-    "yes y yeah yep yup ok okay sure fine agreed agree approved approve absolutely definitely certainly indeed "
-    "correct right perfect great good go proceed confirmed confirm course do".split()
+    "yes y yeah yep yup ok okay alright sure fine agreed approved accepted absolutely definitely certainly indeed "
+    "correct right perfect great good lgtm go proceed confirmed course do".split()
 )
+#: Words that refuse or hold off, whatever opens the reply ("OK, no thanks", "Sure, not now", "Do not update").
+_REFUSING = frozenset("no not nope nah never don dont won t cancel stop hold wait keep".split())
+#: Signs that agree; any other sign or symbol left in a reply (an eye-roll, a thumb down) keeps it from being plain.
+_AGREEING_SIGNS = frozenset("\U0001f44d\U0001f44c\u2705")
+_NEUTRAL_SIGNS = frozenset("\U0001f64f\ufe0f") | {chr(c) for c in range(0x1F3FB, 0x1F400)}
 _NO_TROUBLE = re.compile(r"\bno (?:problem|worries)\b")
+_PUNCTUATION = re.compile(r"[\s.,;:!*_\x22'()\u201c\u201d\u2018\u2019\u00ab\u00bb-]")
 
 
 def read_answer(reply: Any) -> str:
     """How the owner's reply to an asked change reads: ``"yes"``, ``"limited"``, ``"no"`` or ``"unclear"``.
 
-    ``"yes"`` is a plain yes, made only of words that agree ("yes, update it", "ok, go ahead", "sure"):
+    ``"yes"`` is a plain yes, made only of words that agree ("yes, update it", "ok, go ahead", "sure", "\U0001f44d"):
     the change is done. ``"limited"`` agrees but says more, which may limit or change the ask ("yes, but
     only the title", "yes for now"): told with its words, never done as asked. A wrong "done" costs more
-    than a wrong "told", so a word not known to agree makes a reply ``"limited"`` or ``"unclear"``.
+    than a wrong "told", so a word or a sign not known to agree, a question or a trailing "..." keeps a reply
+    from being a plain yes.
 
-    >>> [read_answer(r) for r in ("Yes, update it", "ok, go ahead", "yes, only the date", "no, thanks", "maybe")]
+    >>> [read_answer(r) for r in ("Yes, update it", "ok, go ahead", "yes, only the date", "no, thanks", "ok?")]
     ['yes', 'yes', 'limited', 'no', 'unclear']
     """
     if not isinstance(reply, str):
         return "unclear"  # a ledger edited by hand: never read as a yes
     text = _NO_TROUBLE.sub("ok", reply.lower())
-    words = re.findall(r"[^\W_]+", text)
-    if words and set(words) <= _PLAIN and _AGREEING & set(words):
+    words = set(re.findall(r"[^\W_]+", text))
+    signs = set(_PUNCTUATION.sub("", re.sub(r"[^\W_]+", "", text)))
+    doubtful = "?" in text or "..." in text or "\u2026" in text
+    agrees = bool(_AGREEING & words or _AGREEING_SIGNS & signs)
+    if agrees and words <= _PLAIN and signs <= _AGREEING_SIGNS | _NEUTRAL_SIGNS and not doubtful:
         return "yes"
     said = said_yes_or_no(reply)
     if said == "no":
         return "no"
-    if said == "yes" or (words and words[0] in _AGREEING):
+    if doubtful or words & _REFUSING:
+        return "unclear"
+    opening = re.findall(r"[^\W_]+", text)[:1]
+    if said == "yes" or (opening and opening[0] in _AGREEING - {"do"}):
         return "limited"
     return "unclear"
 

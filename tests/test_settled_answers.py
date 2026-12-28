@@ -22,15 +22,19 @@ PLAIN_YES = [
     "yes", "Yes.", "y", "**yes**.", "YES!", "\u201cyes\u201d", "yes please", "Yes, update it", "yes, do it", "ok",
     "OK, go ahead", "okay", "sure", "Sure, go ahead", "go ahead", "no problem, go ahead", "No problem", "yep",
     "yeah, do it", "Yes thanks", "Yes \U0001f44d", "Yes!\nThanks", "sounds good", "of course", "please do",
-    "yes, apply it", "Approved.", "agreed",
+    "yes, apply it", "Approved.", "agreed", "\U0001f44d", "alright", "LGTM", "accepted", "yes \u2705",
+    "Yes \U0001f44d\U0001f3fd",
 ]
 #: Replies that limit, change, refuse or do not say: told with their words, never done.
 TOLD = [
     "no", "No, keep Saturdays", "n", "not now", "only the date, not the day", "", "Yes, but only the title",
     "yes, except the date", "Yes (for now)", "Yes. No wait, no.", "yes, but from March", "yes, on 2031-04-01",
     "yes, ask Ada first", "Yes, only on the shared page", "ok, but not the title", "sure, later", "yes, wait",
-    "yes if the supplier agrees", "yes, but keep the old text", "don't", "maybe", "\U0001f44d", "ja", "nope",
+    "yes if the supplier agrees", "yes, but keep the old text", "don't", "maybe", "ja", "nope",
     "yes, instead write May", "go ahead with the title only", "please", None, 3, ["yes"],
+    "Do it?", "ok?", "yes?", "No problem?", "sure \U0001f644", "fine \U0001f644", "Yes \U0001f44e", "ok \u270b",
+    "sure...", "great\u2026", "confirm the change", "approve", "ok so so", "do this and that", "Do not update",
+    "OK no thanks", "Fine, no", "No problem, keep it", "Sure, not now", "\U0001f64f",
 ]
 
 
@@ -51,7 +55,7 @@ def test_what_is_told_carries_the_answer(answer):
 def test_each_kind_of_answer_is_told_in_its_own_words():
     assert "apply only what it allows" in _settled("yes, only the date").notes[0]
     assert "not to apply" in _settled("no").notes[0]
-    for answer in ("maybe", "ja", "\U0001f44d", None):
+    for answer in ("maybe", "ja", "\U0001f64f", None, "Do not update", "OK no thanks", "Fine, no", "ok?"):
         note = _settled(answer).notes[0]
         assert "not to apply" not in note and "not read as a yes or a no" in note
 
