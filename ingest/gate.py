@@ -55,6 +55,7 @@ __all__ = [
     "Proposal",
     "decide",
     "default_rule",
+    "read_answer",
     "said_yes_or_no",
 ]
 
@@ -81,13 +82,43 @@ def said_yes_or_no(reply: Any) -> str | None:
     return None if said is None else ("yes" if said[1].lower().startswith("y") else "no")
 
 
-def said_only_yes(reply: Any) -> bool:
-    """Whether a reply is a yes and nothing more (punctuation aside): ``"Yes."`` is, ``"yes, but only the title"`` is not.
+#: Words that agree and say nothing more: a reply made of them only, with at least one of :data:`_AGREEING`, is a
+#: plain yes. Any other word (only, but, except, not, wait, a date, a name...) may limit or change the ask.
+_PLAIN = frozenset(
+    "yes y yeah yep yup ok okay sure fine agreed agree approved approve absolutely definitely certainly indeed "
+    "correct right perfect great good sounds go ahead proceed confirmed confirm do it that this the change update "
+    "apply make please thanks thank you thx so and of course".split()
+)
+_AGREEING = frozenset(
+    "yes y yeah yep yup ok okay sure fine agreed agree approved approve absolutely definitely certainly indeed "
+    "correct right perfect great good go proceed confirmed confirm course do".split()
+)
+_NO_TROUBLE = re.compile(r"\bno (?:problem|worries)\b")
 
-    >>> said_only_yes("**Yes**!"), said_only_yes("yes, only the date")
-    (True, False)
+
+def read_answer(reply: Any) -> str:
+    """How the owner's reply to an asked change reads: ``"yes"``, ``"limited"``, ``"no"`` or ``"unclear"``.
+
+    ``"yes"`` is a plain yes, made only of words that agree ("yes, update it", "ok, go ahead", "sure"):
+    the change is done. ``"limited"`` agrees but says more, which may limit or change the ask ("yes, but
+    only the title", "yes for now"): told with its words, never done as asked. A wrong "done" costs more
+    than a wrong "told", so a word not known to agree makes a reply ``"limited"`` or ``"unclear"``.
+
+    >>> [read_answer(r) for r in ("Yes, update it", "ok, go ahead", "yes, only the date", "no, thanks", "maybe")]
+    ['yes', 'yes', 'limited', 'no', 'unclear']
     """
-    return said_yes_or_no(reply) == "yes" and not re.sub(r"(?i)\byes\b|\by\b|\W|_", "", str(reply))
+    if not isinstance(reply, str):
+        return "unclear"  # a ledger edited by hand: never read as a yes
+    text = _NO_TROUBLE.sub("ok", reply.lower())
+    words = re.findall(r"[^\W_]+", text)
+    if words and set(words) <= _PLAIN and _AGREEING & set(words):
+        return "yes"
+    said = said_yes_or_no(reply)
+    if said == "no":
+        return "no"
+    if said == "yes" or (words and words[0] in _AGREEING):
+        return "limited"
+    return "unclear"
 
 
 def _settled(p: Proposal, earlier: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
@@ -98,18 +129,18 @@ def _settled(p: Proposal, earlier: Mapping[str, Any]) -> tuple[str, tuple[str, .
     if state != "answered":
         return "digest", (f"settled: the ask expired into its default ({earlier.get('resolved_to', '')})",)
     said = earlier.get("answer", "")
-    if said_only_yes(said):
+    read = read_answer(said)
+    if read == "yes":
         # a yes about a duplicate was acted on when it was given, and one never makes more of a candidate
         return ("digest" if p.duplicate or p.candidate else "act"), (f"settled: the owner answered {said!r}",)
-    said_as = said_yes_or_no(said)
-    if said_as == "yes":
+    if read == "limited":
         return "digest", (
-            f"settled: the owner answered {said!r}: a yes with more to it, apply only what it allows",
+            f"settled: the owner answered {said!r}: a yes that may limit or change the ask, apply only what it allows",
         )
-    if said_as == "no":
+    if read == "no":
         return "digest", (f"settled: the owner answered {said!r}: not to apply",)
     return "digest", (
-        f"the owner answered {said!r}, not read as a yes or a no: answer again with yes alone to have it done",
+        f"the owner answered {said!r}, not read as a yes or a no: answer again with a plain yes to have it done",
     )
 
 
@@ -254,7 +285,7 @@ def decide(
 
     ``overrides`` is a profile's ``[gate]`` table. ``asked`` maps the keys of earlier asks to
     their ledger entries: an open one is not asked again, an answered or expired one is
-    settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+    settled (its answer or default stands) and is never reopened. Only a plain yes (:func:`read_answer`)
     lets such a change be done (``act``); an open ask, a no, a yes with conditions or any other
     answer keeps it from being done (``digest``, with the answer), whatever the rule says now;
     so does an expired ask, whatever its default said, until the owner answers it with a yes. ``complete`` fills what

@@ -185,7 +185,7 @@ def test_gate_asks_once_caps_and_settles(hub):
     again = tools.gate(findings, "demo")
     assert [d["summary"] for d in again["decisions"] if d["mode"] == "ask"] == ["old rule"]
     launch = next(k for k, v in asks.items() if v["proposal"]["summary"] == "launch moved to March")
-    assert tools.answer(launch, "yes", "demo")["ok"]
+    assert tools.answer(launch, "yes, update it", "demo")["ok"]
     reworded = [dict(proposals[0], summary="the launch date changed")]
     third = tools.gate(json.dumps({"record": rid, "proposals": reworded}), "demo")["decisions"][0]
     assert third["mode"] == "act" and "settled" in third["notes"][0]  # same change, other words: not asked again

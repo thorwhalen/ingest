@@ -31,7 +31,7 @@ from ingest import kb as _kb
 from ingest import lint as _lint
 from ingest import record as _record
 from ingest import uploads as _uploads
-from ingest.gate import Decision, Proposal, decide, said_only_yes, said_yes_or_no
+from ingest.gate import Decision, Proposal, decide, read_answer, said_yes_or_no
 from ingest.intake import DayCount, JsonLines, Limits, came_first, check_size, event
 from ingest.intake import usage as _usage
 from ingest.items import Item, OverQuota, TooLarge, items_from_payload, now_iso, one_item, slugify
@@ -1182,8 +1182,8 @@ def _answer(key: str, reply: str, p: Profile) -> dict[str, Any]:
     if not done:
         done = (
             ": the gate does this change when it is proposed again"
-            if said_only_yes(reply)
-            else ": the gate only tells this change from now on (answer again with yes alone to have it done)"
+            if read_answer(reply) == "yes"
+            else ": the gate only tells this change from now on, with the answer (a plain yes has it done)"
         )
     entry = _answer_ask(key, reply, asks=ledger)
     return {"ok": True, "summary": f"ask {key} answered{done}", "ask": dict(entry)}
