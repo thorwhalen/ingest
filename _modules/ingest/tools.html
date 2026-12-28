@@ -26,22 +26,22 @@
     </style>
   </noscript>
   
-  <!-- Loaded before other Sphinx assets -->
-  <link href="../../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
-<link href="../../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+  
+  <link href="../../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
 
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=d75fae25" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx_autodoc_typehints.css?v=057ac668" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/epythet.css?v=5430c087" />
   
-  <!-- So that users can add custom icons -->
-  <script defer src="../../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
-  <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
-<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+  
+  <script defer src="../../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../../_static/documentation_options.js?v=63b572e7"></script>
+    <script src="../../_static/documentation_options.js?v=8bafd125"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.17" />
+  <meta name="docsearch:version" content="0.0.18" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -433,7 +433,8 @@ window.runMermaid = runMermaid;</script>
   
   
   
-  <dialog id="pst-search-dialog">
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
     
 <form class="bd-search d-flex align-items-center"
       action="../../search.html"
@@ -448,7 +449,7 @@ window.runMermaid = runMermaid;</script>
          autocorrect="off"
          autocapitalize="off"
          spellcheck="false"/>
-  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
 </form>
   </dialog>
 
@@ -517,10 +518,10 @@ window.runMermaid = runMermaid;</script>
         <div class="navbar-item navbar-persistent--container">
           
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
         </div>
       
@@ -562,10 +563,10 @@ window.runMermaid = runMermaid;</script>
   
     <div class="navbar-persistent--mobile">
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
     </div>
   
@@ -733,7 +734,6 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">shlex</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">MutableMapping</span>
@@ -746,7 +746,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">lint</span> <span class="k">as</span> <span class="n">_lint</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">record</span> <span class="k">as</span> <span class="n">_record</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">uploads</span> <span class="k">as</span> <span class="n">_uploads</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Proposal</span><span class="p">,</span> <span class="n">decide</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Proposal</span><span class="p">,</span> <span class="n">decide</span><span class="p">,</span> <span class="n">said_only_yes</span><span class="p">,</span> <span class="n">said_yes_or_no</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.intake</span><span class="w"> </span><span class="kn">import</span> <span class="n">DayCount</span><span class="p">,</span> <span class="n">JsonLines</span><span class="p">,</span> <span class="n">Limits</span><span class="p">,</span> <span class="n">came_first</span><span class="p">,</span> <span class="n">check_size</span><span class="p">,</span> <span class="n">event</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.intake</span><span class="w"> </span><span class="kn">import</span> <span class="n">usage</span> <span class="k">as</span> <span class="n">_usage</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.items</span><span class="w"> </span><span class="kn">import</span> <span class="n">Item</span><span class="p">,</span> <span class="n">OverQuota</span><span class="p">,</span> <span class="n">TooLarge</span><span class="p">,</span> <span class="n">items_from_payload</span><span class="p">,</span> <span class="n">now_iso</span><span class="p">,</span> <span class="n">one_item</span><span class="p">,</span> <span class="n">slugify</span>
@@ -1880,12 +1880,6 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="c1">#: "no, thanks" and "**No**." are a no; "no problem, go ahead" and "No. 2 is new" are not.</span>
-<span class="n">_YES_OR_NO</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span>
-    <span class="sa">r</span><span class="s2">"\W*(yes|y|no|n)(?=[*_\x22')]*(?:\s*[,;:!(]|\s*\.(?!\w|\s*\d)|\s+[-\u2013\u2014]|\s*$))"</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">I</span>
-<span class="p">)</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_is_open_question</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">record_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">MutableMapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Whether asking now if the source of a record changed back would be the question ``key``."""</span>
     <span class="n">record</span> <span class="o">=</span> <span class="n">_record</span><span class="o">.</span><span class="n">read_record</span><span class="p">(</span><span class="n">record_id</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)</span>
@@ -1921,7 +1915,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span><span class="s2">"not_found"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"no ask </span><span class="si">{</span><span class="n">key</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">done</span> <span class="o">=</span> <span class="s2">""</span>
     <span class="k">if</span> <span class="n">asked</span><span class="p">[</span><span class="s2">"proposal"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"duplicate"</span><span class="p">):</span>
-        <span class="n">record</span><span class="p">,</span> <span class="n">said</span> <span class="o">=</span> <span class="n">asked</span><span class="p">[</span><span class="s2">"proposal"</span><span class="p">][</span><span class="s2">"target"</span><span class="p">],</span> <span class="n">_YES_OR_NO</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span>
+        <span class="n">record</span><span class="p">,</span> <span class="n">said</span> <span class="o">=</span> <span class="n">asked</span><span class="p">[</span><span class="s2">"proposal"</span><span class="p">][</span><span class="s2">"target"</span><span class="p">],</span> <span class="n">said_yes_or_no</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">said</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span>
                 <span class="s2">"invalid"</span><span class="p">,</span>
@@ -1930,7 +1924,7 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">asked</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"reopened"</span><span class="p">):</span>
             <span class="k">return</span> <span class="n">_fail</span><span class="p">(</span><span class="s2">"invalid"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"ask </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> was answered yes already: </span><span class="si">{</span><span class="n">record</span><span class="si">}</span><span class="s2"> was put back to integrate"</span><span class="p">)</span>
         <span class="n">done</span> <span class="o">=</span> <span class="s2">": not integrated again"</span>
-        <span class="k">if</span> <span class="n">said</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"y"</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"yes"</span><span class="p">:</span>
             <span class="n">store</span> <span class="o">=</span> <span class="n">_store</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
             <span class="n">back</span> <span class="o">=</span> <span class="n">asked</span><span class="p">[</span><span class="s2">"proposal"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"target_kind"</span><span class="p">)</span> <span class="o">==</span> <span class="n">_SOURCE</span>
             <span class="k">try</span><span class="p">:</span>
@@ -1947,6 +1941,12 @@ window.runMermaid = runMermaid;</script>
                 <span class="n">_write_index</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">store</span><span class="p">)</span>
                 <span class="n">ledger</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="o">**</span><span class="n">asked</span><span class="p">,</span> <span class="s2">"reopened"</span><span class="p">:</span> <span class="n">now_iso</span><span class="p">()}</span>
                 <span class="n">done</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">": </span><span class="si">{</span><span class="n">record</span><span class="si">}</span><span class="s2"> is to integrate again"</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">done</span><span class="p">:</span>
+        <span class="n">done</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="s2">": the gate does this change when it is proposed again"</span>
+            <span class="k">if</span> <span class="n">said_only_yes</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span>
+            <span class="k">else</span> <span class="s2">": the gate only tells this change from now on (answer again with yes alone to have it done)"</span>
+        <span class="p">)</span>
     <span class="n">entry</span> <span class="o">=</span> <span class="n">_answer_ask</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">reply</span><span class="p">,</span> <span class="n">asks</span><span class="o">=</span><span class="n">ledger</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"summary"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"ask </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> answered</span><span class="si">{</span><span class="n">done</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"ask"</span><span class="p">:</span> <span class="nb">dict</span><span class="p">(</span><span class="n">entry</span><span class="p">)}</span>
 
@@ -2110,9 +2110,9 @@ window.runMermaid = runMermaid;</script>
     </div>
   </div>
   
-  <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
-<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+  
+  <script defer src="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -2124,7 +2124,7 @@ window.runMermaid = runMermaid;</script>
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
 </p></div>
       
     </div>

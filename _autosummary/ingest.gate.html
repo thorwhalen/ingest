@@ -29,22 +29,22 @@
     </style>
   </noscript>
   
-  <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+  
+  <link href="../_static/styles/theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=366ec14ee10bffa6bf17" rel=stylesheet>
 
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d75fae25" />
     <link rel="stylesheet" type="text/css" href="../_static/sphinx_autodoc_typehints.css?v=057ac668" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../_static/epythet.css?v=5430c087" />
   
-  <!-- So that users can add custom icons -->
-  <script defer src="../_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
-  <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+  
+  <script defer src="../_static/scripts/fontawesome.js?digest=366ec14ee10bffa6bf17"></script>
+  
+  <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
+<link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../_static/documentation_options.js?v=63b572e7"></script>
+    <script src="../_static/documentation_options.js?v=8bafd125"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.17" />
+  <meta name="docsearch:version" content="0.0.18" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -80,7 +80,8 @@
   
   
   
-  <dialog id="pst-search-dialog">
+  
+  <dialog id="pst-search-dialog" tabindex="-1">
     
 <form class="bd-search d-flex align-items-center"
       action="../search.html"
@@ -95,7 +96,7 @@
          autocorrect="off"
          autocapitalize="off"
          spellcheck="false"/>
-  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+  <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
 </form>
   </dialog>
 
@@ -164,10 +165,10 @@
         <div class="navbar-item navbar-persistent--container">
           
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
         </div>
       
@@ -209,10 +210,10 @@
   
     <div class="navbar-persistent--mobile">
 
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-keyshortcuts="Control+K" data-bs-placement="bottom" data-bs-toggle="tooltip">
  <i class="fa-solid fa-magnifying-glass"></i>
  <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+ <span class="search-button__kbd-shortcut" aria-hidden="true"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
 </button>
     </div>
   
@@ -452,6 +453,9 @@ and an ask unanswered after <code class="docutils literal notranslate"><span cla
 <tr class="row-even"><td><p><a class="reference internal" href="#ingest.gate.default_rule" title="ingest.gate.default_rule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">default_rule</span></code></a>(p, policy)</p></td>
 <td><p>The default classification of one proposal: <code class="docutils literal notranslate"><span class="pre">(mode,</span> <span class="pre">reason)</span></code>.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.gate.said_yes_or_no" title="ingest.gate.said_yes_or_no"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_yes_or_no</span></code></a>(reply)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&quot;yes&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;no&quot;</span></code> when a reply opens with one of them alone (before a comma, a stop or a dash), else <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -530,7 +534,10 @@ and an ask unanswered after <code class="docutils literal notranslate"><span cla
 <dd><p>Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.</p>
 <p><code class="docutils literal notranslate"><span class="pre">overrides</span></code> is a profile’s <code class="docutils literal notranslate"><span class="pre">[gate]</span></code> table. <code class="docutils literal notranslate"><span class="pre">asked</span></code> maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. <code class="docutils literal notranslate"><span class="pre">complete</span></code> fills what
+settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+lets such a change be done (<code class="docutils literal notranslate"><span class="pre">act</span></code>); an open ask, a no, a yes with conditions or any other
+answer keeps it from being done (<code class="docutils literal notranslate"><span class="pre">digest</span></code>, with the answer), whatever the rule says now;
+so does an expired ask, whatever its default said, until the owner answers it with a yes. <code class="docutils literal notranslate"><span class="pre">complete</span></code> fills what
 the profile knows about a proposal’s target (its kind, audience, entrenchment) before
 the rule runs, so the agent never has to repeat it. <code class="docutils literal notranslate"><span class="pre">policy</span></code> replaces <a class="reference internal" href="#ingest.gate.default_rule" title="ingest.gate.default_rule"><code class="xref py py-func docutils literal notranslate"><span class="pre">default_rule()</span></code></a>.</p>
 <dl class="field-list simple">
@@ -547,6 +554,21 @@ the rule runs, so the agent never has to repeat it. <code class="docutils litera
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.gate.said_yes_or_no">
+<span class="sig-prename descclassname"><span class="pre">ingest.gate.</span></span><span class="sig-name descname"><span class="pre">said_yes_or_no</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reply</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/gate.html#said_yes_or_no"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.gate.said_yes_or_no" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">&quot;yes&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;no&quot;</span></code> when a reply opens with one of them alone (before a comma, a stop or a dash), else <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">said_yes_or_no</span><span class="p">(</span><span class="s2">"No, keep it"</span><span class="p">),</span> <span class="n">said_yes_or_no</span><span class="p">(</span><span class="s2">"no problem, go ahead"</span><span class="p">)</span>
+<span class="go">('no', None)</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a> | <span class="highlight sphinx_autodoc_typehints-value"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="kc"><span class="pre">None</span></span></code></a></span></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -612,6 +634,7 @@ the rule runs, so the agent never has to repeat it. <code class="docutils litera
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.gate.decide"><code class="docutils literal notranslate"><span class="pre">decide()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.gate.default_rule"><code class="docutils literal notranslate"><span class="pre">default_rule()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.gate.said_yes_or_no"><code class="docutils literal notranslate"><span class="pre">said_yes_or_no()</span></code></a></li>
 </ul>
   </nav></div>
 
@@ -636,9 +659,9 @@ the rule runs, so the agent never has to repeat it. <code class="docutils litera
     </div>
   </div>
   
-  <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+  
+  <script defer src="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17"></script>
 
   <footer class="bd-footer">
 <div class="bd-footer__inner bd-page-width">
@@ -650,7 +673,7 @@ the rule runs, so the agent never has to repeat it. <code class="docutils litera
         <div class="footer-item">
 <p class="theme-version">
   <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
-  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.26.0.
 </p></div>
       
     </div>

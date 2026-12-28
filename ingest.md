@@ -1,4 +1,4 @@
-> built 2026-12-24 19:55 UTC from 5465693 (main) · ingest 0.0.17. Details: build_info.json
+> built 2026-12-28 17:01 UTC from deed8bd (main) · ingest 0.0.18. Details: build_info.json
 
 # index.html.md
 
@@ -128,7 +128,7 @@ ingest watch-plan myproject                             # the correspond and whe
 - **A cap and a log where items come in.** `[limits] item_bytes` in the profile makes `ingest file` and `ingest take` refuse an item that is too big before anything of it is filed; without it there is no cap. `person_items_per_day` and `person_bytes_per_day` cap what one person (`--who`) may send on a day, `items_per_day` and `bytes_per_day` what may come in altogether; what is filed already never counts, and an item that another day would take makes the command fail, so that it is sent again. What they receive, find to be a duplicate, refuse or fail to file, and what is integrated, is a line each in an append-only log in the state folder: who sent it in (`--who`), its authors, where from, its size and its record. The content is never in it, but a record’s id and a file’s name can hold words of a title, so it is as private as the index. `ingest usage` counts it and names what was refused, until it comes in or `--dismiss` settles it; an item refused each time it is sent counts once. A copy of what is filed already is never refused by `ingest take`, however big.
 - **People are not this package’s business.** Authors are platform handles; a person is resolved by [acquaint](https://github.com/addaix/acquaint).
 - **Seams:** `store=` (where records live: a folder by default, a `dict` in tests), `asks=` (the asks ledger: a JSON file under `~/.local/share/ingest/<profile>/`) and `queue=` (where uploads wait: a folder beside it).
-- The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](), and the decisions in [docs/design.md]().
+- The research behind the design (records management, OAIS, belief revision, GTD, mixed-initiative interaction, alert fatigue) is in [docs/research/absorb-research.md](docs/research/absorb-research.md), and the decisions in [docs/design.md](docs/design.md).
 
 
 # api.html.md
@@ -308,7 +308,10 @@ Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranke
 
 `overrides` is a profile’s `[gate]` table. `asked` maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. `complete` fills what
+settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+lets such a change be done (`act`); an open ask, a no, a yes with conditions or any other
+answer keeps it from being done (`digest`, with the answer), whatever the rule says now;
+so does an expired ask, whatever its default said, until the owner answers it with a yes. `complete` fills what
 the profile knows about a proposal’s target (its kind, audience, entrenchment) before
 the rule runs, so the agent never has to repeat it. `policy` replaces `default_rule()`.
 
@@ -475,9 +478,10 @@ and an ask unanswered after `ask_expiry_days` resolves to its default.
 
 ### Functions
 
-| [`decide`](_autosummary/ingest.gate.html.md#ingest.gate.decide)(proposals, \*[, overrides, asked, ...])   | Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.   |
-|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`default_rule`](_autosummary/ingest.gate.html.md#ingest.gate.default_rule)(p, policy)                          | The default classification of one proposal: `(mode, reason)`.                        |
+| [`decide`](_autosummary/ingest.gate.html.md#ingest.gate.decide)(proposals, \*[, overrides, asked, ...])   | Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.                           |
+|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| [`default_rule`](_autosummary/ingest.gate.html.md#ingest.gate.default_rule)(p, policy)                          | The default classification of one proposal: `(mode, reason)`.                                                |
+| [`said_yes_or_no`](_autosummary/ingest.gate.html.md#ingest.gate.said_yes_or_no)(reply)                            | `"yes"` or `"no"` when a reply opens with one of them alone (before a comma, a stop or a dash), else `None`. |
 
 ### Classes
 
@@ -528,7 +532,10 @@ Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranke
 
 `overrides` is a profile’s `[gate]` table. `asked` maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. `complete` fills what
+settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+lets such a change be done (`act`); an open ask, a no, a yes with conditions or any other
+answer keeps it from being done (`digest`, with the answer), whatever the rule says now;
+so does an expired ask, whatever its default said, until the owner answers it with a yes. `complete` fills what
 the profile knows about a proposal’s target (its kind, audience, entrenchment) before
 the rule runs, so the agent never has to repeat it. `policy` replaces [`default_rule()`](_autosummary/ingest.gate.html.md#ingest.gate.default_rule).
 
@@ -541,6 +548,18 @@ The default classification of one proposal: `(mode, reason)`. Ordered: the first
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### ingest.gate.said_yes_or_no(reply)
+
+`"yes"` or `"no"` when a reply opens with one of them alone (before a comma, a stop or a dash), else `None`.
+
+```pycon
+>>> said_yes_or_no("No, keep it"), said_yes_or_no("no problem, go ahead")
+('no', None)
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 
 # _autosummary/ingest.guard.html.md
@@ -2433,16 +2452,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-24 19:55 UTC** from commit 5465693 on branch main, for **ingest 0.0.17** (from pyproject.toml).
+This documentation was built on **2026-12-28 17:01 UTC** from commit deed8bd on branch main, for **ingest 0.0.18** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.0.18) is behind the latest release on PyPI (0.0.19): `pip install ingest` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 54656936866952b3518242290e8889454c8df2f5 |
+| Commit              | deed8bd1fd933800fefad15cc281af61b2121b51 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2453,15 +2474,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 51656548534                                                                   |
+| Run          | 52342516544                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 54656936866952b3518242290e8889454c8df2f5 (in the history of the built commit) |
+| Event commit | deed8bd1fd933800fefad15cc281af61b2121b51 (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.32  |
+| epythet  | 0.2.36  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -2480,14 +2501,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.17, the same as the documented version.
+Latest release: 0.0.19, newer than the documented version (0.0.18).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 54656936866952b3518242290e8889454c8df2f5
-pip install "epythet==0.2.32"
+git checkout deed8bd1fd933800fefad15cc281af61b2121b51
+pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

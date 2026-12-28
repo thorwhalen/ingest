@@ -47,9 +47,10 @@ and an ask unanswered after `ask_expiry_days` resolves to its default.
 
 ### Functions
 
-| [`decide`](#ingest.gate.decide)(proposals, \*[, overrides, asked, ...])   | Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.   |
-|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| [`default_rule`](#ingest.gate.default_rule)(p, policy)                          | The default classification of one proposal: `(mode, reason)`.                        |
+| [`decide`](#ingest.gate.decide)(proposals, \*[, overrides, asked, ...])   | Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.                           |
+|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| [`default_rule`](#ingest.gate.default_rule)(p, policy)                          | The default classification of one proposal: `(mode, reason)`.                                                |
+| [`said_yes_or_no`](#ingest.gate.said_yes_or_no)(reply)                            | `"yes"` or `"no"` when a reply opens with one of them alone (before a comma, a stop or a dash), else `None`. |
 
 ### Classes
 
@@ -100,7 +101,10 @@ Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranke
 
 `overrides` is a profile’s `[gate]` table. `asked` maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. `complete` fills what
+settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+lets such a change be done (`act`); an open ask, a no, a yes with conditions or any other
+answer keeps it from being done (`digest`, with the answer), whatever the rule says now;
+so does an expired ask, whatever its default said, until the owner answers it with a yes. `complete` fills what
 the profile knows about a proposal’s target (its kind, audience, entrenchment) before
 the rule runs, so the agent never has to repeat it. `policy` replaces [`default_rule()`](#ingest.gate.default_rule).
 
@@ -113,3 +117,15 @@ The default classification of one proposal: `(mode, reason)`. Ordered: the first
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### ingest.gate.said_yes_or_no(reply)
+
+`"yes"` or `"no"` when a reply opens with one of them alone (before a comma, a stop or a dash), else `None`.
+
+```pycon
+>>> said_yes_or_no("No, keep it"), said_yes_or_no("no problem, go ahead")
+('no', None)
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)

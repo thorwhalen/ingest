@@ -16,6 +16,7 @@ ingest.gate
    
       decide
       default_rule
+      said_yes_or_no
    
    .. rubric:: Classes
 
