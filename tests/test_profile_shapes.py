@@ -1,0 +1,70 @@
+"""A profile whose lists, flags or keys have the wrong shape is refused with a message, never read another way."""
+
+import pytest
+
+from ingest.profile import Profile
+
+
+def _profile(raw=None, knowledge=None):
+    data = {"name": "demo", "raw": {"path": "comms", **(raw or {})}}
+    if knowledge is not None:
+        data["knowledge"] = knowledge
+    return Profile.from_dict(data, root="/tmp/hub")
+
+
+@pytest.mark.parametrize("key", ["never_commit", "also_read_schemas"])
+def test_a_list_given_as_one_string_is_refused(key):
+    with pytest.raises(ValueError, match=rf"{key}.*list"):
+        _profile({"commit": True, key: "recording.txt"})
+
+
+@pytest.mark.parametrize("value", [["a.txt", 3], [["a.txt"]], {"a": 1}, 7])
+def test_a_list_of_something_else_than_strings_is_refused(value):
+    with pytest.raises(ValueError, match="never_commit"):
+        _profile({"commit": True, "never_commit": value})
+
+
+def test_lists_of_strings_are_read_as_they_are():
+    p = _profile({"commit": True, "never_commit": ["recording*", "*.wav"], "also_read_schemas": ["old/1"]})
+    assert p.raw.never_commit == ("recording*", "*.wav") and p.raw.also_read_schemas == ("old/1",)
+    assert not p.raw.may_commit("recording.txt") and p.raw.may_commit("notes.md")
+
+
+@pytest.mark.parametrize("value", ["false", "no", 0, 1])
+def test_commit_is_true_or_false_only(value):
+    with pytest.raises(ValueError, match="commit"):
+        _profile({"commit": value})
+
+
+def test_an_unknown_key_of_raw_is_refused_and_the_known_ones_named():
+    with pytest.raises(ValueError, match=r"\[raw\] has no 'never_comit'.*never_commit"):
+        _profile({"never_comit": ["recording*"]})
+
+
+def test_an_unknown_key_of_knowledge_is_refused_with_a_message():
+    with pytest.raises(ValueError, match=r"\[\[knowledge\]\] has no 'audiance'.*audience"):
+        _profile(knowledge=[{"path": "kb", "audiance": "shared"}])
+
+
+@pytest.mark.parametrize("knowledge", [{"path": "kb"}, ["kb"], [{"kind": "kb"}]])
+def test_knowledge_of_another_shape_is_refused_with_a_message(knowledge):
+    with pytest.raises(ValueError, match="knowledge"):
+        _profile(knowledge=knowledge)
+
+
+def test_entrenched_is_true_or_false_only():
+    with pytest.raises(ValueError, match="entrenched"):
+        _profile(knowledge=[{"path": "kb", "entrenched": "false"}])
+
+
+@pytest.mark.parametrize("path", [3, "", ["comms"]])
+def test_a_path_is_a_non_empty_string(path):
+    with pytest.raises(ValueError, match="path"):
+        Profile.from_dict({"name": "demo", "raw": {"path": path}}, root="/tmp/hub")
+    with pytest.raises(ValueError, match="path"):
+        _profile(knowledge=[{"path": path}])
+
+
+def test_raw_must_be_a_table():
+    with pytest.raises(ValueError, match=r"\[raw\]"):
+        Profile.from_dict({"name": "demo", "raw": "comms"}, root="/tmp/hub")

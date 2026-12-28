@@ -60,7 +60,7 @@ import fnmatch
 import os
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -189,9 +189,11 @@ class Profile:
         """A profile from parsed TOML; ``root`` is used when the data has none."""
         if "name" not in data:
             raise ValueError("a profile needs a name")
-        raw = data.get("raw") or {}
+        raw = _table(data, "raw")
         if "path" not in raw:
             raise ValueError(f"profile {data['name']!r}: [raw] path is required (where verbatim copies go)")
+        _known_keys(raw, RawPlace, "[raw]")
+        _text(raw, "path", "[raw]")
         base = Path(root or ".").expanduser()
         root_path = Path(data["root"]).expanduser() if data.get("root") else base
         if not root_path.is_absolute():
@@ -203,14 +205,14 @@ class Profile:
             root=root_path,
             raw=RawPlace(
                 path=raw["path"],
-                commit=bool(raw.get("commit", False)),
-                never_commit=tuple(raw.get("never_commit", ())),
-                also_read_schemas=tuple(raw.get("also_read_schemas", ())),
+                commit=_flag(raw, "commit", "[raw]"),
+                never_commit=_strings(raw, "never_commit", "[raw]"),
+                also_read_schemas=_strings(raw, "also_read_schemas", "[raw]"),
                 retention=str(raw.get("retention", "")),
             ),
             distil_path=distil.get("path", ""),
             template=distil.get("template", ""),
-            knowledge=tuple(Knowledge(**k) for k in data.get("knowledge", ())),
+            knowledge=_knowledge(data.get("knowledge", ())),
             acquaint_project=people.get("acquaint_project", ""),
             gate=_table(data, "gate"),
             watch=_table(data, "watch"),
@@ -219,6 +221,51 @@ class Profile:
             description=data.get("description", ""),
             source_file=source_file,
         )
+
+
+def _known_keys(table: Mapping[str, Any], cls: type, where: str) -> None:
+    """Refuse a key that ``cls`` has no field for, naming the ones it has (a misspelt key is never passed over)."""
+    known = [f.name for f in fields(cls)]
+    for name in table:
+        if name not in known:
+            raise ValueError(f"{where} has no {name!r} (there is: {', '.join(known)})")
+
+
+def _flag(table: Mapping[str, Any], name: str, where: str) -> bool:
+    """A true-or-false setting: ``"false"`` or ``0`` is refused rather than read as true or false."""
+    value = table.get(name, False)
+    if not isinstance(value, bool):
+        raise ValueError(f"{where} {name} must be true or false, not {value!r}")
+    return value
+
+
+def _text(table: Mapping[str, Any], name: str, where: str) -> str:
+    value = table[name]
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{where} {name} must be a non-empty string, not {value!r}")
+    return value
+
+
+def _strings(table: Mapping[str, Any], name: str, where: str) -> tuple[str, ...]:
+    """A list of strings: one string alone is refused, as it would be read letter by letter."""
+    value = table.get(name, [])
+    if not isinstance(value, (list, tuple)) or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"{where} {name} must be a list of strings, as [\"a\", \"b\"], not {value!r}")
+    return tuple(value)
+
+
+def _knowledge(entries: Any) -> tuple[Knowledge, ...]:
+    """The ``[[knowledge]]`` tables, each with a ``path`` and only the keys :class:`Knowledge` has."""
+    if not isinstance(entries, (list, tuple)) or not all(isinstance(k, Mapping) for k in entries):
+        raise ValueError(f"[[knowledge]] must be a list of tables, each with a path, not {entries!r}")
+    for k in entries:
+        if "path" not in k:
+            raise ValueError(f"[[knowledge]] needs a path in each entry: {dict(k)!r}")
+        _known_keys(k, Knowledge, "[[knowledge]]")
+        _text(k, "path", "[[knowledge]]")
+        if "entrenched" in k:
+            _flag(k, "entrenched", "[[knowledge]]")
+    return tuple(Knowledge(**k) for k in entries)
 
 
 def _table(data: Mapping[str, Any], name: str) -> dict[str, Any]:
