@@ -41,7 +41,7 @@
   <link rel=preload as=script href="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
 <link rel=preload as=script href="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../../_static/documentation_options.js?v=056c92e6"></script>
+    <script src="../../_static/documentation_options.js?v=a11416ff"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.20" />
+  <meta name="docsearch:version" content="0.0.21" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -770,6 +770,7 @@ window.runMermaid = runMermaid;</script>
     <span class="s2">"Proposal"</span><span class="p">,</span>
     <span class="s2">"decide"</span><span class="p">,</span>
     <span class="s2">"default_rule"</span><span class="p">,</span>
+    <span class="s2">"read_answer"</span><span class="p">,</span>
     <span class="s2">"said_yes_or_no"</span><span class="p">,</span>
 <span class="p">]</span>
 
@@ -799,13 +800,69 @@ window.runMermaid = runMermaid;</script>
 
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">said_only_yes</span><span class="p">(</span><span class="n">reply</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Whether a reply is a yes and nothing more (punctuation aside): ``"Yes."`` is, ``"yes, but only the title"`` is not.</span>
+<span class="c1">#: Words that agree and say nothing more: a reply made of them only, with at least one of :data:`_AGREEING`, is a</span>
+<span class="c1">#: plain yes. Any other word (only, but, except, not, wait, a date, a name...) may limit or change the ask.</span>
+<span class="n">_PLAIN</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+    <span class="s2">"yes y yeah yep yup ok okay alright sure fine agreed approved accepted absolutely definitely certainly indeed "</span>
+    <span class="s2">"correct right perfect great good sounds lgtm go ahead proceed confirmed do it that this the change update "</span>
+    <span class="s2">"apply make please thanks thank you thx of course"</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+<span class="p">)</span>
+<span class="n">_AGREEING</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+    <span class="s2">"yes y yeah yep yup ok okay alright sure fine agreed approved accepted absolutely definitely certainly indeed "</span>
+    <span class="s2">"correct right perfect great good lgtm go proceed confirmed course do"</span><span class="o">.</span><span class="n">split</span><span class="p">()</span>
+<span class="p">)</span>
+<span class="c1">#: Words that refuse or hold off, whatever opens the reply ("OK, no thanks", "Sure, not now", "Do not update").</span>
+<span class="n">_REFUSING</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"no not nope nah never don dont won t cancel stop hold wait keep"</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+<span class="c1">#: Signs that agree; any other sign or symbol left in a reply (an eye-roll, a thumb down) keeps it from being plain.</span>
+<span class="n">_AGREEING_SIGNS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"</span><span class="se">\U0001f44d\U0001f44c\u2705</span><span class="s2">"</span><span class="p">)</span>
+<span class="n">_NEUTRAL_SIGNS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"</span><span class="se">\U0001f64f\ufe0f</span><span class="s2">"</span><span class="p">)</span> <span class="o">|</span> <span class="p">{</span><span class="nb">chr</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mh">0x1F3FB</span><span class="p">,</span> <span class="mh">0x1F400</span><span class="p">)}</span>
+<span class="n">_NO_TROUBLE</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"\bno (?:problem|worries)\b"</span><span class="p">)</span>
+<span class="c1">#: Glad faces drawn with punctuation (":)", ":-)", "(:", "=)"); they are taken out before the punctuation is read.</span>
+<span class="n">_GLAD</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[:=]-?\)|\(-?[:=]"</span><span class="p">)</span>
+<span class="c1">#: A question, or dots that trail off.</span>
+<span class="n">_DOUBT</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[?\uff1f\u00bf\u203d\u2047-\u2049\u2025\u2026]|\.\s*\."</span><span class="p">)</span>
+<span class="c1">#: Words after which a refusing word limits the yes rather than refuses it ("yes, but not the title").</span>
+<span class="n">_LIMITS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span><span class="s2">"but except only if unless"</span><span class="o">.</span><span class="n">split</span><span class="p">())</span>
+<span class="c1">#: The only punctuation a plain yes may hold: any other (":", ";", "(", "_", "-", "'"...) can draw a face or a</span>
+<span class="c1">#: sign and keeps a reply from being plain.</span>
+<span class="n">_PUNCTUATION</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[\s.,!*\x22\u201c\u201d\u00ab\u00bb]"</span><span class="p">)</span>
 
-<span class="sd">    &gt;&gt;&gt; said_only_yes("**Yes**!"), said_only_yes("yes, only the date")</span>
-<span class="sd">    (True, False)</span>
+
+<div class="viewcode-block" id="read_answer">
+<a class="viewcode-back" href="../../_autosummary/ingest.gate.html#ingest.read_answer">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_answer</span><span class="p">(</span><span class="n">reply</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""How the owner's reply to an asked change reads: ``"yes"``, ``"limited"``, ``"no"`` or ``"unclear"``.</span>
+
+<span class="sd">    ``"yes"`` is a plain yes, made only of words that agree ("yes, update it", "ok, go ahead", "sure", "\U0001f44d"):</span>
+<span class="sd">    the change is done. ``"limited"`` agrees but says more, which may limit or change the ask ("yes, but</span>
+<span class="sd">    only the title", "yes for now"): told with its words, never done as asked. A wrong "done" costs more</span>
+<span class="sd">    than a wrong "told", so a word or a sign not known to agree, a question or a trailing "..." keeps a reply</span>
+<span class="sd">    from being a plain yes.</span>
+
+<span class="sd">    &gt;&gt;&gt; [read_answer(r) for r in ("Yes, update it", "ok, go ahead", "yes, only the date", "no, thanks", "ok?")]</span>
+<span class="sd">    ['yes', 'yes', 'limited', 'no', 'unclear']</span>
 <span class="sd">    """</span>
-    <span class="k">return</span> <span class="n">said_yes_or_no</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"yes"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"(?i)\byes\b|\by\b|\W|_"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">reply</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">reply</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"unclear"</span>  <span class="c1"># a ledger edited by hand: never read as a yes</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="n">_NO_TROUBLE</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">"ok"</span><span class="p">,</span> <span class="n">reply</span><span class="o">.</span><span class="n">lower</span><span class="p">())</span>
+    <span class="n">seq</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">findall</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^\W_]+"</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
+    <span class="n">words</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">seq</span><span class="p">)</span>
+    <span class="n">signs</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">_PUNCTUATION</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s2">"[^\W_]+"</span><span class="p">,</span> <span class="s2">""</span><span class="p">,</span> <span class="n">_GLAD</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="s2">""</span><span class="p">,</span> <span class="n">text</span><span class="p">))))</span>
+    <span class="n">doubtful</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_DOUBT</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="n">text</span><span class="p">))</span>
+    <span class="n">agrees</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">_AGREEING</span> <span class="o">&amp;</span> <span class="n">words</span> <span class="ow">or</span> <span class="n">_AGREEING_SIGNS</span> <span class="o">&amp;</span> <span class="n">signs</span><span class="p">)</span>
+    <span class="n">plain</span> <span class="o">=</span> <span class="n">words</span> <span class="o">&lt;=</span> <span class="n">_PLAIN</span> <span class="ow">and</span> <span class="n">signs</span> <span class="o">&lt;=</span> <span class="n">_AGREEING_SIGNS</span> <span class="o">|</span> <span class="n">_NEUTRAL_SIGNS</span>
+    <span class="k">if</span> <span class="n">agrees</span> <span class="ow">and</span> <span class="n">plain</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">doubtful</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"yes"</span>
+    <span class="n">said</span> <span class="o">=</span> <span class="n">said_yes_or_no</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"no"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"no"</span>
+    <span class="n">cut</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">w</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">seq</span><span class="p">)</span> <span class="k">if</span> <span class="n">w</span> <span class="ow">in</span> <span class="n">_LIMITS</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">seq</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">doubtful</span> <span class="ow">or</span> <span class="nb">set</span><span class="p">(</span><span class="n">seq</span><span class="p">[:</span><span class="n">cut</span><span class="p">])</span> <span class="o">&amp;</span> <span class="n">_REFUSING</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"unclear"</span>
+    <span class="k">if</span> <span class="n">said</span> <span class="o">==</span> <span class="s2">"yes"</span> <span class="ow">or</span> <span class="p">(</span><span class="n">seq</span><span class="p">[:</span><span class="mi">1</span><span class="p">]</span> <span class="ow">and</span> <span class="n">seq</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">in</span> <span class="n">_AGREEING</span> <span class="o">-</span> <span class="p">{</span><span class="s2">"do"</span><span class="p">}):</span>
+        <span class="k">return</span> <span class="s2">"limited"</span>
+    <span class="k">return</span> <span class="s2">"unclear"</span></div>
+
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_settled</span><span class="p">(</span><span class="n">p</span><span class="p">:</span> <span class="n">Proposal</span><span class="p">,</span> <span class="n">earlier</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]]:</span>
@@ -816,18 +873,18 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="n">state</span> <span class="o">!=</span> <span class="s2">"answered"</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"digest"</span><span class="p">,</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"settled: the ask expired into its default (</span><span class="si">{</span><span class="n">earlier</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'resolved_to'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">)</span><span class="si">}</span><span class="s2">)"</span><span class="p">,)</span>
     <span class="n">said</span> <span class="o">=</span> <span class="n">earlier</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"answer"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">said_only_yes</span><span class="p">(</span><span class="n">said</span><span class="p">):</span>
+    <span class="n">read</span> <span class="o">=</span> <span class="n">read_answer</span><span class="p">(</span><span class="n">said</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">read</span> <span class="o">==</span> <span class="s2">"yes"</span><span class="p">:</span>
         <span class="c1"># a yes about a duplicate was acted on when it was given, and one never makes more of a candidate</span>
         <span class="k">return</span> <span class="p">(</span><span class="s2">"digest"</span> <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">duplicate</span> <span class="ow">or</span> <span class="n">p</span><span class="o">.</span><span class="n">candidate</span> <span class="k">else</span> <span class="s2">"act"</span><span class="p">),</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"settled: the owner answered </span><span class="si">{</span><span class="n">said</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,)</span>
-    <span class="n">said_as</span> <span class="o">=</span> <span class="n">said_yes_or_no</span><span class="p">(</span><span class="n">said</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">said_as</span> <span class="o">==</span> <span class="s2">"yes"</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">read</span> <span class="o">==</span> <span class="s2">"limited"</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"digest"</span><span class="p">,</span> <span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"settled: the owner answered </span><span class="si">{</span><span class="n">said</span><span class="si">!r}</span><span class="s2">: a yes with more to it, apply only what it allows"</span><span class="p">,</span>
+            <span class="sa">f</span><span class="s2">"settled: the owner answered </span><span class="si">{</span><span class="n">said</span><span class="si">!r}</span><span class="s2">: a yes that may limit or change the ask, apply only what it allows"</span><span class="p">,</span>
         <span class="p">)</span>
-    <span class="k">if</span> <span class="n">said_as</span> <span class="o">==</span> <span class="s2">"no"</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">read</span> <span class="o">==</span> <span class="s2">"no"</span><span class="p">:</span>
         <span class="k">return</span> <span class="s2">"digest"</span><span class="p">,</span> <span class="p">(</span><span class="sa">f</span><span class="s2">"settled: the owner answered </span><span class="si">{</span><span class="n">said</span><span class="si">!r}</span><span class="s2">: not to apply"</span><span class="p">,)</span>
     <span class="k">return</span> <span class="s2">"digest"</span><span class="p">,</span> <span class="p">(</span>
-        <span class="sa">f</span><span class="s2">"the owner answered </span><span class="si">{</span><span class="n">said</span><span class="si">!r}</span><span class="s2">, not read as a yes or a no: answer again with yes alone to have it done"</span><span class="p">,</span>
+        <span class="sa">f</span><span class="s2">"the owner answered </span><span class="si">{</span><span class="n">said</span><span class="si">!r}</span><span class="s2">, not read as a yes or a no: answer again with a plain yes to have it done"</span><span class="p">,</span>
     <span class="p">)</span>
 
 
@@ -992,7 +1049,7 @@ window.runMermaid = runMermaid;</script>
 
 <span class="sd">    ``overrides`` is a profile's ``[gate]`` table. ``asked`` maps the keys of earlier asks to</span>
 <span class="sd">    their ledger entries: an open one is not asked again, an answered or expired one is</span>
-<span class="sd">    settled (its answer or default stands) and is never reopened. Only a yes and nothing more</span>
+<span class="sd">    settled (its answer or default stands) and is never reopened. Only a plain yes (:func:`read_answer`)</span>
 <span class="sd">    lets such a change be done (``act``); an open ask, a no, a yes with conditions or any other</span>
 <span class="sd">    answer keeps it from being done (``digest``, with the answer), whatever the rule says now;</span>
 <span class="sd">    so does an expired ask, whatever its default said, until the owner answers it with a yes. ``complete`` fills what</span>

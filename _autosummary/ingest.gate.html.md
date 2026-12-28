@@ -50,6 +50,7 @@ and an ask unanswered after `ask_expiry_days` resolves to its default.
 | [`decide`](#ingest.gate.decide)(proposals, \*[, overrides, asked, ...])   | Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.                           |
 |---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | [`default_rule`](#ingest.gate.default_rule)(p, policy)                          | The default classification of one proposal: `(mode, reason)`.                                                |
+| [`read_answer`](#ingest.gate.read_answer)(reply)                               | How the owner's reply to an asked change reads: `"yes"`, `"limited"`, `"no"` or `"unclear"`.                 |
 | [`said_yes_or_no`](#ingest.gate.said_yes_or_no)(reply)                            | `"yes"` or `"no"` when a reply opens with one of them alone (before a comma, a stop or a dash), else `None`. |
 
 ### Classes
@@ -101,7 +102,7 @@ Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranke
 
 `overrides` is a profile’s `[gate]` table. `asked` maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+settled (its answer or default stands) and is never reopened. Only a plain yes ([`read_answer()`](#ingest.gate.read_answer))
 lets such a change be done (`act`); an open ask, a no, a yes with conditions or any other
 answer keeps it from being done (`digest`, with the answer), whatever the rule says now;
 so does an expired ask, whatever its default said, until the owner answers it with a yes. `complete` fills what
@@ -117,6 +118,24 @@ The default classification of one proposal: `(mode, reason)`. Ordered: the first
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### ingest.gate.read_answer(reply)
+
+How the owner’s reply to an asked change reads: `"yes"`, `"limited"`, `"no"` or `"unclear"`.
+
+`"yes"` is a plain yes, made only of words that agree (“yes, update it”, “ok, go ahead”, “sure”, “👍”):
+the change is done. `"limited"` agrees but says more, which may limit or change the ask (“yes, but
+only the title”, “yes for now”): told with its words, never done as asked. A wrong “done” costs more
+than a wrong “told”, so a word or a sign not known to agree, a question or a trailing “…” keeps a reply
+from being a plain yes.
+
+```pycon
+>>> [read_answer(r) for r in ("Yes, update it", "ok, go ahead", "yes, only the date", "no, thanks", "ok?")]
+['yes', 'yes', 'limited', 'no', 'unclear']
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### ingest.gate.said_yes_or_no(reply)
 

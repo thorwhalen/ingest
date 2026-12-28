@@ -44,7 +44,7 @@
   <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
 <link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../_static/documentation_options.js?v=056c92e6"></script>
+    <script src="../_static/documentation_options.js?v=a11416ff"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.20" />
+  <meta name="docsearch:version" content="0.0.21" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -453,7 +453,10 @@ and an ask unanswered after <code class="docutils literal notranslate"><span cla
 <tr class="row-even"><td><p><a class="reference internal" href="#ingest.gate.default_rule" title="ingest.gate.default_rule"><code class="xref py py-obj docutils literal notranslate"><span class="pre">default_rule</span></code></a>(p, policy)</p></td>
 <td><p>The default classification of one proposal: <code class="docutils literal notranslate"><span class="pre">(mode,</span> <span class="pre">reason)</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.gate.said_yes_or_no" title="ingest.gate.said_yes_or_no"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_yes_or_no</span></code></a>(reply)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.gate.read_answer" title="ingest.gate.read_answer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">read_answer</span></code></a>(reply)</p></td>
+<td><p>How the owner's reply to an asked change reads: <code class="docutils literal notranslate"><span class="pre">&quot;yes&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;limited&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;no&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;unclear&quot;</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#ingest.gate.said_yes_or_no" title="ingest.gate.said_yes_or_no"><code class="xref py py-obj docutils literal notranslate"><span class="pre">said_yes_or_no</span></code></a>(reply)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">&quot;yes&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;no&quot;</span></code> when a reply opens with one of them alone (before a comma, a stop or a dash), else <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></td>
 </tr>
 </tbody>
@@ -534,7 +537,7 @@ and an ask unanswered after <code class="docutils literal notranslate"><span cla
 <dd><p>Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.</p>
 <p><code class="docutils literal notranslate"><span class="pre">overrides</span></code> is a profile’s <code class="docutils literal notranslate"><span class="pre">[gate]</span></code> table. <code class="docutils literal notranslate"><span class="pre">asked</span></code> maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+settled (its answer or default stands) and is never reopened. Only a plain yes (<a class="reference internal" href="#ingest.gate.read_answer" title="ingest.gate.read_answer"><code class="xref py py-func docutils literal notranslate"><span class="pre">read_answer()</span></code></a>)
 lets such a change be done (<code class="docutils literal notranslate"><span class="pre">act</span></code>); an open ask, a no, a yes with conditions or any other
 answer keeps it from being done (<code class="docutils literal notranslate"><span class="pre">digest</span></code>, with the answer), whatever the rule says now;
 so does an expired ask, whatever its default said, until the owner answers it with a yes. <code class="docutils literal notranslate"><span class="pre">complete</span></code> fills what
@@ -554,6 +557,26 @@ the rule runs, so the agent never has to repeat it. <code class="docutils litera
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">tuple</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>, <a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.gate.read_answer">
+<span class="sig-prename descclassname"><span class="pre">ingest.gate.</span></span><span class="sig-name descname"><span class="pre">read_answer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reply</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/gate.html#read_answer"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.gate.read_answer" title="Link to this definition">#</a></dt>
+<dd><p>How the owner’s reply to an asked change reads: <code class="docutils literal notranslate"><span class="pre">&quot;yes&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;limited&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;no&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;unclear&quot;</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">&quot;yes&quot;</span></code> is a plain yes, made only of words that agree (“yes, update it”, “ok, go ahead”, “sure”, “👍”):
+the change is done. <code class="docutils literal notranslate"><span class="pre">&quot;limited&quot;</span></code> agrees but says more, which may limit or change the ask (“yes, but
+only the title”, “yes for now”): told with its words, never done as asked. A wrong “done” costs more
+than a wrong “told”, so a word or a sign not known to agree, a question or a trailing “…” keeps a reply
+from being a plain yes.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="n">read_answer</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"Yes, update it"</span><span class="p">,</span> <span class="s2">"ok, go ahead"</span><span class="p">,</span> <span class="s2">"yes, only the date"</span><span class="p">,</span> <span class="s2">"no, thanks"</span><span class="p">,</span> <span class="s2">"ok?"</span><span class="p">)]</span>
+<span class="go">['yes', 'yes', 'limited', 'no', 'unclear']</span>
+</pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a></span></p>
 </dd>
 </dl>
 </dd></dl>
@@ -634,6 +657,7 @@ the rule runs, so the agent never has to repeat it. <code class="docutils litera
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.gate.decide"><code class="docutils literal notranslate"><span class="pre">decide()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.gate.default_rule"><code class="docutils literal notranslate"><span class="pre">default_rule()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.gate.read_answer"><code class="docutils literal notranslate"><span class="pre">read_answer()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.gate.said_yes_or_no"><code class="docutils literal notranslate"><span class="pre">said_yes_or_no()</span></code></a></li>
 </ul>
   </nav></div>

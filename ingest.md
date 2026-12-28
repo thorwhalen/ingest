@@ -1,4 +1,4 @@
-> built 2026-12-28 17:14 UTC from 1456de1 (main) · ingest 0.0.20. Details: build_info.json
+> built 2026-12-28 17:24 UTC from 4d1400e (main) · ingest 0.0.21. Details: build_info.json
 
 # index.html.md
 
@@ -308,7 +308,7 @@ Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranke
 
 `overrides` is a profile’s `[gate]` table. `asked` maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+settled (its answer or default stands) and is never reopened. Only a plain yes (`read_answer()`)
 lets such a change be done (`act`); an open ask, a no, a yes with conditions or any other
 answer keeps it from being done (`digest`, with the answer), whatever the rule says now;
 so does an expired ask, whatever its default said, until the owner answers it with a yes. `complete` fills what
@@ -481,6 +481,7 @@ and an ask unanswered after `ask_expiry_days` resolves to its default.
 | [`decide`](_autosummary/ingest.gate.html.md#ingest.gate.decide)(proposals, \*[, overrides, asked, ...])   | Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.                           |
 |---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
 | [`default_rule`](_autosummary/ingest.gate.html.md#ingest.gate.default_rule)(p, policy)                          | The default classification of one proposal: `(mode, reason)`.                                                |
+| [`read_answer`](_autosummary/ingest.gate.html.md#ingest.gate.read_answer)(reply)                               | How the owner's reply to an asked change reads: `"yes"`, `"limited"`, `"no"` or `"unclear"`.                 |
 | [`said_yes_or_no`](_autosummary/ingest.gate.html.md#ingest.gate.said_yes_or_no)(reply)                            | `"yes"` or `"no"` when a reply opens with one of them alone (before a comma, a stop or a dash), else `None`. |
 
 ### Classes
@@ -532,7 +533,7 @@ Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranke
 
 `overrides` is a profile’s `[gate]` table. `asked` maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+settled (its answer or default stands) and is never reopened. Only a plain yes ([`read_answer()`](_autosummary/ingest.gate.html.md#ingest.gate.read_answer))
 lets such a change be done (`act`); an open ask, a no, a yes with conditions or any other
 answer keeps it from being done (`digest`, with the answer), whatever the rule says now;
 so does an expired ask, whatever its default said, until the owner answers it with a yes. `complete` fills what
@@ -548,6 +549,24 @@ The default classification of one proposal: `(mode, reason)`. Ordered: the first
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### ingest.gate.read_answer(reply)
+
+How the owner’s reply to an asked change reads: `"yes"`, `"limited"`, `"no"` or `"unclear"`.
+
+`"yes"` is a plain yes, made only of words that agree (“yes, update it”, “ok, go ahead”, “sure”, “👍”):
+the change is done. `"limited"` agrees but says more, which may limit or change the ask (“yes, but
+only the title”, “yes for now”): told with its words, never done as asked. A wrong “done” costs more
+than a wrong “told”, so a word or a sign not known to agree, a question or a trailing “…” keeps a reply
+from being a plain yes.
+
+```pycon
+>>> [read_answer(r) for r in ("Yes, update it", "ok, go ahead", "yes, only the date", "no, thanks", "ok?")]
+['yes', 'yes', 'limited', 'no', 'unclear']
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### ingest.gate.said_yes_or_no(reply)
 
@@ -2477,18 +2496,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-28 17:14 UTC** from commit 1456de1 on branch main, for **ingest 0.0.20** (from pyproject.toml).
+This documentation was built on **2026-12-28 17:24 UTC** from commit 4d1400e on branch main, for **ingest 0.0.21** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.20) is behind the latest release on PyPI (0.0.21): `pip install ingest` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 1456de1a1d0a603477003505f93d69caa59782f1 |
+| Commit              | 4d1400e327c99ee839ae1b5c4a0a69d0331811f8 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2499,9 +2516,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 52344902625                                                                   |
+| Run          | 52346703190                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 1456de1a1d0a603477003505f93d69caa59782f1 (in the history of the built commit) |
+| Event commit | 4d1400e327c99ee839ae1b5c4a0a69d0331811f8 (in the history of the built commit) |
 
 ## Tools
 
@@ -2526,13 +2543,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.21, newer than the documented version (0.0.20).
+Latest release: 0.0.21, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 1456de1a1d0a603477003505f93d69caa59782f1
+git checkout 4d1400e327c99ee839ae1b5c4a0a69d0331811f8
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -41,7 +41,7 @@
   <link rel=preload as=script href="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
 <link rel=preload as=script href="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../../_static/documentation_options.js?v=056c92e6"></script>
+    <script src="../../_static/documentation_options.js?v=a11416ff"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.20" />
+  <meta name="docsearch:version" content="0.0.21" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -746,7 +746,7 @@ window.runMermaid = runMermaid;</script>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">lint</span> <span class="k">as</span> <span class="n">_lint</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">record</span> <span class="k">as</span> <span class="n">_record</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest</span><span class="w"> </span><span class="kn">import</span> <span class="n">uploads</span> <span class="k">as</span> <span class="n">_uploads</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Proposal</span><span class="p">,</span> <span class="n">decide</span><span class="p">,</span> <span class="n">said_only_yes</span><span class="p">,</span> <span class="n">said_yes_or_no</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">ingest.gate</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decision</span><span class="p">,</span> <span class="n">Proposal</span><span class="p">,</span> <span class="n">decide</span><span class="p">,</span> <span class="n">read_answer</span><span class="p">,</span> <span class="n">said_yes_or_no</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.intake</span><span class="w"> </span><span class="kn">import</span> <span class="n">DayCount</span><span class="p">,</span> <span class="n">JsonLines</span><span class="p">,</span> <span class="n">Limits</span><span class="p">,</span> <span class="n">came_first</span><span class="p">,</span> <span class="n">check_size</span><span class="p">,</span> <span class="n">event</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.intake</span><span class="w"> </span><span class="kn">import</span> <span class="n">usage</span> <span class="k">as</span> <span class="n">_usage</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">ingest.items</span><span class="w"> </span><span class="kn">import</span> <span class="n">Item</span><span class="p">,</span> <span class="n">OverQuota</span><span class="p">,</span> <span class="n">TooLarge</span><span class="p">,</span> <span class="n">items_from_payload</span><span class="p">,</span> <span class="n">now_iso</span><span class="p">,</span> <span class="n">one_item</span><span class="p">,</span> <span class="n">slugify</span>
@@ -1942,8 +1942,8 @@ window.runMermaid = runMermaid;</script>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">done</span><span class="p">:</span>
         <span class="n">done</span> <span class="o">=</span> <span class="p">(</span>
             <span class="s2">": the gate does this change when it is proposed again"</span>
-            <span class="k">if</span> <span class="n">said_only_yes</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span>
-            <span class="k">else</span> <span class="s2">": the gate only tells this change from now on (answer again with yes alone to have it done)"</span>
+            <span class="k">if</span> <span class="n">read_answer</span><span class="p">(</span><span class="n">reply</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"yes"</span>
+            <span class="k">else</span> <span class="s2">": the gate only tells this change from now on, with the answer (a plain yes has it done)"</span>
         <span class="p">)</span>
     <span class="n">entry</span> <span class="o">=</span> <span class="n">_answer_ask</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">reply</span><span class="p">,</span> <span class="n">asks</span><span class="o">=</span><span class="n">ledger</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"ok"</span><span class="p">:</span> <span class="kc">True</span><span class="p">,</span> <span class="s2">"summary"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"ask </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> answered</span><span class="si">{</span><span class="n">done</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"ask"</span><span class="p">:</span> <span class="nb">dict</span><span class="p">(</span><span class="n">entry</span><span class="p">)}</span>

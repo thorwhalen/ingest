@@ -44,7 +44,7 @@
   <link rel=preload as=script href="../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
 <link rel=preload as=script href="../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../_static/documentation_options.js?v=056c92e6"></script>
+    <script src="../_static/documentation_options.js?v=a11416ff"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -58,7 +58,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.20" />
+  <meta name="docsearch:version" content="0.0.21" />
   
     
     <script src="../_static/searchtools.js"></script>
@@ -650,7 +650,7 @@ a file that grows meanwhile is not read further than that.</p>
 <dd><p>Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranked.</p>
 <p><code class="docutils literal notranslate"><span class="pre">overrides</span></code> is a profile’s <code class="docutils literal notranslate"><span class="pre">[gate]</span></code> table. <code class="docutils literal notranslate"><span class="pre">asked</span></code> maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+settled (its answer or default stands) and is never reopened. Only a plain yes (<code class="xref py py-func docutils literal notranslate"><span class="pre">read_answer()</span></code>)
 lets such a change be done (<code class="docutils literal notranslate"><span class="pre">act</span></code>); an open ask, a no, a yes with conditions or any other
 answer keeps it from being done (<code class="docutils literal notranslate"><span class="pre">digest</span></code>, with the answer), whatever the rule says now;
 so does an expired ask, whatever its default said, until the owner answers it with a yes. <code class="docutils literal notranslate"><span class="pre">complete</span></code> fills what

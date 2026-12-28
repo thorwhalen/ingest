@@ -165,7 +165,7 @@ Classify proposals into act / digest / ask, quietly: capped, deduplicated, ranke
 
 `overrides` is a profile’s `[gate]` table. `asked` maps the keys of earlier asks to
 their ledger entries: an open one is not asked again, an answered or expired one is
-settled (its answer or default stands) and is never reopened. Only a yes and nothing more
+settled (its answer or default stands) and is never reopened. Only a plain yes (`read_answer()`)
 lets such a change be done (`act`); an open ask, a no, a yes with conditions or any other
 answer keeps it from being done (`digest`, with the answer), whatever the rule says now;
 so does an expired ask, whatever its default said, until the owner answers it with a yes. `complete` fills what
