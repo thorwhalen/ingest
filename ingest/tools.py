@@ -190,14 +190,23 @@ def _display_path(profile: Profile, target: str) -> str:
     return "~/" + path.relative_to(home).as_posix() if path.is_relative_to(home) else target
 
 
-def _completer(profile: Profile):
-    """Fill a proposal with what the profile knows about its target, keeping the stricter value."""
+#: The note on a change whose target no knowledge place of the profile holds.
+_NO_PLACE = "no knowledge place of the profile holds this target: taken as private"
+
+
+def _completer(profile: Profile, *, unplaced: set[str] | None = None):
+    """Fill a proposal with what the profile knows about its target, keeping the stricter value.
+
+    The keys of proposals whose target (a path) no knowledge entry holds are added to ``unplaced``.
+    """
     strict = {"private": 0, "shared": 1, "public": 2}
 
     def complete(p: Proposal) -> Proposal:
         k = profile.knowledge_of(str(Path(p.target).expanduser()))
         p = dataclasses.replace(p, target=_display_path(profile, p.target))
         if k is None:
+            if unplaced is not None and p.target_kind not in ("record", _SOURCE):
+                unplaced.add(p.key)
             return p
         kind = k.kind if p.target_kind == "notes" or k.kind in ("decision", "spec") else p.target_kind
         audience = max(p.audience, k.audience, key=lambda a: strict.get(a, 2))
@@ -929,7 +938,14 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
         ledger = _asks(p)
         expired = expire_asks(asks=ledger)
         try:
-            decisions = decide(proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p))
+            unplaced: set[str] = set()
+            decisions = decide(
+                proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p, unplaced=unplaced)
+            )
+            decisions = [
+                dataclasses.replace(d, notes=(*d.notes, _NO_PLACE)) if d.proposal.key in unplaced else d
+                for d in decisions
+            ]
         except (TypeError, ValueError) as e:
             return _fail("invalid", f"a proposal is malformed: {e}")
         if write:
@@ -972,7 +988,7 @@ def _knowledge_files(profile: Profile) -> dict[Path, Knowledge]:
     for target in profile.knowledge:
         place = profile.resolve(target.path)
         for f in sorted(place.rglob("*")) if place.is_dir() else [place]:
-            k = profile.knowledge_of(str(f))
+            k = profile.knowledge_of(str(f), follow_links=False)  # as found under its target
             wanted = f.suffix.lower() in _kb.PAGE_SUFFIXES or k.kind == "research"
             hidden = any(part.startswith(".") for part in f.relative_to(place).parts)
             records = any(

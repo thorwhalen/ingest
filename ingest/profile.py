@@ -164,24 +164,28 @@ class Profile:
         return self.resolve(self.distil_path) if self.distil_path else self.raw_path
 
     def audience_of(self, target: str) -> str:
-        """The audience of a target path: that of the longest knowledge path containing it, else private."""
-        target_path = self.resolve(target)
-        best, best_len = "private", -1
-        for k in self.knowledge:
-            kp = self.resolve(k.path)
-            if (target_path == kp or kp in target_path.parents) and len(str(kp)) > best_len:
-                best, best_len = k.audience, len(str(kp))
-        return best
+        """The audience of a target path: that of the knowledge entry holding it (:meth:`knowledge_of`), else private."""
+        k = self.knowledge_of(target)
+        return k.audience if k else "private"
 
-    def knowledge_of(self, target: str) -> Knowledge | None:
-        """The knowledge entry that holds a target path (the most specific), or None."""
-        target_path = self.resolve(target)
-        found = [
-            k
-            for k in self.knowledge
-            if target_path == self.resolve(k.path) or self.resolve(k.path) in target_path.parents
-        ]
-        return max(found, key=lambda k: len(str(self.resolve(k.path))), default=None)
+    def knowledge_of(self, target: str, *, follow_links: bool = True) -> Knowledge | None:
+        """The knowledge entry that holds a target path (the most specific), or None.
+
+        The path is taken as the file system reaches it: ``..`` resolved, and with ``follow_links``
+        (default) links followed and a name spelt in another case found where the disk ignores case.
+        Only when no entry holds the place it reaches is it looked up as spelt, ``..`` resolved.
+        """
+        spelt = Path(os.path.normpath(self.resolve(target)))
+        places = [(k, Path(os.path.normpath(self.resolve(k.path)))) for k in self.knowledge]
+        if follow_links:
+            real = Path(os.path.realpath(spelt))
+            reached = [(k, Path(os.path.realpath(kp))) for k, kp in places]
+            found = [(k, kp) for k, kp in reached if real == kp or kp in real.parents]
+            found = found or [(k, kp) for k, kp in reached if _same_place_holds(kp, real)]
+            if found:
+                return max(found, key=lambda f: len(str(f[1])))[0]
+        found = [(k, kp) for k, kp in places if spelt == kp or kp in spelt.parents]
+        return max(found, key=lambda f: len(str(f[1])))[0] if found else None
 
     @classmethod
     def from_dict(
@@ -292,6 +296,20 @@ def _watch(table: dict[str, Any]) -> dict[str, Any]:
     if "refs" in table:
         _strings(table, "refs", "[watch]")
     return table
+
+
+def _same_place_holds(place: Path, target: Path) -> bool:
+    """Whether ``target`` or a folder above it that exists is ``place`` itself (another case of its name, say)."""
+    if not place.exists():
+        return False
+    for folder in (target, *target.parents):
+        if folder.exists():
+            try:
+                if os.path.samefile(folder, place):
+                    return True
+            except OSError:
+                return False
+    return False
 
 
 def _table(data: Mapping[str, Any], name: str) -> dict[str, Any]:
