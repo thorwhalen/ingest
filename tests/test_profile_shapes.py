@@ -68,3 +68,32 @@ def test_a_path_is_a_non_empty_string(path):
 def test_raw_must_be_a_table():
     with pytest.raises(ValueError, match=r"\[raw\]"):
         Profile.from_dict({"name": "demo", "raw": "comms"}, root="/tmp/hub")
+
+
+@pytest.mark.parametrize("data", [
+    {"distil": {"path": "d", "never_commit": ["recording*"]}},  # the right key in the wrong table
+    {"never_commit": ["recording*"]},  # written before the [raw] header
+    {"knowlege": [{"path": "kb", "audience": "shared"}]},  # a misspelt table
+    {"people": {"acquaint": "p"}},
+])
+def test_a_key_in_the_wrong_table_or_a_misspelt_table_is_refused(data):
+    with pytest.raises(ValueError, match="has no"):
+        Profile.from_dict({"name": "demo", "raw": {"path": "comms", "commit": True}, **data}, root="/tmp/hub")
+
+
+@pytest.mark.parametrize("data", [{"distil": "d"}, {"people": "p"}, {"root": 3}, {"name": 3},
+                                  {"distil": {"path": 3}}, {"description": ["x"]}])
+def test_tables_and_strings_of_another_type_are_refused_with_a_message(data):
+    with pytest.raises(ValueError):
+        Profile.from_dict({"name": "demo", "raw": {"path": "comms"}, **data}, root="/tmp/hub")
+
+
+@pytest.mark.parametrize("retention", [30, ["a"]])
+def test_retention_is_a_string(retention):
+    with pytest.raises(ValueError, match="retention"):
+        _profile({"retention": retention})
+
+
+def test_a_misspelt_path_is_named():
+    with pytest.raises(ValueError, match="paht"):
+        Profile.from_dict({"name": "demo", "raw": {"paht": "comms"}}, root="/tmp/hub")

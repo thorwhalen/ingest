@@ -102,11 +102,16 @@ class Limits:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> Limits:
         """The caps from a parsed ``[limits]`` table."""
-        known = [f.name for f in fields(cls)]
-        for name in data:
-            if name not in known:
-                raise ValueError(f"[limits] has no {name!r} (there is: {', '.join(known)})")
+        known_keys(data, [f.name for f in fields(cls)], "[limits]")
         return cls(**data)
+
+
+def known_keys(table: Mapping[str, Any], known: Iterable[str], where: str) -> None:
+    """Refuse a key of a settings table that is not ``known``, naming those that are: a misspelt key is never passed over."""
+    known = list(known)
+    for name in table:
+        if name not in known:
+            raise ValueError(f"{where} has no {name!r} (there is: {', '.join(known)})")
 
 
 def check_size(size: int, limits: Limits) -> None:

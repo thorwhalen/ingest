@@ -64,7 +64,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from ingest.intake import Limits
+from ingest.intake import Limits, known_keys
 
 __all__ = [
     "AUDIENCES",
@@ -187,48 +187,51 @@ class Profile:
         cls, data: Mapping[str, Any], *, root: str | Path | None = None, source_file: Path | None = None
     ) -> Profile:
         """A profile from parsed TOML; ``root`` is used when the data has none."""
+        known_keys(data, _TOP_LEVEL, "a profile")
         if "name" not in data:
             raise ValueError("a profile needs a name")
+        name = _text(data, "name", "a profile")
         raw = _table(data, "raw")
-        if "path" not in raw:
-            raise ValueError(f"profile {data['name']!r}: [raw] path is required (where verbatim copies go)")
         _known_keys(raw, RawPlace, "[raw]")
+        if "path" not in raw:
+            raise ValueError(f"profile {name!r}: [raw] path is required (where verbatim copies go)")
         _text(raw, "path", "[raw]")
         base = Path(root or ".").expanduser()
-        root_path = Path(data["root"]).expanduser() if data.get("root") else base
+        root_path = Path(_text(data, "root", "a profile")).expanduser() if data.get("root") else base
         if not root_path.is_absolute():
             root_path = base / root_path
-        distil = data.get("distil") or {}
-        people = data.get("people") or {}
+        distil, people = _table(data, "distil"), _table(data, "people")
+        known_keys(distil, ("path", "template"), "[distil]")
+        known_keys(people, ("acquaint_project",), "[people]")
         return cls(
-            name=data["name"],
+            name=name,
             root=root_path,
             raw=RawPlace(
                 path=raw["path"],
                 commit=_flag(raw, "commit", "[raw]"),
                 never_commit=_strings(raw, "never_commit", "[raw]"),
                 also_read_schemas=_strings(raw, "also_read_schemas", "[raw]"),
-                retention=str(raw.get("retention", "")),
+                retention=_text(raw, "retention", "[raw]", empty=True),
             ),
-            distil_path=distil.get("path", ""),
-            template=distil.get("template", ""),
+            distil_path=_text(distil, "path", "[distil]", empty=True),
+            template=_text(distil, "template", "[distil]", empty=True),
             knowledge=_knowledge(data.get("knowledge", ())),
-            acquaint_project=people.get("acquaint_project", ""),
+            acquaint_project=_text(people, "acquaint_project", "[people]", empty=True),
             gate=_table(data, "gate"),
             watch=_table(data, "watch"),
             lint=_table(data, "lint"),
             limits=Limits.from_dict(_table(data, "limits")),
-            description=data.get("description", ""),
+            description=_text(data, "description", "a profile", empty=True),
             source_file=source_file,
         )
 
 
+#: The keys of a profile itself; each table's own keys are checked where it is read.
+_TOP_LEVEL = ("name", "root", "description", "raw", "distil", "knowledge", "people", "gate", "watch", "lint", "limits")
+
+
 def _known_keys(table: Mapping[str, Any], cls: type, where: str) -> None:
-    """Refuse a key that ``cls`` has no field for, naming the ones it has (a misspelt key is never passed over)."""
-    known = [f.name for f in fields(cls)]
-    for name in table:
-        if name not in known:
-            raise ValueError(f"{where} has no {name!r} (there is: {', '.join(known)})")
+    known_keys(table, [f.name for f in fields(cls)], where)
 
 
 def _flag(table: Mapping[str, Any], name: str, where: str) -> bool:
@@ -239,10 +242,11 @@ def _flag(table: Mapping[str, Any], name: str, where: str) -> bool:
     return value
 
 
-def _text(table: Mapping[str, Any], name: str, where: str) -> str:
-    value = table[name]
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"{where} {name} must be a non-empty string, not {value!r}")
+def _text(table: Mapping[str, Any], name: str, where: str, *, empty: bool = False) -> str:
+    """A string setting (``empty``: optional, ``""`` when missing); another type is refused, not converted."""
+    value = table.get(name, "") if empty else table[name]
+    if not isinstance(value, str) or not (value or empty):
+        raise ValueError(f"{where} {name} must be a {'' if empty else 'non-empty '}string, not {value!r}")
     return value
 
 
@@ -259,9 +263,9 @@ def _knowledge(entries: Any) -> tuple[Knowledge, ...]:
     if not isinstance(entries, (list, tuple)) or not all(isinstance(k, Mapping) for k in entries):
         raise ValueError(f"[[knowledge]] must be a list of tables, each with a path, not {entries!r}")
     for k in entries:
+        _known_keys(k, Knowledge, "[[knowledge]]")
         if "path" not in k:
             raise ValueError(f"[[knowledge]] needs a path in each entry: {dict(k)!r}")
-        _known_keys(k, Knowledge, "[[knowledge]]")
         _text(k, "path", "[[knowledge]]")
         if "entrenched" in k:
             _flag(k, "entrenched", "[[knowledge]]")
