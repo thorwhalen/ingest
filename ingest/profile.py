@@ -164,24 +164,35 @@ class Profile:
         return self.resolve(self.distil_path) if self.distil_path else self.raw_path
 
     def audience_of(self, target: str) -> str:
-        """The audience of a target path: that of the longest knowledge path containing it, else private."""
-        target_path = self.resolve(target)
-        best, best_len = "private", -1
-        for k in self.knowledge:
-            kp = self.resolve(k.path)
-            if (target_path == kp or kp in target_path.parents) and len(str(kp)) > best_len:
-                best, best_len = k.audience, len(str(kp))
-        return best
+        """The audience of a target path: that of the knowledge entry holding it (:meth:`knowledge_of`), else private."""
+        k = self.knowledge_of(target)
+        return k.audience if k else "private"
 
-    def knowledge_of(self, target: str) -> Knowledge | None:
-        """The knowledge entry that holds a target path (the most specific), or None."""
-        target_path = self.resolve(target)
-        found = [
-            k
-            for k in self.knowledge
-            if target_path == self.resolve(k.path) or self.resolve(k.path) in target_path.parents
-        ]
-        return max(found, key=lambda k: len(str(self.resolve(k.path))), default=None)
+    def knowledge_of(self, target: str, *, follow_links: bool = True) -> Knowledge | None:
+        """The knowledge entry that holds a target path, or None: of :meth:`places_of`, the one read most widely."""
+        return max(self.places_of(target, follow_links=follow_links), key=_strictness, default=None)
+
+    def places_of(self, target: str, *, follow_links: bool = True) -> tuple[Knowledge, ...]:
+        """The knowledge entries that hold a target path, one for each way the path reaches a place.
+
+        As spelt (``..`` resolved as text), the most specific entry holding it; with ``follow_links``
+        (default) also the most specific holding the place the file system reaches (links followed,
+        ``..`` as the disk takes it, and a name spelt in another case where the disk ignores case).
+        A change there is seen from each of them, so the strictest of them decides who reads it.
+        """
+        def most_specific(found: list[tuple[Knowledge, Path]]) -> Knowledge | None:
+            return max(found, key=lambda f: (len(f[1].parts), _strictness(f[0])), default=(None,))[0]
+
+        spelt = Path(os.path.normpath(self.resolve(target)))
+        places = [(k, Path(os.path.normpath(self.resolve(k.path)))) for k in self.knowledge]
+        held = [most_specific([(k, kp) for k, kp in places if spelt == kp or kp in spelt.parents])]
+        if follow_links:
+            real = Path(os.path.realpath(self.resolve(target)))
+            reached = [(k, Path(os.path.realpath(kp))) for k, kp in places]
+            held.append(most_specific([
+                (k, kp) for k, kp in reached if real == kp or kp in real.parents or _same_place_holds(kp, real)
+            ]))
+        return tuple(dict.fromkeys(k for k in held if k is not None))
 
     @classmethod
     def from_dict(
@@ -304,6 +315,24 @@ def _watch(table: dict[str, Any]) -> dict[str, Any]:
     if "refs" in table:
         _strings(table, "refs", "[watch]")
     return table
+
+
+def _strictness(k: Knowledge) -> tuple[int, bool]:
+    return AUDIENCES.index(k.audience), k.entrenched or k.kind in ("decision", "spec")
+
+
+def _same_place_holds(place: Path, target: Path) -> bool:
+    """Whether ``target`` or a folder above it that exists is ``place`` itself (another case of its name, say)."""
+    if not place.exists():
+        return False
+    for folder in (target, *target.parents):
+        if folder.exists():
+            try:
+                if os.path.samefile(folder, place):
+                    return True
+            except OSError:
+                return False
+    return False
 
 
 def _table(data: Mapping[str, Any], name: str) -> dict[str, Any]:
