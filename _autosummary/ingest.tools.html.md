@@ -59,6 +59,8 @@ a comma, a stop or a dash; any other leaves the ask open. A yes may correct an e
 
 The asks waiting for the owner (with `all`, every ask, answered and expired included).
 
+Asks past their expiry resolve to their default here too, and are told in a digest saved under the data root.
+
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
@@ -94,7 +96,8 @@ Classify a tie-back’s proposals into act / digest / ask, and write the run’s
 What the profile knows about each target (its kind, who reads it, whether it is
 entrenched) is filled in before the gate decides, keeping whichever is stricter.
 Asks are recorded in the profile’s asks ledger (so none is asked twice) and expired ones
-resolve to their default. With `write` (default), the digest is saved under the data root.
+resolve to their default. With `write` (default), the digest is saved under the data root;
+without it, nothing is written: the asks ledger is left as it is, and the digest only shows what a run would do.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]

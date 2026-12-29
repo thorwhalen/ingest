@@ -41,7 +41,7 @@
   <link rel=preload as=script href="../../_static/scripts/bootstrap.js?digest=366ec14ee10bffa6bf17">
 <link rel=preload as=script href="../../_static/scripts/pydata-sphinx-theme.js?digest=366ec14ee10bffa6bf17">
 
-    <script src="../../_static/documentation_options.js?v=96ec9c95"></script>
+    <script src="../../_static/documentation_options.js?v=f91d8841"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -411,7 +411,7 @@ window.runMermaid = runMermaid;</script>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.0.22" />
+  <meta name="docsearch:version" content="0.0.24" />
   
     
     <script src="../../_static/searchtools.js"></script>
@@ -920,6 +920,7 @@ window.runMermaid = runMermaid;</script>
 <span class="sd">        ``..`` as the disk takes it, and a name spelt in another case where the disk ignores case).</span>
 <span class="sd">        A change there is seen from each of them, so the strictest of them decides who reads it.</span>
 <span class="sd">        """</span>
+
         <span class="k">def</span><span class="w"> </span><span class="nf">most_specific</span><span class="p">(</span><span class="n">found</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Knowledge</span><span class="p">,</span> <span class="n">Path</span><span class="p">]])</span> <span class="o">-&gt;</span> <span class="n">Knowledge</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">return</span> <span class="nb">max</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">f</span><span class="p">:</span> <span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">parts</span><span class="p">),</span> <span class="n">_strictness</span><span class="p">(</span><span class="n">f</span><span class="p">[</span><span class="mi">0</span><span class="p">])),</span> <span class="n">default</span><span class="o">=</span><span class="p">(</span><span class="kc">None</span><span class="p">,))[</span><span class="mi">0</span><span class="p">]</span>
 
@@ -929,9 +930,15 @@ window.runMermaid = runMermaid;</script>
         <span class="k">if</span> <span class="n">follow_links</span><span class="p">:</span>
             <span class="n">real</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">resolve</span><span class="p">(</span><span class="n">target</span><span class="p">)))</span>
             <span class="n">reached</span> <span class="o">=</span> <span class="p">[(</span><span class="n">k</span><span class="p">,</span> <span class="n">Path</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">kp</span><span class="p">)))</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">kp</span> <span class="ow">in</span> <span class="n">places</span><span class="p">]</span>
-            <span class="n">held</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">most_specific</span><span class="p">([</span>
-                <span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">kp</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">kp</span> <span class="ow">in</span> <span class="n">reached</span> <span class="k">if</span> <span class="n">real</span> <span class="o">==</span> <span class="n">kp</span> <span class="ow">or</span> <span class="n">kp</span> <span class="ow">in</span> <span class="n">real</span><span class="o">.</span><span class="n">parents</span> <span class="ow">or</span> <span class="n">_same_place_holds</span><span class="p">(</span><span class="n">kp</span><span class="p">,</span> <span class="n">real</span><span class="p">)</span>
-            <span class="p">]))</span>
+            <span class="n">held</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+                <span class="n">most_specific</span><span class="p">(</span>
+                    <span class="p">[</span>
+                        <span class="p">(</span><span class="n">k</span><span class="p">,</span> <span class="n">kp</span><span class="p">)</span>
+                        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">kp</span> <span class="ow">in</span> <span class="n">reached</span>
+                        <span class="k">if</span> <span class="n">real</span> <span class="o">==</span> <span class="n">kp</span> <span class="ow">or</span> <span class="n">kp</span> <span class="ow">in</span> <span class="n">real</span><span class="o">.</span><span class="n">parents</span> <span class="ow">or</span> <span class="n">_same_place_holds</span><span class="p">(</span><span class="n">kp</span><span class="p">,</span> <span class="n">real</span><span class="p">)</span>
+                    <span class="p">]</span>
+                <span class="p">)</span>
+            <span class="p">)</span>
         <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">held</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">))</span></div>
 
 
