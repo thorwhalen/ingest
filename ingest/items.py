@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-__all__ = ["KINDS", "Item", "TooLarge", "items_from_payload", "now_iso", "one_item", "slugify"]
+__all__ = ["KINDS", "Item", "TooLarge", "items_from_payload", "now_iso", "one_item", "slugify", "sub_folders"]
 
 #: What an item can be. ``other`` when nothing fits; the kind only guides the skill.
 KINDS = ("message", "thread", "email", "meeting", "document", "issue", "other")
@@ -73,6 +73,11 @@ def slugify(text: str, *, max_len: int = 48) -> str:
     """
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return slug[:max_len].rstrip("-") or "item"
+
+
+def sub_folders(folder: str | Path) -> list[str]:
+    """The names of a folder's sub-folders that filing it leaves out (hidden ones aside), sorted."""
+    return sorted(p.name for p in Path(folder).iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
 @dataclass(frozen=True)
@@ -152,7 +157,8 @@ class Item:
         url: str | None = None,
         max_bytes: int | None = None,
     ) -> Item:
-        """An item from a file, or from every file of a folder (one level, hidden files skipped).
+        """An item from a file, or from every file of a folder (one level: its sub-folders, named by
+        :func:`sub_folders`, are not read; hidden files skipped).
 
         :class:`TooLarge` when they weigh more than ``max_bytes`` together, before any is read;
         a file that grows meanwhile is not read further than that.
@@ -165,7 +171,11 @@ class Item:
         else:
             raise FileNotFoundError(f"nothing to ingest at {path}")
         if not files:
-            raise ValueError(f"the folder {path} holds no files")
+            inside = sub_folders(path) if path.is_dir() else []
+            raise ValueError(
+                f"the folder {path} holds no files"
+                + (f" of its own; its sub-folders are not read: {', '.join(inside)}" if inside else "")
+            )
         parts, left = {}, max_bytes
         if max_bytes is not None and (size := sum(p.stat().st_size for p in files)) > max_bytes:
             raise TooLarge(size, max_bytes)

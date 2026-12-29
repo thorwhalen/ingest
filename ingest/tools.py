@@ -35,7 +35,16 @@ from ingest import uploads as _uploads
 from ingest.gate import Decision, Proposal, decide, read_answer, said_yes_or_no
 from ingest.intake import DayCount, JsonLines, Limits, came_first, check_size, event
 from ingest.intake import usage as _usage
-from ingest.items import Item, OverQuota, TooLarge, items_from_payload, now_iso, one_item, slugify
+from ingest.items import (
+    Item,
+    OverQuota,
+    TooLarge,
+    items_from_payload,
+    now_iso,
+    one_item,
+    slugify,
+    sub_folders,
+)
 from ingest.profile import Knowledge, Profile, load_profile, profiles_dir
 from ingest.report import filing_state, render_digest, render_index
 from ingest.report import pending as _pending
@@ -554,6 +563,8 @@ def file(
 ) -> dict[str, Any]:
     """File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
 
+    Only a folder's own files are filed: its sub-folders are not read, and ``left_out`` names them.
+
     Files that one record already holds are not filed again: the record notes that they came
     again, and an ask says so (integrate them a second time? by default, no).
 
@@ -602,6 +613,9 @@ def file(
     out = _file_items([item], p, absorbed_by, who)
     if out["ok"] and out.get("refused"):  # nothing came in, and whoever sent it is there to hear so
         out.update(ok=False, error_kind="refused")
+    if Path(path).expanduser().is_dir() and (left := sub_folders(Path(path).expanduser())):
+        out["left_out"] = left  # only the folder's own files are filed: say what was not
+        out["summary"] += f"; left out {len(left)} sub-folder(s), not read: {', '.join(left)}"
     return out
 
 
