@@ -95,6 +95,8 @@ class Item:
     native: Mapping[str, Any] = field(default_factory=dict)
     #: The name its sender gave it, when no part has it: a profile's ``never_commit`` is about it too.
     sent_as: str = ""
+    #: Other spellings of that name (as it was sent, before it was cleaned): ``never_commit`` is about them too.
+    sent_also_as: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.kind not in KINDS:

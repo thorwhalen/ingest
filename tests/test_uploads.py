@@ -662,3 +662,76 @@ def test_two_people_who_send_the_same_file_make_one_record(hub):
     _send(client, user="bob")
     assert tools.take_uploads("demo")["ok"] and len(tools.pending("demo")["records"]) == 1
     assert not _contents(hub)
+
+
+@pytest.mark.parametrize("pattern", ["*.TXT", ".notes*", "*bob[?]*"])
+def test_the_name_as_it_was_sent_is_matched_too(hub, monkeypatch, pattern):
+    monkeypatch.setattr(guard, "check_commit_place", lambda root: None)
+    (hub / "demo.toml").write_text(PROFILE + f'commit = true\nnever_commit = ["{pattern}"]\n', encoding="utf-8")
+    _send(_client(), b"what bob said", ".notes of bob?.TXT")
+    (rec,) = tools.take_uploads("demo")["records"]
+    folder = hub / "comms" / rec["id"]
+    assert (folder / ".gitignore").read_text(encoding="utf-8") == "/upload.txt\n"
+
+
+ADA_PDF = hashlib.sha256(PDF).hexdigest()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"at": None},
+        {"at": 3},
+        {"bytes": "12"},
+        {"bytes": True},
+        {"name": ["menu.pdf"]},
+        {"who": None},
+        {"sha256": "0" * 64},  # not the key it is under
+    ],
+)
+def test_an_entry_with_values_of_the_wrong_kind_is_passed_over(hub, entry):
+    client = _client()
+    _send(client)
+    _send(client, PNG, "oven.png", user="bob")
+    queue = uploads.folder_queue(hub / "state" / "demo" / "uploads")
+    (ada,) = [k for k in queue if k.startswith("people/") and b"ada" in queue[k]]
+    held = json.loads(queue[ada])
+    held[ADA_PDF] = {**held[ADA_PDF], **entry}
+    queue[ada] = json.dumps(held).encode()
+    assert _mine(client) == [] and len(_mine(client, "bob")) == 1
+    assert len(tools.uploads("demo")["unknown"]) == 1
+    out = tools.take_uploads("demo")
+    assert len(out["records"]) == 1 and "it is there once it is sent again" in out["text"]
+
+
+@pytest.mark.parametrize("day", [b'[1, "x", null]', b'[{"at": null, "who": 3, "bytes": "1"}]', b'{"a": 1}'])
+def test_a_damaged_day_does_not_stop_the_uploads_of_that_day(hub, day):
+    client = _client()
+    _send(client)
+    queue = uploads.folder_queue(hub / "state" / "demo" / "uploads")
+    (today,) = [k for k in queue if k.startswith("days/")]
+    queue[today] = day
+    assert _send(client, PNG, "oven.png").status_code == 201
+
+
+def test_a_folder_of_the_queue_that_cannot_be_read_is_named(hub, monkeypatch):
+    client = _client()
+    _send(client)
+    _send(client, PNG, "oven.png", user="bob")
+    folder = hub / "state" / "demo" / "uploads"
+    (bob,) = [p for p in (folder / "content").iterdir() if (p / hashlib.sha256(PNG).hexdigest()).exists()]
+    for name in ("listdir", "scandir"):  # as for another user's folder (the tests may run as root)
+        monkeypatch.setattr(os, name, _refusing(getattr(os, name), bob))
+    out = tools.take_uploads("demo")
+    assert len(out["records"]) == 1 and not out["ok"] and out["error_kind"] == "unreadable"
+    assert out["unreadable"] == [f"content/{bob.name}"] and f"content/{bob.name}" in out["text"]
+    assert tools.uploads("demo")["unreadable"] == [f"content/{bob.name}"]
+
+
+def _refusing(read, folder):
+    def strict(path="."):
+        if os.fspath(path).rstrip("/\\") == str(folder):
+            raise PermissionError(13, "Permission denied", str(path))
+        return read(path)
+
+    return strict
