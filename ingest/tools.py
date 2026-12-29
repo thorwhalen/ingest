@@ -23,6 +23,7 @@ import shlex
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from functools import cache, partial
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -346,12 +347,20 @@ def _open_asks(
 
 
 def _save_digest(digest: str, profile: Profile, *, when: str, record: str = "") -> Path:
-    name = f"{when.replace(':', '')}{'-' + slugify(record) if record else ''}.md"
-    path = _state_dir(profile) / "digests" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch(mode=0o600)
-    path.write_text(digest, encoding="utf-8")
-    return path
+    """Save a digest in a file of its own: two saved in the same second never overwrite each other."""
+    stem = f"{when.replace(':', '')}{'-' + slugify(record) if record else ''}"
+    folder = _state_dir(profile) / "digests"
+    folder.mkdir(parents=True, exist_ok=True)
+    for n in count(1):
+        path = folder / f"{stem}{'' if n == 1 else f'-{n}'}.md"
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(digest)
+        return path
+    raise AssertionError("unreachable")  # count() never ends
 
 
 def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str = "") -> dict[str, Any]:
@@ -934,7 +943,8 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
     What the profile knows about each target (its kind, who reads it, whether it is
     entrenched) is filled in before the gate decides, keeping whichever is stricter.
     Asks are recorded in the profile's asks ledger (so none is asked twice) and expired ones
-    resolve to their default. With ``write`` (default), the digest is saved under the data root.
+    resolve to their default. With ``write`` (default), the digest is saved under the data root;
+    without it, nothing is written: the asks ledger is left as it is, and the digest only shows what a run would do.
     """
     try:
         p = load_profile(profile)
@@ -950,11 +960,13 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
     record = record or (data.get("record", "") if isinstance(data, dict) else "")
     with one_at_a_time(p.raw_path):
         ledger = _asks(p)
-        expired = expire_asks(asks=ledger)
+        view = ledger if write else dict(ledger)  # without write: read as a run would leave them, left as they are
+        expired = expire_asks(asks=view)
+        asked = dict(view)
         try:
             unplaced: set[int] = set()
             decisions = decide(
-                proposals, overrides=p.gate, asked=dict(ledger), complete=_completer(p, unplaced=unplaced)
+                proposals, overrides=p.gate, asked=asked, complete=_completer(p, unplaced=unplaced)
             )
             decisions = [
                 dataclasses.replace(d, notes=(*d.notes, _NO_PLACE)) if id(d.proposal) in unplaced else d
@@ -1130,25 +1142,34 @@ def lint(profile: str) -> dict[str, Any]:
 
 
 def asks(profile: str, *, all: bool = False) -> dict[str, Any]:
-    """The asks waiting for the owner (with ``all``, every ask, answered and expired included)."""
+    """The asks waiting for the owner (with ``all``, every ask, answered and expired included).
+
+    Asks past their expiry resolve to their default here too, and are told in a digest saved under the data root.
+    """
     try:
         p = load_profile(profile)
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     with one_at_a_time(p.raw_path):
         ledger = _asks(p)
-        expire_asks(asks=ledger)
+        expired = expire_asks(asks=ledger)
     rows = {k: v for k, v in ledger.items() if all or v.get("state") == "open"}
     text = "\n".join(
         f"{k}  {v['state']:<8} until {v['expires'][:10]}  {v['proposal']['summary']}  (default: {v.get('default')})"
         for k, v in rows.items()
     )
-    return {
+    out: dict[str, Any] = {
         "ok": True,
-        "summary": f"{p.name}: {len(open_keys(ledger))} open ask(s)",
+        "summary": f"{p.name}: {len(open_keys(ledger))} open ask(s)"
+        + (f"; {len(expired)} expired into their default now, told in a digest" if expired else ""),
         "text": text,
         "asks": rows,
     }
+    if expired:  # a default applied by silence is told, as a gate run tells it
+        when = now_iso()
+        digest = render_digest(profile=p.name, expired=expired, when=when)
+        out["digest"] = str(_save_digest(digest, p, when=when))
+    return out
 
 
 def _is_open_question(key: str, record_id: str, store: MutableMapping[str, bytes]) -> bool:
