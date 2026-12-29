@@ -960,7 +960,9 @@ def gate(findings: str, profile: str, *, record: str = "", write: bool = True) -
     record = record or (data.get("record", "") if isinstance(data, dict) else "")
     with one_at_a_time(p.raw_path):
         ledger = _asks(p)
-        view = ledger if write else dict(ledger)  # without write: read as a run would leave them, left as they are
+        view = (
+            ledger if write else dict(ledger)
+        )  # without write: read as a run would leave them, left as they are
         expired = expire_asks(asks=view)
         asked = dict(view)
         try:
