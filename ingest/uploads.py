@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import threading
 import unicodedata
@@ -69,12 +70,14 @@ __all__ = [
     "item_of",
     "settle",
     "upload_limits",
+    "unreadable",
     "uploads_of",
     "waiting",
 ]
 
 _LONGEST_NAME = 120
-_FIELDS = {"who", "name", "bytes", "sha256", "at"}  # of an entry in a person's list
+_FIELDS = {"who": (str,), "name": (str,), "bytes": (int, float), "sha256": (str,), "at": (str,)}  # of an entry
+_LONGEST_SENT_NAME = 1000  # the name as it was sent is kept up to this many characters
 _IN_THIS_PROCESS = threading.Lock()  # for a queue that is not a folder
 
 
@@ -184,10 +187,26 @@ def _read(queue: Mapping[str, bytes], key: str, kind: type) -> Any:
     return held if isinstance(held, kind) else kind()
 
 
+def _is_entry(key: str, entry: Any) -> bool:
+    """Whether ``entry``, under ``key`` in a person's list, is one of ours: right fields, of the right kinds."""
+    return (
+        isinstance(entry, dict)
+        and all(type(entry.get(name)) in kinds for name, kinds in _FIELDS.items())  # (a bool is no size)
+        and entry["sha256"] == key
+        and isinstance(entry.get("sent_as", ""), str)
+    )
+
+
 def _sent_by(person: str, queue: Mapping[str, bytes]) -> dict[str, dict[str, Any]]:
-    """A person's list, by sha256; what is no entry of ours is passed over."""
+    """A person's list, by sha256; what is no entry of ours (a file edited by hand) is passed over."""
     held = _read(queue, f"people/{person}.json", dict)
-    return {k: e for k, e in held.items() if isinstance(e, dict) and _FIELDS <= e.keys()}
+    return {k: e for k, e in held.items() if _is_entry(k, e)}
+
+
+def _sent_name(name: str) -> str:
+    """The last part of a name as it was sent (``""`` when it is too long to keep)."""
+    last = re.split(r"[/\\]", unicodedata.normalize("NFC", name))[-1]
+    return last if len(last) <= _LONGEST_SENT_NAME else ""
 
 
 def _write(queue: MutableMapping[str, bytes], key: str, held: Any) -> None:
@@ -222,13 +241,15 @@ def accept(
     """
     if not who:
         raise ValueError("an upload needs the id of whoever sent it")
-    name = check_name(name, types=types)
+    sent_as, name = _sent_name(name), check_name(name, types=types)
     check_size(len(data), limits)
     if not data:
         raise WrongUpload("the file is empty")
     if not types[ending := name.rpartition(".")[2]](data):
         raise WrongUpload(f"what is in the file is not what its name says (.{ending}; a text is UTF-8)")
     entry = {"who": who, "name": name, "bytes": len(data), "sha256": _digest(data), "at": now_iso()}
+    if sent_as and sent_as != name:
+        entry["sent_as"] = sent_as  # for a profile's ``never_commit``: never shown
     content, day = _content(entry), entry["at"][:10]
     with _alone(queue) if lock is None else lock:
         mine = _sent_by(_person(who), queue)
@@ -236,7 +257,7 @@ def accept(
             if queue.get(content, data) != data:  # (it may be taken out meanwhile)
                 queue[content] = data
             return _with_state(before, queue), False
-        today = _read(queue, f"days/{day}.json", list)
+        today = [e for e in _read(queue, f"days/{day}.json", list) if isinstance(e, dict)]
         DayCount(({**e, "event": "received"} for e in today), limits, day=day).check(len(data), who=who)
         # the person's list last: an upload is there only once its content is, and is counted
         queue[content] = data
@@ -273,10 +294,40 @@ def waiting(queue: Mapping[str, bytes]) -> tuple[list[dict[str, Any]], list[str]
     return [{**e, "state": "waiting"} for e in _in_order(found)], unknown
 
 
+def unreadable(queue: Mapping[str, bytes]) -> list[str]:
+    """The folders of a folder queue's contents that may not be listed, as keys (``content/<person>``).
+
+    Its uploads are not seen, since a store passes over what it may not read: an app that runs
+    as another user, with a strict umask, makes such folders. Nothing for a queue that is no folder.
+    """
+    folder = folder_of(queue)
+    if folder is None:
+        return []
+
+    def cannot_list(key: str) -> bool:  # a file, or one gone meanwhile, is no folder that cannot be read
+        try:
+            with os.scandir(Path(folder) / key) as entries:
+                next(entries, None)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:
+            return True
+        return False
+
+    if cannot_list("content"):
+        return ["content"]
+    try:
+        people = sorted(os.listdir(Path(folder) / "content"))
+    except OSError:  # not there: nothing came yet
+        return []
+    return [f"content/{person}" for person in people if cannot_list(f"content/{person}")]
+
+
 def item_of(entry: Mapping[str, Any], *, queue: Mapping[str, bytes]) -> Item | None:
     """An upload as the item to file; ``None`` when it waits no more.
 
     The file is ``upload.<ending>``, since the name was the sender's to choose: it is the title.
+    A profile's ``never_commit`` looks at the name shown and at the name as it was sent.
     ``ValueError`` when the content is not what was sent.
     """
     try:
@@ -294,6 +345,7 @@ def item_of(entry: Mapping[str, Any], *, queue: Mapping[str, bytes]) -> Item | N
         sent=entry["at"],
         received=entry["at"],
         sent_as=entry["name"],
+        sent_also_as=(entry["sent_as"],) if entry.get("sent_as") else (),
     )
 
 

@@ -157,7 +157,7 @@ def _excluded(item: Item, profile: Profile) -> list[str]:
     """The parts of an item that must stay out of git (none when the place is not committed)."""
     if not profile.raw.commit:
         return []
-    is_private = bool(item.sent_as) and not profile.raw.may_commit(item.sent_as)
+    is_private = any(n and not profile.raw.may_commit(n) for n in (item.sent_as, *item.sent_also_as))
     return [name for name in item.parts if is_private or not profile.raw.may_commit(name)]
 
 
@@ -668,16 +668,21 @@ def uploads(profile: str, *, queue: str | MutableMapping[str, bytes] = "") -> di
     except (FileNotFoundError, ValueError) as e:
         return _fail("invalid", str(e))
     try:
-        rows, unknown = _uploads.waiting(_queue_in_use(p, queue))
+        waits = _queue_in_use(p, queue)
+        rows, unknown = _uploads.waiting(waits)
     except OSError as e:
         return _fail("unreadable", f"{p.name}: the queue cannot be read: {e}")
+    cannot = _uploads.unreadable(waits)
     lines = [f"{r['at']}  {r['bytes']:>12,} bytes  {_plain(r['who'])}  {r['name']}" for r in rows]
     return {
-        "ok": True,
-        "summary": f"{p.name}: {len(rows)} upload(s) waiting",
-        "text": "\n".join(lines + _of_nobody(unknown)),
+        "ok": not cannot,
+        "error_kind": "unreadable" if cannot else None,
+        "summary": f"{p.name}: {len(rows)} upload(s) waiting"
+        + (f"; {len(cannot)} folder(s) of the queue cannot be read" if cannot else ""),
+        "text": "\n".join(lines + _of_nobody(unknown) + _not_readable(cannot)),
         "uploads": rows,
         "unknown": unknown,
+        "unreadable": cannot,
     }
 
 
@@ -693,6 +698,10 @@ def _queue_in_use(profile: Profile, queue: str | MutableMapping[str, bytes]) -> 
 
 def _of_nobody(unknown: list[str]) -> list[str]:
     return [f"nobody's list has {key}: it is there once it is sent again" for key in unknown]
+
+
+def _not_readable(cannot: list[str]) -> list[str]:
+    return [f"cannot be read: {key}: its uploads are not seen until this job may read it" for key in cannot]
 
 
 def take_uploads(
@@ -715,14 +724,17 @@ def take_uploads(
         rows, unknown = _uploads.waiting(waits)
     except OSError as e:
         return _fail("unreadable", f"{p.name}: the queue cannot be read: {e}")
+    cannot = _uploads.unreadable(waits)
+    unseen = f"; {len(cannot)} folder(s) of the queue cannot be read" if cannot else ""
     if not rows:
-        summary = f"{p.name}: no upload waits"
         return {
-            "ok": True,
-            "summary": summary,
-            "text": "\n".join(_of_nobody(unknown)),
+            "ok": not cannot,
+            "error_kind": "unreadable" if cannot else None,
+            "summary": f"{p.name}: no upload waits" + unseen,
+            "text": "\n".join(_of_nobody(unknown) + _not_readable(cannot)),
             "records": [],
             "left": [],
+            "unreadable": cannot,
         }
     left: list[dict[str, Any]] = []
     given: dict[str, dict[str, Any]] = {}  # by source, the uploads that were there to file
@@ -757,17 +769,24 @@ def take_uploads(
         left += [{**given[source], "why": why} for source, why in failed.items()]
     new = sum(r["_created"] for r in out["records"])
     held = len(out["records"]) - new
-    lines = [out["text"], *(f"still waiting: {r['name']}: {r['why']}" for r in left), *_of_nobody(unknown)]
+    lines = [
+        out["text"],
+        *(f"still waiting: {r['name']}: {r['why']}" for r in left),
+        *_of_nobody(unknown),
+        *_not_readable(cannot),
+    ]
     return {
         **out,
-        "ok": not left,
-        "error_kind": "left_waiting" if left else None,
+        "ok": not left and not cannot,
+        "error_kind": "left_waiting" if left else "unreadable" if cannot else None,
         "summary": f"{p.name}: {new} upload(s) filed"
         + (f", {held} filed already" if held else "")
         + (f", {len(left)} still waiting" if left else "")
-        + (f"; `ingest pending {p.name}` lists what is to integrate" if new else ""),
+        + (f"; `ingest pending {p.name}` lists what is to integrate" if new else "")
+        + unseen,
         "text": "\n".join(filter(None, lines)),
         "left": left,
+        "unreadable": cannot,
     }
 
 
