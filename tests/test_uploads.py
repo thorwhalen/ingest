@@ -735,3 +735,14 @@ def _refusing(read, folder):
         return read(path)
 
     return strict
+
+
+def test_a_size_written_as_a_float_is_still_an_entry(hub):
+    client = _client()
+    _send(client)
+    queue = uploads.folder_queue(hub / "state" / "demo" / "uploads")
+    (ada,) = [k for k in queue if k.startswith("people/")]
+    held = json.loads(queue[ada])
+    held[ADA_PDF]["bytes"] = float(held[ADA_PDF]["bytes"])
+    queue[ada] = json.dumps(held).encode()
+    assert len(_mine(client)) == 1 and len(tools.take_uploads("demo")["records"]) == 1

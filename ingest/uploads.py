@@ -76,7 +76,7 @@ __all__ = [
 ]
 
 _LONGEST_NAME = 120
-_FIELDS = {"who": str, "name": str, "bytes": int, "sha256": str, "at": str}  # of an entry in a person's list
+_FIELDS = {"who": (str,), "name": (str,), "bytes": (int, float), "sha256": (str,), "at": (str,)}  # of an entry
 _LONGEST_SENT_NAME = 1000  # the name as it was sent is kept up to this many characters
 _IN_THIS_PROCESS = threading.Lock()  # for a queue that is not a folder
 
@@ -191,7 +191,7 @@ def _is_entry(key: str, entry: Any) -> bool:
     """Whether ``entry``, under ``key`` in a person's list, is one of ours: right fields, of the right kinds."""
     return (
         isinstance(entry, dict)
-        and all(type(entry.get(name)) is kind for name, kind in _FIELDS.items())  # (a bool is no size)
+        and all(type(entry.get(name)) in kinds for name, kinds in _FIELDS.items())  # (a bool is no size)
         and entry["sha256"] == key
         and isinstance(entry.get("sent_as", ""), str)
     )
@@ -301,20 +301,26 @@ def unreadable(queue: Mapping[str, bytes]) -> list[str]:
     as another user, with a strict umask, makes such folders. Nothing for a queue that is no folder.
     """
     folder = folder_of(queue)
-    if folder is None or not (content := Path(folder) / "content").is_dir():
+    if folder is None:
         return []
-    try:
-        people = sorted(os.listdir(content))
-    except OSError:
+
+    def cannot_list(key: str) -> bool:  # a file, or one gone meanwhile, is no folder that cannot be read
+        try:
+            with os.scandir(Path(folder) / key) as entries:
+                next(entries, None)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:
+            return True
+        return False
+
+    if cannot_list("content"):
         return ["content"]
-    cannot = []
-    for person in people:
-        if (Path(content) / person).is_dir():
-            try:
-                os.listdir(Path(content) / person)
-            except OSError:
-                cannot.append(f"content/{person}")
-    return cannot
+    try:
+        people = sorted(os.listdir(Path(folder) / "content"))
+    except OSError:  # not there: nothing came yet
+        return []
+    return [f"content/{person}" for person in people if cannot_list(f"content/{person}")]
 
 
 def item_of(entry: Mapping[str, Any], *, queue: Mapping[str, bytes]) -> Item | None:
