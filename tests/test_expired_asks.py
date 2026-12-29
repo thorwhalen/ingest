@@ -43,3 +43,11 @@ def test_asks_that_expire_under_the_asks_command_are_told_in_a_digest(hub):
     assert "Expired asks" in digest.read_text() and "bake on Sundays" in digest.read_text()
     again = tools.asks("demo")  # nothing more expired: no second digest
     assert "digest" not in again
+
+
+def test_digests_saved_in_the_same_second_keep_each_other(hub, monkeypatch):
+    tools.gate(json.dumps([CHANGE]), "demo")
+    monkeypatch.setattr(tools, "now_iso", lambda: "2031-03-04T09:30:00Z")
+    told = Path(tools.asks("demo")["digest"])
+    after = Path(tools.gate(json.dumps([{**CHANGE, "summary": "another"}]), "demo")["digest"])
+    assert told != after and "bake on Sundays" in told.read_text() and "another" in after.read_text()

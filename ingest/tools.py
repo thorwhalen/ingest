@@ -23,6 +23,7 @@ import shlex
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from functools import cache, partial
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -346,12 +347,20 @@ def _open_asks(
 
 
 def _save_digest(digest: str, profile: Profile, *, when: str, record: str = "") -> Path:
-    name = f"{when.replace(':', '')}{'-' + slugify(record) if record else ''}.md"
-    path = _state_dir(profile) / "digests" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch(mode=0o600)
-    path.write_text(digest, encoding="utf-8")
-    return path
+    """Save a digest in a file of its own: two saved in the same second never overwrite each other."""
+    stem = f"{when.replace(':', '')}{'-' + slugify(record) if record else ''}"
+    folder = _state_dir(profile) / "digests"
+    folder.mkdir(parents=True, exist_ok=True)
+    for n in count(1):
+        path = folder / f"{stem}{'' if n == 1 else f'-{n}'}.md"
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(digest)
+        return path
+    raise AssertionError("unreachable")  # count() never ends
 
 
 def _file_items(items: list[Item], profile: Profile, absorbed_by: str, who: str = "") -> dict[str, Any]:
