@@ -76,7 +76,13 @@ __all__ = [
 ]
 
 _LONGEST_NAME = 120
-_FIELDS = {"who": (str,), "name": (str,), "bytes": (int, float), "sha256": (str,), "at": (str,)}  # of an entry
+_FIELDS = {
+    "who": (str,),
+    "name": (str,),
+    "bytes": (int, float),
+    "sha256": (str,),
+    "at": (str,),
+}  # of an entry
 _LONGEST_SENT_NAME = 1000  # the name as it was sent is kept up to this many characters
 _IN_THIS_PROCESS = threading.Lock()  # for a queue that is not a folder
 
