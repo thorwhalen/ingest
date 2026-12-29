@@ -58,6 +58,7 @@ does not give: an open door always has every cap. Those of a day are in UTC.
 | [`item_of`](#ingest.uploads.item_of)(entry, \*, queue)                           | An upload as the item to file; `None` when it waits no more.                                                                       |
 | [`settle`](#ingest.uploads.settle)(entry, \*, queue)                            | Take the content of an upload out of the queue: it is filed, or not to be.                                                         |
 | [`upload_limits`](#ingest.uploads.upload_limits)([limits])                             | The caps `limits`, and those of [`UPLOAD_LIMITS`](#ingest.uploads.UPLOAD_LIMITS) where it has none.                  |
+| [`unreadable`](#ingest.uploads.unreadable)(queue)                                   | The folders of a folder queue's contents that may not be listed, as keys (`content/<person>`).                                     |
 | [`uploads_of`](#ingest.uploads.uploads_of)(who, \*, queue[, last])                  | The `last` files that one person sent, oldest first: each `waiting`, or `taken` by the job.                                        |
 | [`waiting`](#ingest.uploads.waiting)(queue)                                      | What waits to be filed, of everybody, oldest first; and the keys of contents that nobody's list has.                               |
 
@@ -130,6 +131,7 @@ What is taken from it is deleted, and does not go to the system’s trash.
 An upload as the item to file; `None` when it waits no more.
 
 The file is `upload.<ending>`, since the name was the sender’s to choose: it is the title.
+A profile’s `never_commit` looks at the name shown and at the name as it was sent.
 `ValueError` when the content is not what was sent.
 
 * **Return type:**
@@ -141,6 +143,16 @@ Take the content of an upload out of the queue: it is filed, or not to be. Twice
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.uploads.unreadable(queue)
+
+The folders of a folder queue’s contents that may not be listed, as keys (`content/<person>`).
+
+Its uploads are not seen, since a store passes over what it may not read: an app that runs
+as another user, with a strict umask, makes such folders. Nothing for a queue that is no folder.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### ingest.uploads.upload_limits(limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None))
 

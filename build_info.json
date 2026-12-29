@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-29T07:52:12Z",
+  "built_at": "2026-12-29T08:13:53Z",
   "package": {
     "name": "ingest",
-    "version": "0.0.24",
+    "version": "0.0.25",
     "display_name": "ingest",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "5f728274391d2806131f47de2facc23caa173d78",
-    "short_commit": "5f72827",
+    "commit": "7953528146f1969ee8aab60b54174007d4c591c2",
+    "short_commit": "7953528",
     "branch": "main",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/thorwhalen/ingest",
-    "commit_url": "https://github.com/thorwhalen/ingest/commit/5f728274391d2806131f47de2facc23caa173d78",
+    "commit_url": "https://github.com/thorwhalen/ingest/commit/7953528146f1969ee8aab60b54174007d4c591c2",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "thorwhalen/ingest",
-    "sha": "5f728274391d2806131f47de2facc23caa173d78",
+    "sha": "7953528146f1969ee8aab60b54174007d4c591c2",
     "sha_in_history": true,
     "ref": "refs/heads/main",
     "ref_name": "main",
-    "run_id": "52476115490",
-    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/52476115490",
+    "run_id": "52479278125",
+    "run_url": "https://github.com/thorwhalen/ingest/actions/runs/52479278125",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,15 +56,15 @@
   },
   "site": {
     "modules_documented": 13,
-    "objects_documented": 186
+    "objects_documented": 189
   },
   "pypi": {
     "checked": true,
-    "latest": "0.0.24",
+    "latest": "0.0.25",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 5f728274391d2806131f47de2facc23caa173d78\npip install \"epythet==0.2.36\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/thorwhalen/ingest && cd ingest\ngit checkout 7953528146f1969ee8aab60b54174007d4c591c2\npip install \"epythet==0.2.36\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

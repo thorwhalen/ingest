@@ -1,4 +1,4 @@
-> built 2026-12-29 07:52 UTC from 5f72827 (main) · ingest 0.0.24. Details: build_info.json
+> built 2026-12-29 08:13 UTC from 7953528 (main) · ingest 0.0.25. Details: build_info.json
 
 # index.html.md
 
@@ -98,7 +98,7 @@ What the app has to do, and what it gets:
 - **Show the answer.** `POST` answers 201, or 200 when this person sent the same bytes before; a refusal has an `error` for the page to word (`signed_out`, `no_name`, `wrong_type`, `too_large`, `day_full`, `cut_short`). `GET` lists what this person sent, the last hundred, each `waiting` or `taken` by the job.
 - **Keep the queue where the job can read it.** By default it is a folder in the profile’s state folder, on the app’s machine. `queue=` takes another folder, or any `MutableMapping` of bytes (object storage, say); give the job the same one (`--queue <folder>`, or `ingest.tools.take_uploads(profile, queue=...)`). Over a store that is not a folder, an app that runs as several processes also passes a `lock=` that they share, a context manager that can be entered again and again: without it, uploads that come at the same moment in two processes can pass a cap, or one of them can go missing from its sender’s list.
 
-The content of an upload is never served back, to anybody. It is filed as `upload.<ending>`, with the name its sender gave it as the title. A profile’s `never_commit` looks at both names, the title as the list shows it: its ending in small letters, no dot in front, at most 120 characters, and `_` for punctuation other than ` ._-()'`. Since the sender chooses that name, `never_commit = ["upload.*"]` is how to keep every upload out of git. An upload waits as long as its content is in the queue: the job takes it out for good once it is filed. So `taken` means that its content is there no more, also when somebody removed it by hand, and the same file sent again does not wait again. What stays there is a list of what each person sent (names, sizes, sha256) and the count of each day, so that the same file is known again; the id of the person is in both, and in the event log. The caps of a day are those of the day a file is sent: the job files what several days brought at once, and the event log counts it on the day it is filed, so on that day it takes room from the other ways in. How many requests a minute a client may make is for the server in front of the app.
+The content of an upload is never served back, to anybody. It is filed as `upload.<ending>`, with the name its sender gave it as the title. A profile’s `never_commit` looks at every name: `upload.<ending>`, the title as the list shows it (its ending in small letters, no dot in front, at most 120 characters, and `_` for punctuation other than ` ._-()'`), and the last part of the name as it was sent, kept in the queue for that (up to 1000 characters). Since the sender chooses that name, `never_commit = ["upload.*"]` is how to keep every upload out of git. An upload waits as long as its content is in the queue: the job takes it out for good once it is filed. So `taken` means that its content is there no more, also when somebody removed it by hand, and the same file sent again does not wait again. An entry of that list edited by hand into something else is passed over, and so is its upload, until it is sent again. `ingest uploads` and `take-uploads` name a folder of the queue they may not read (an app that runs as another user, with a strict umask), and do not end well then. What stays there is a list of what each person sent (names, sizes, sha256) and the count of each day, so that the same file is known again; the id of the person is in both, and in the event log. The caps of a day are those of the day a file is sent: the job files what several days brought at once, and the event log counts it on the day it is filed, so on that day it takes room from the other ways in. How many requests a minute a client may make is for the server in front of the app.
 
 ## Commands
 
@@ -200,7 +200,7 @@ JSON-ready.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]
 
-### *class* ingest.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='')
+### *class* ingest.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='', sent_also_as=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -230,6 +230,13 @@ The parts as bytes (text is encoded as UTF-8).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+#### sent_also_as *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+`never_commit` is about them too.
+
+* **Type:**
+  Other spellings of that name (as it was sent, before it was cleaned)
 
 #### sent_as *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
 
@@ -954,7 +961,7 @@ Three ways in:
 | [`TooLarge`](_autosummary/ingest.items.html.md#ingest.items.TooLarge)(size, cap)   | An item over a cap.   |
 |------------------------------------------------------------------------|-----------------------|
 
-### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='')
+### *class* ingest.items.Item(source, parts, kind='other', title='', sent=None, received=now_iso(), authors=(), url=None, native=dict(), sent_as='', sent_also_as=())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -984,6 +991,13 @@ The parts as bytes (text is encoded as UTF-8).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`bytes`](https://docs.python.org/3/builtins/stdtypes.html#bytes)]
+
+#### sent_also_as *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), ...]* *= ()*
+
+`never_commit` is about them too.
+
+* **Type:**
+  Other spellings of that name (as it was sent, before it was cleaned)
 
 #### sent_as *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)* *= ''*
 
@@ -2377,6 +2391,7 @@ does not give: an open door always has every cap. Those of a day are in UTC.
 | [`item_of`](_autosummary/ingest.uploads.html.md#ingest.uploads.item_of)(entry, \*, queue)                           | An upload as the item to file; `None` when it waits no more.                                                                       |
 | [`settle`](_autosummary/ingest.uploads.html.md#ingest.uploads.settle)(entry, \*, queue)                            | Take the content of an upload out of the queue: it is filed, or not to be.                                                         |
 | [`upload_limits`](_autosummary/ingest.uploads.html.md#ingest.uploads.upload_limits)([limits])                             | The caps `limits`, and those of [`UPLOAD_LIMITS`](_autosummary/ingest.uploads.html.md#ingest.uploads.UPLOAD_LIMITS) where it has none.                  |
+| [`unreadable`](_autosummary/ingest.uploads.html.md#ingest.uploads.unreadable)(queue)                                   | The folders of a folder queue's contents that may not be listed, as keys (`content/<person>`).                                     |
 | [`uploads_of`](_autosummary/ingest.uploads.html.md#ingest.uploads.uploads_of)(who, \*, queue[, last])                  | The `last` files that one person sent, oldest first: each `waiting`, or `taken` by the job.                                        |
 | [`waiting`](_autosummary/ingest.uploads.html.md#ingest.uploads.waiting)(queue)                                      | What waits to be filed, of everybody, oldest first; and the keys of contents that nobody's list has.                               |
 
@@ -2449,6 +2464,7 @@ What is taken from it is deleted, and does not go to the system’s trash.
 An upload as the item to file; `None` when it waits no more.
 
 The file is `upload.<ending>`, since the name was the sender’s to choose: it is the title.
+A profile’s `never_commit` looks at the name shown and at the name as it was sent.
 `ValueError` when the content is not what was sent.
 
 * **Return type:**
@@ -2460,6 +2476,16 @@ Take the content of an upload out of the queue: it is filed, or not to be. Twice
 
 * **Return type:**
   [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### ingest.uploads.unreadable(queue)
+
+The folders of a folder queue’s contents that may not be listed, as keys (`content/<person>`).
+
+Its uploads are not seen, since a store passes over what it may not read: an app that runs
+as another user, with a strict umask, makes such folders. Nothing for a queue that is no folder.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 
 ### ingest.uploads.upload_limits(limits=Limits(item_bytes=None, person_items_per_day=None, person_bytes_per_day=None, items_per_day=None, bytes_per_day=None))
 
@@ -2535,7 +2561,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-29 07:52 UTC** from commit 5f72827 on branch main, for **ingest 0.0.24** (from pyproject.toml).
+This documentation was built on **2026-12-29 08:13 UTC** from commit 7953528 on branch main, for **ingest 0.0.25** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2544,7 +2570,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 5f728274391d2806131f47de2facc23caa173d78 |
+| Commit              | 7953528146f1969ee8aab60b54174007d4c591c2 |
 | Branch              | main                                     |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2555,9 +2581,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 52476115490                                                                   |
+| Run          | 52479278125                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | 5f728274391d2806131f47de2facc23caa173d78 (in the history of the built commit) |
+| Event commit | 7953528146f1969ee8aab60b54174007d4c591c2 (in the history of the built commit) |
 
 ## Tools
 
@@ -2582,13 +2608,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.0.24, the same as the documented version.
+Latest release: 0.0.25, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 5f728274391d2806131f47de2facc23caa173d78
+git checkout 7953528146f1969ee8aab60b54174007d4c591c2
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
