@@ -75,6 +75,8 @@ Record a deviation of the filed copy from what was captured (a redaction, a disp
 
 File a file, or every file of a folder, verbatim as one record of the profile (idempotent).
 
+Only a folder’s own files are filed: its sub-folders are not read, and `left_out` names them.
+
 Files that one record already holds are not filed again: the record notes that they came
 again, and an ask says so (integrate them a second time? by default, no).
 

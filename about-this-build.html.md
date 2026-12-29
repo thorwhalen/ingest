@@ -1,19 +1,17 @@
 # About this build
 
-This documentation was built on **2026-12-29 07:25 UTC** from commit 202b3ff on branch main, for **ingest 0.0.24** (from pyproject.toml).
+This documentation was built on **2026-12-29 07:52 UTC** from commit 5f72827 on branch main, for **ingest 0.0.24** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.0.24) is ahead of the latest release on PyPI (0.0.23): these docs describe unreleased code.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 202b3ff09cbe75d084243830c3656279874566ba |
+| Commit              | 5f728274391d2806131f47de2facc23caa173d78 |
 | Branch              | main                                     |
-| Tags at this commit | 0.0.24                                   |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/thorwhalen/ingest     |
 
@@ -22,9 +20,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | thorwhalen/ingest                                                             |
-| Run          | 52472284971                                                                   |
+| Run          | 52476115490                                                                   |
 | Ref          | refs/heads/main                                                               |
-| Event commit | dcbbf55537865209a8233435d5a8b992c2fbd049 (in the history of the built commit) |
+| Event commit | 5f728274391d2806131f47de2facc23caa173d78 (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +47,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.0.23, older than the documented version (0.0.24).
+Latest release: 0.0.24, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/thorwhalen/ingest && cd ingest
-git checkout 202b3ff09cbe75d084243830c3656279874566ba
+git checkout 5f728274391d2806131f47de2facc23caa173d78
 pip install "epythet==0.2.36"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -448,6 +448,9 @@ meeting’s notes), each file’s bytes filed as they are.</p></li>
 <tr class="row-even"><td><p><a class="reference internal" href="#ingest.items.slugify" title="ingest.items.slugify"><code class="xref py py-obj docutils literal notranslate"><span class="pre">slugify</span></code></a>(text, *[, max_len])</p></td>
 <td><p>A short lowercase slug for a record id.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#ingest.items.sub_folders" title="ingest.items.sub_folders"><code class="xref py py-obj docutils literal notranslate"><span class="pre">sub_folders</span></code></a>(folder)</p></td>
+<td><p>The names of a folder's sub-folders that filing it leaves out (hidden ones aside), sorted.</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -490,7 +493,8 @@ meeting’s notes), each file’s bytes filed as they are.</p></li>
 <dl class="py method">
 <dt class="sig sig-object py" id="ingest.items.Item.from_path">
 <span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_path</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">kind</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'document'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sent</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">authors</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">url</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_bytes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/items.html#Item.from_path"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.items.Item.from_path" title="Link to this definition">#</a></dt>
-<dd><p>An item from a file, or from every file of a folder (one level, hidden files skipped).</p>
+<dd><p>An item from a file, or from every file of a folder (one level: its sub-folders, named by
+<a class="reference internal" href="#ingest.items.sub_folders" title="ingest.items.sub_folders"><code class="xref py py-func docutils literal notranslate"><span class="pre">sub_folders()</span></code></a>, are not read; hidden files skipped).</p>
 <p><a class="reference internal" href="#ingest.items.TooLarge" title="ingest.items.TooLarge"><code class="xref py py-class docutils literal notranslate"><span class="pre">TooLarge</span></code></a> when they weigh more than <code class="docutils literal notranslate"><span class="pre">max_bytes</span></code> together, before any is read;
 a file that grows meanwhile is not read further than that.</p>
 <dl class="field-list simple">
@@ -595,6 +599,17 @@ a file that grows meanwhile is not read further than that.</p>
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="ingest.items.sub_folders">
+<span class="sig-prename descclassname"><span class="pre">ingest.items.</span></span><span class="sig-name descname"><span class="pre">sub_folders</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">folder</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/ingest/items.html#sub_folders"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#ingest.items.sub_folders" title="Link to this definition">#</a></dt>
+<dd><p>The names of a folder’s sub-folders that filing it leaves out (hidden ones aside), sorted.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -657,6 +672,7 @@ a file that grows meanwhile is not read further than that.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.now_iso"><code class="docutils literal notranslate"><span class="pre">now_iso()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.one_item"><code class="docutils literal notranslate"><span class="pre">one_item()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.slugify"><code class="docutils literal notranslate"><span class="pre">slugify()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ingest.items.sub_folders"><code class="docutils literal notranslate"><span class="pre">sub_folders()</span></code></a></li>
 </ul>
   </nav></div>
 

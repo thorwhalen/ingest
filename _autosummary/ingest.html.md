@@ -72,7 +72,8 @@ An item from one correspond work item (or a bare message record).
 
 #### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None, max_bytes=None)
 
-An item from a file, or from every file of a folder (one level, hidden files skipped).
+An item from a file, or from every file of a folder (one level: its sub-folders, named by
+`sub_folders()`, are not read; hidden files skipped).
 
 `TooLarge` when they weigh more than `max_bytes` together, before any is read;
 a file that grows meanwhile is not read further than that.

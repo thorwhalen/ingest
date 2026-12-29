@@ -39,6 +39,7 @@ Three ways in:
 | [`now_iso`](#ingest.items.now_iso)()                          | The current UTC time, to the second, ISO 8601 with a `Z`.                                                                                                    |
 | [`one_item`](#ingest.items.one_item)(items, \*[, title, kind]) | Several messages filed as one record (a thread, a multi-part message): all of them verbatim, in order.                                                       |
 | [`slugify`](#ingest.items.slugify)(text, \*[, max_len])       | A short lowercase slug for a record id.                                                                                                                      |
+| [`sub_folders`](#ingest.items.sub_folders)(folder)                | The names of a folder's sub-folders that filing it leaves out (hidden ones aside), sorted.                                                                   |
 
 ### Classes
 
@@ -65,7 +66,8 @@ An item from one correspond work item (or a bare message record).
 
 #### *classmethod* from_path(path, `*`, kind='document', title=None, source=None, sent=None, authors=(), url=None, max_bytes=None)
 
-An item from a file, or from every file of a folder (one level, hidden files skipped).
+An item from a file, or from every file of a folder (one level: its sub-folders, named by
+[`sub_folders()`](#ingest.items.sub_folders), are not read; hidden files skipped).
 
 [`TooLarge`](#ingest.items.TooLarge) when they weigh more than `max_bytes` together, before any is read;
 a file that grows meanwhile is not read further than that.
@@ -138,3 +140,10 @@ A short lowercase slug for a record id.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### ingest.items.sub_folders(folder)
+
+The names of a folder’s sub-folders that filing it leaves out (hidden ones aside), sorted.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
